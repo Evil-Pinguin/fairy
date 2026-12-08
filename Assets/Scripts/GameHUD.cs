@@ -388,8 +388,8 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(leftPanel, rowStart + rowSpacing, "SHIFT", "ускорение");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 2f, "ПКМ + мышь", "обзор камеры");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 3f, "TAB", "полёт феи");
-        DrawControlRow(leftPanel, rowStart + rowSpacing * 4f, "E / CTRL", "вверх / вниз в полёте");
-        DrawControlRow(leftPanel, rowStart + rowSpacing * 5f, "SPACE", "прыжок человека");
+        DrawControlRow(leftPanel, rowStart + rowSpacing * 4f, "SPACE / CTRL", "держать: вверх / вниз в полёте");
+        DrawControlRow(leftPanel, rowStart + rowSpacing * 5f, "SPACE", "прыжок на земле");
         string dodgeStatus = player.IsDodging
             ? "магический рывок"
             : (player.IsDodgeReady ? "рывок / уклонение" : "готов через " + player.DodgeCooldownRemaining.ToString("0.0") + "с");
@@ -397,10 +397,10 @@ public sealed class GameHUD : MonoBehaviour
 
         DrawControlRow(rightPanel, rowStart, "T", "превращение в фею");
         DrawControlRow(rightPanel, rowStart + rowSpacing, "2", "призвать / убрать шар");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "бросить / направить шар");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "удар / бросить шар");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "SPACE", "удержать — усиленный удар");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "шар (ЛКМ) → 4 → SPACE");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", "усиленный удар");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "шар → 4 → удержать ЛКМ");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "R", "щит: 1 сильный / 3 слабых");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "ПРИЦЕЛ", "захват и помощь в наведении");
     }

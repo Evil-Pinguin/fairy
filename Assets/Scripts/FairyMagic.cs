@@ -15,6 +15,7 @@ public sealed class FairyMagic : MonoBehaviour
     private const float ImpulseSpeed = 14f;
     private const float ImpulseMaxDistance = 9f;
     private const float ImpulseCooldown = 0.65f;
+    private const float ChargedAttackStartThreshold = 0.30f;
     private const float ChargedAttackHoldDuration = 1.8f;
     private const float AttackPoseRecoveryDuration = 0.28f;
     private const float ComboWindowSeconds = 3.5f;
@@ -76,6 +77,9 @@ public sealed class FairyMagic : MonoBehaviour
     private float orbTravelled;
     private float nextImpulseTime;
     private bool isChargingAttack;
+    private bool isMouseAttackHeld;
+    private bool mouseAttackChargeCancelled;
+    private float mouseAttackStartedAt;
     private float attackChargeStartedAt;
     private float chargeVisualAmount;
     private float attackPoseCharge;
@@ -211,23 +215,11 @@ public sealed class FairyMagic : MonoBehaviour
             ToggleOrb();
         }
 
-        if (player != null && player.IsFairyFormActive)
-        {
-            UpdateChargedAttack(Time.deltaTime);
-        }
-        else if (isChargingAttack || chargeVisualAmount > 0f || attackReleasedAt >= 0f)
-        {
-            CancelChargedAttack();
-        }
+        UpdatePrimaryAttack(Time.deltaTime);
 
         if (!isChargingAttack && (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4)))
         {
             CastImpulse(0f, false);
-        }
-
-        if (orbSummoned && Input.GetMouseButtonDown(0))
-        {
-            LaunchOrRedirectOrb();
         }
 
         UpdateOrb(Time.deltaTime);
@@ -254,33 +246,44 @@ public sealed class FairyMagic : MonoBehaviour
         nextShieldReadyTime = Time.time + ShieldCooldown;
     }
 
-    private void UpdateChargedAttack(float deltaTime)
+    private void UpdatePrimaryAttack(float deltaTime)
     {
-        if (Input.GetKeyDown(KeyCode.Space) && !isChargingAttack && Time.time >= nextImpulseTime)
+        if (Input.GetMouseButtonDown(0) && !isMouseAttackHeld)
+        {
+            isMouseAttackHeld = true;
+            mouseAttackStartedAt = Time.time;
+            mouseAttackChargeCancelled = false;
+        }
+
+        bool canCharge = player != null && player.IsFairyFormActive;
+        if (!canCharge && (isChargingAttack || chargeVisualAmount > 0f || attackReleasedAt >= 0f))
+        {
+            if (isChargingAttack)
+            {
+                mouseAttackChargeCancelled = true;
+            }
+            CancelChargedAttack();
+        }
+
+        float heldDuration = isMouseAttackHeld ? Time.time - mouseAttackStartedAt : 0f;
+        if (isMouseAttackHeld && canCharge && !mouseAttackChargeCancelled && !isChargingAttack &&
+            Time.time >= nextImpulseTime && heldDuration >= ChargedAttackStartThreshold)
         {
             isChargingAttack = true;
-            attackChargeStartedAt = Time.time;
+            attackChargeStartedAt = mouseAttackStartedAt + ChargedAttackStartThreshold;
             chargeVisualAmount = 0f;
             attackReleasedAt = -1f;
         }
 
+        float charge = 0f;
         if (isChargingAttack)
         {
-            float charge = Mathf.Clamp01((Time.time - attackChargeStartedAt) / ChargedAttackHoldDuration);
+            charge = Mathf.Clamp01((Time.time - attackChargeStartedAt) / ChargedAttackHoldDuration);
             chargeVisualAmount = Mathf.Lerp(0.12f, 1f, charge);
             if (heroine != null)
             {
                 heroine.SetAttackCharge(chargeVisualAmount, Time.time);
                 heroine.SetAttackPose(charge, 0f);
-            }
-
-            if (Input.GetKeyUp(KeyCode.Space))
-            {
-                isChargingAttack = false;
-                attackPoseCharge = charge;
-                attackReleasedAt = Time.time;
-                if (heroine != null) heroine.SetAttackPose(charge, 1f);
-                CastImpulse(Mathf.Lerp(0.25f, 1f, charge), true);
             }
         }
         else if (chargeVisualAmount > 0f)
@@ -290,6 +293,36 @@ public sealed class FairyMagic : MonoBehaviour
             {
                 heroine.SetAttackCharge(chargeVisualAmount, Time.time);
             }
+        }
+
+        if (isMouseAttackHeld && Input.GetMouseButtonUp(0))
+        {
+            bool releaseChargedAttack = isChargingAttack;
+            isChargingAttack = false;
+            if (releaseChargedAttack)
+            {
+                attackPoseCharge = charge;
+                attackReleasedAt = Time.time;
+                if (heroine != null)
+                {
+                    heroine.SetAttackPose(charge, 1f);
+                }
+                CastImpulse(Mathf.Lerp(0.25f, 1f, charge), true);
+            }
+            else if (!mouseAttackChargeCancelled)
+            {
+                if (orbSummoned)
+                {
+                    LaunchOrRedirectOrb();
+                }
+                else
+                {
+                    CastImpulse(0f, false);
+                }
+            }
+
+            isMouseAttackHeld = false;
+            mouseAttackChargeCancelled = false;
         }
 
         if (heroine != null && !isChargingAttack)
@@ -868,6 +901,13 @@ public sealed class FairyMagic : MonoBehaviour
         }
 
         impulseEffects.RemoveAt(index);
+    }
+
+    private void OnDisable()
+    {
+        isMouseAttackHeld = false;
+        mouseAttackChargeCancelled = false;
+        CancelChargedAttack();
     }
 
     private void OnDestroy()

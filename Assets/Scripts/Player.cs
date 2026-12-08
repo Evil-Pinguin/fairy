@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Small third-person controller for the fairy-world prototype.
-/// WASD moves, Shift sprints, and Q dodges in the chosen direction. Humans jump with Space; fairies charge attacks with Space and fly with Tab/E/Ctrl.
+/// WASD moves, Shift sprints, and Q dodges in the chosen direction. Space jumps on the ground and climbs while flying; Tab toggles flight.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public sealed class Player : MonoBehaviour
@@ -301,7 +301,7 @@ public sealed class Player : MonoBehaviour
             verticalVelocity = -2f;
         }
 
-        if (!isFairyFormActive && grounded && Input.GetKeyDown(KeyCode.Space))
+        if (grounded && Input.GetKeyDown(KeyCode.Space))
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * 2f * gravity);
         }
@@ -318,7 +318,7 @@ public sealed class Player : MonoBehaviour
     private void MoveInFlight(Vector3 moveDirection)
     {
         float verticalInput = 0f;
-        if (Input.GetKey(KeyCode.E))
+        if (Input.GetKey(KeyCode.Space))
         {
             verticalInput += 1f;
         }
