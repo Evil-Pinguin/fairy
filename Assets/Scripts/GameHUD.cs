@@ -1,0 +1,161 @@
+using UnityEngine;
+
+/// <summary>
+/// Lightweight in-game help and flight-state display, drawn with Unity's built-in IMGUI.
+/// </summary>
+public sealed class GameHUD : MonoBehaviour
+{
+    [SerializeField] private Player player;
+
+    private Texture2D panelTexture;
+    private Texture2D accentTexture;
+    private GUIStyle titleStyle;
+    private GUIStyle captionStyle;
+    private GUIStyle panelTitleStyle;
+    private GUIStyle keyStyle;
+    private GUIStyle valueStyle;
+    private GUIStyle statusStyle;
+
+    private void Awake()
+    {
+        if (player == null)
+        {
+            player = FindObjectOfType<Player>();
+        }
+
+        panelTexture = MakeTexture(new Color(0.035f, 0.065f, 0.085f, 0.88f));
+        accentTexture = MakeTexture(new Color(0.40f, 0.91f, 0.81f, 1f));
+    }
+
+    private void OnGUI()
+    {
+        if (player == null)
+        {
+            return;
+        }
+
+        EnsureStyles();
+        GUI.depth = 0;
+
+        const float margin = 24f;
+        Rect identityRect = new Rect(margin, margin, 250f, 72f);
+        DrawPanel(identityRect);
+        GUI.Label(new Rect(identityRect.x + 16f, identityRect.y + 7f, 220f, 31f), "F A Y A", titleStyle);
+        GUI.Label(new Rect(identityRect.x + 17f, identityRect.y + 39f, 224f, 20f), "ДОЛИНА ИСКР  /  ПРОТОТИП", captionStyle);
+
+        Rect statusRect = new Rect(Screen.width - 244f, margin, 220f, 58f);
+        DrawPanel(statusRect);
+        Color stateColor = player.IsFlying
+            ? new Color(0.43f, 0.96f, 0.84f, 1f)
+            : new Color(0.83f, 0.88f, 0.88f, 1f);
+        GUI.color = stateColor;
+        GUI.DrawTexture(new Rect(statusRect.x + 16f, statusRect.y + 22f, 9f, 9f), accentTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 15f, 170f, 28f),
+            player.IsFlying ? "В ПОЛЁТЕ" : "НА ЗЕМЛЕ", statusStyle);
+
+        const float controlsWidth = 330f;
+        const float controlsHeight = 178f;
+        Rect controlsRect = new Rect(margin, Screen.height - controlsHeight - margin, controlsWidth, controlsHeight);
+        DrawPanel(controlsRect);
+        GUI.Label(new Rect(controlsRect.x + 17f, controlsRect.y + 10f, 290f, 24f), "УПРАВЛЕНИЕ", panelTitleStyle);
+
+        DrawControlRow(controlsRect, 44f, "W A S D", "передвижение");
+        DrawControlRow(controlsRect, 64f, "SHIFT", "ускорение");
+        DrawControlRow(controlsRect, 84f, "TAB", "взлёт / приземление");
+        DrawControlRow(controlsRect, 104f, "SPACE", "прыжок / вверх в полёте");
+        DrawControlRow(controlsRect, 124f, "CTRL", "вниз в полёте");
+        DrawControlRow(controlsRect, 144f, "ПКМ + мышь", "обзор камеры");
+    }
+
+    private void DrawPanel(Rect rect)
+    {
+        GUI.DrawTexture(rect, panelTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, 3f, rect.height), accentTexture);
+    }
+
+    private void DrawControlRow(Rect panel, float y, string key, string description)
+    {
+        GUI.Label(new Rect(panel.x + 18f, panel.y + y, 105f, 20f), key, keyStyle);
+        GUI.Label(new Rect(panel.x + 123f, panel.y + y, 190f, 20f), description, valueStyle);
+    }
+
+    private void EnsureStyles()
+    {
+        if (titleStyle != null)
+        {
+            return;
+        }
+
+        titleStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 23,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        titleStyle.normal.textColor = new Color(0.91f, 0.99f, 0.96f, 1f);
+
+        captionStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        captionStyle.normal.textColor = new Color(0.58f, 0.77f, 0.77f, 1f);
+
+        panelTitleStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        panelTitleStyle.normal.textColor = new Color(0.60f, 0.94f, 0.85f, 1f);
+
+        keyStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 12,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        keyStyle.normal.textColor = new Color(0.77f, 0.94f, 0.91f, 1f);
+
+        valueStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 12,
+            alignment = TextAnchor.MiddleLeft
+        };
+        valueStyle.normal.textColor = new Color(0.84f, 0.89f, 0.88f, 1f);
+
+        statusStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        statusStyle.normal.textColor = new Color(0.88f, 0.94f, 0.92f, 1f);
+    }
+
+    private Texture2D MakeTexture(Color color)
+    {
+        Texture2D texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+        {
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        texture.SetPixel(0, 0, color);
+        texture.Apply();
+        return texture;
+    }
+
+    private void OnDestroy()
+    {
+        if (panelTexture != null)
+        {
+            Destroy(panelTexture);
+        }
+
+        if (accentTexture != null)
+        {
+            Destroy(accentTexture);
+        }
+    }
+}

@@ -1,18 +1,193 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
-public class Player : MonoBehaviour
+/// <summary>
+/// Small third-person controller for the fairy-world prototype.
+/// WASD moves, Shift sprints, Space jumps (or rises while flying), and Tab toggles flight.
+/// </summary>
+[RequireComponent(typeof(CharacterController))]
+public sealed class Player : MonoBehaviour
 {
-    // Start is called before the first frame update
-    void Start()
+    [Header("Movement")]
+    [SerializeField] private float walkSpeed = 4.8f;
+    [SerializeField] private float sprintSpeed = 7.4f;
+    [SerializeField] private float flightSpeed = 7.8f;
+    [SerializeField] private float flightVerticalSpeed = 5.4f;
+    [SerializeField] private float jumpHeight = 1.15f;
+    [SerializeField] private float gravity = 22f;
+    [SerializeField] private float turnSpeed = 720f;
+
+    [Header("Visual")]
+    [SerializeField] private Transform visualRoot;
+
+    private CharacterController controller;
+    private Camera mainCamera;
+    private Material runtimeMaterial;
+    private Vector3 visualRestPosition;
+    private float verticalVelocity;
+    private bool isFlying;
+
+    public bool IsFlying => isFlying;
+    public bool IsGrounded => controller != null && controller.isGrounded;
+
+    private void Awake()
     {
-        
+        controller = GetComponent<CharacterController>();
+        mainCamera = Camera.main;
+
+        if (visualRoot == null && transform.childCount > 0)
+        {
+            visualRoot = transform.GetChild(0);
+        }
+
+        if (visualRoot != null)
+        {
+            visualRestPosition = visualRoot.localPosition;
+            ApplyFairyMaterial();
+        }
     }
 
-    // Update is called once per frame
-    void Update()
+    private void Update()
     {
-        
+        if (mainCamera == null)
+        {
+            mainCamera = Camera.main;
+        }
+
+        if (Input.GetKeyDown(KeyCode.Tab))
+        {
+            ToggleFlight();
+        }
+
+        Vector2 input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+        input = Vector2.ClampMagnitude(input, 1f);
+        Vector3 moveDirection = GetCameraRelativeDirection(input);
+
+        if (moveDirection.sqrMagnitude > 0.001f)
+        {
+            Quaternion targetRotation = Quaternion.LookRotation(moveDirection, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation,
+                targetRotation,
+                turnSpeed * Time.deltaTime);
+        }
+
+        if (isFlying)
+        {
+            MoveInFlight(moveDirection);
+        }
+        else
+        {
+            MoveOnGround(moveDirection);
+        }
+
+        AnimateVisual();
+    }
+
+    private Vector3 GetCameraRelativeDirection(Vector2 input)
+    {
+        Vector3 forward = mainCamera != null ? mainCamera.transform.forward : transform.forward;
+        forward = Vector3.ProjectOnPlane(forward, Vector3.up);
+
+        if (forward.sqrMagnitude < 0.001f)
+        {
+            forward = Vector3.forward;
+        }
+
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+        return Vector3.ClampMagnitude(forward * input.y + right * input.x, 1f);
+    }
+
+    private void MoveOnGround(Vector3 moveDirection)
+    {
+        bool grounded = controller.isGrounded;
+        if (grounded && verticalVelocity < 0f)
+        {
+            // A small downward force keeps the CharacterController attached to the ground.
+            verticalVelocity = -2f;
+        }
+
+        if (grounded && Input.GetKeyDown(KeyCode.Space))
+        {
+            verticalVelocity = Mathf.Sqrt(jumpHeight * 2f * gravity);
+        }
+
+        verticalVelocity -= gravity * Time.deltaTime;
+        float speed = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)
+            ? sprintSpeed
+            : walkSpeed;
+
+        Vector3 velocity = moveDirection * speed + Vector3.up * verticalVelocity;
+        controller.Move(velocity * Time.deltaTime);
+    }
+
+    private void MoveInFlight(Vector3 moveDirection)
+    {
+        float verticalInput = 0f;
+        if (Input.GetKey(KeyCode.Space))
+        {
+            verticalInput += 1f;
+        }
+
+        if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+        {
+            verticalInput -= 1f;
+        }
+
+        Vector3 velocity = moveDirection * flightSpeed + Vector3.up * (verticalInput * flightVerticalSpeed);
+        controller.Move(velocity * Time.deltaTime);
+        verticalVelocity = 0f;
+    }
+
+    private void ToggleFlight()
+    {
+        isFlying = !isFlying;
+        verticalVelocity = isFlying ? 0f : -2f;
+    }
+
+    private void AnimateVisual()
+    {
+        if (visualRoot == null)
+        {
+            return;
+        }
+
+        float bobAmount = isFlying ? 0.09f : 0.025f;
+        float bob = Mathf.Sin(Time.time * (isFlying ? 4.2f : 2.1f)) * bobAmount;
+        visualRoot.localPosition = visualRestPosition + Vector3.up * bob;
+    }
+
+    private void ApplyFairyMaterial()
+    {
+        Renderer bodyRenderer = visualRoot.GetComponentInChildren<Renderer>();
+        if (bodyRenderer == null)
+        {
+            return;
+        }
+
+        Shader shader = Shader.Find("Standard");
+        if (shader == null)
+        {
+            return;
+        }
+
+        runtimeMaterial = new Material(shader)
+        {
+            name = "Fairy Core (runtime)",
+            color = new Color(0.53f, 0.96f, 0.89f, 1f)
+        };
+        runtimeMaterial.SetFloat("_Metallic", 0.12f);
+        runtimeMaterial.SetFloat("_Glossiness", 0.72f);
+        runtimeMaterial.EnableKeyword("_EMISSION");
+        runtimeMaterial.SetColor("_EmissionColor", new Color(0.08f, 0.62f, 0.52f, 1f));
+        bodyRenderer.sharedMaterial = runtimeMaterial;
+    }
+
+    private void OnDestroy()
+    {
+        if (runtimeMaterial != null)
+        {
+            Destroy(runtimeMaterial);
+        }
     }
 }

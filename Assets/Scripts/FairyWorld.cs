@@ -1,0 +1,264 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// Gives the prototype its first enchanted-meadow look and builds a few lightweight landmarks.
+/// The playable ground and player remain regular scene objects that are easy to extend in Unity.
+/// </summary>
+public sealed class FairyWorld : MonoBehaviour
+{
+    [SerializeField] private Renderer groundRenderer;
+    [SerializeField] private Light sunLight;
+    [SerializeField] private bool buildFairyGrove = true;
+
+    private readonly List<Material> generatedMaterials = new List<Material>();
+    private readonly List<Transform> motes = new List<Transform>();
+    private readonly List<Vector3> moteStartPositions = new List<Vector3>();
+    private Transform groveRoot;
+    private Material moteMaterial;
+
+    private void Awake()
+    {
+        SetAtmosphere();
+        SetGroundMaterial();
+
+        if (buildFairyGrove)
+        {
+            BuildFairyGrove();
+        }
+    }
+
+    private void Update()
+    {
+        for (int i = 0; i < motes.Count; i++)
+        {
+            if (motes[i] == null)
+            {
+                continue;
+            }
+
+            float phase = i * 0.83f;
+            Vector3 origin = moteStartPositions[i];
+            motes[i].position = origin + Vector3.up * (Mathf.Sin(Time.time * 1.4f + phase) * 0.22f);
+            motes[i].Rotate(0f, 34f * Time.deltaTime, 0f, Space.Self);
+        }
+    }
+
+    private void SetAtmosphere()
+    {
+        Color skyTint = new Color(0.48f, 0.66f, 0.72f, 1f);
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.56f, 0.70f, 0.76f, 1f);
+        RenderSettings.ambientEquatorColor = new Color(0.34f, 0.46f, 0.45f, 1f);
+        RenderSettings.ambientGroundColor = new Color(0.13f, 0.20f, 0.18f, 1f);
+        RenderSettings.ambientIntensity = 1.05f;
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogColor = skyTint;
+        RenderSettings.fogStartDistance = 42f;
+        RenderSettings.fogEndDistance = 145f;
+
+        if (sunLight != null)
+        {
+            sunLight.color = new Color(1f, 0.91f, 0.76f, 1f);
+            sunLight.intensity = 1.15f;
+            sunLight.shadows = LightShadows.Soft;
+        }
+    }
+
+    private void SetGroundMaterial()
+    {
+        if (groundRenderer == null)
+        {
+            return;
+        }
+
+        Material meadow = CreateMaterial(
+            new Color(0.20f, 0.36f, 0.30f, 1f),
+            Color.black,
+            0.05f,
+            0.28f);
+
+        if (meadow != null)
+        {
+            meadow.name = "Enchanted Meadow (runtime)";
+            groundRenderer.sharedMaterial = meadow;
+        }
+    }
+
+    private void BuildFairyGrove()
+    {
+        groveRoot = new GameObject("Fairy Grove - generated details").transform;
+        groveRoot.SetParent(transform, false);
+
+        Material stoneMaterial = CreateMaterial(
+            new Color(0.20f, 0.27f, 0.30f, 1f),
+            Color.black,
+            0.08f,
+            0.3f);
+        Material tealCrystal = CreateMaterial(
+            new Color(0.25f, 0.82f, 0.78f, 1f),
+            new Color(0.05f, 0.42f, 0.36f, 1f),
+            0.22f,
+            0.7f);
+        Material violetCrystal = CreateMaterial(
+            new Color(0.72f, 0.47f, 0.90f, 1f),
+            new Color(0.28f, 0.08f, 0.42f, 1f),
+            0.18f,
+            0.7f);
+        moteMaterial = CreateMaterial(
+            new Color(0.92f, 0.84f, 0.57f, 1f),
+            new Color(0.72f, 0.40f, 0.08f, 1f),
+            0f,
+            0.82f);
+
+        Vector3[] sites =
+        {
+            new Vector3(-13f, 0f, -10f),
+            new Vector3(0f, 0f, -17f),
+            new Vector3(13f, 0f, -10f),
+            new Vector3(13f, 0f, 10f),
+            new Vector3(0f, 0f, 17f),
+            new Vector3(-13f, 0f, 10f)
+        };
+
+        for (int i = 0; i < sites.Length; i++)
+        {
+            Color crystalGlow = i % 2 == 0
+                ? new Color(0.34f, 0.94f, 0.84f, 1f)
+                : new Color(0.78f, 0.56f, 1f, 1f);
+            Material crystalMaterial = i % 2 == 0 ? tealCrystal : violetCrystal;
+
+            CreatePrimitive(
+                PrimitiveType.Cylinder,
+                "Mossstone plinth",
+                sites[i] + new Vector3(0f, 0.14f, 0f),
+                new Vector3(1.35f, 0.16f, 1.35f),
+                Quaternion.identity,
+                stoneMaterial);
+
+            for (int shard = 0; shard < 3; shard++)
+            {
+                float angle = (shard * 120f + i * 21f) * Mathf.Deg2Rad;
+                Vector3 offset = new Vector3(Mathf.Cos(angle) * 0.3f, 0f, Mathf.Sin(angle) * 0.3f);
+                float height = 0.78f + (shard == 1 ? 0.22f : 0f);
+                Quaternion shardRotation = Quaternion.Euler(0f, angle * Mathf.Rad2Deg, (shard - 1) * 5f);
+
+                CreatePrimitive(
+                    PrimitiveType.Cube,
+                    "Fairy crystal shard",
+                    sites[i] + offset + Vector3.up * height,
+                    new Vector3(0.24f, height * 1.65f, 0.24f),
+                    shardRotation,
+                    crystalMaterial);
+            }
+
+            if (i % 2 == 0)
+            {
+                GameObject glow = new GameObject("Fairy-glow lantern");
+                glow.transform.SetParent(groveRoot, false);
+                glow.transform.position = sites[i] + Vector3.up * 1.45f;
+                Light pointLight = glow.AddComponent<Light>();
+                pointLight.type = LightType.Point;
+                pointLight.color = crystalGlow;
+                pointLight.intensity = 0.8f;
+                pointLight.range = 4.5f;
+                pointLight.shadows = LightShadows.None;
+            }
+        }
+
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 8f;
+            float radius = 6.5f + (i % 2) * 1.4f;
+            Vector3 position = new Vector3(Mathf.Cos(angle) * radius, 0.75f + (i % 3) * 0.48f, Mathf.Sin(angle) * radius);
+            GameObject mote = CreatePrimitive(
+                PrimitiveType.Sphere,
+                "Floating fairy mote",
+                position,
+                Vector3.one * 0.16f,
+                Quaternion.identity,
+                moteMaterial);
+
+            motes.Add(mote.transform);
+            moteStartPositions.Add(position);
+        }
+    }
+
+    private GameObject CreatePrimitive(
+        PrimitiveType primitiveType,
+        string objectName,
+        Vector3 position,
+        Vector3 scale,
+        Quaternion rotation,
+        Material material)
+    {
+        GameObject instance = GameObject.CreatePrimitive(primitiveType);
+        instance.name = objectName;
+        instance.transform.SetParent(groveRoot, true);
+        instance.transform.position = position;
+        instance.transform.rotation = rotation;
+        instance.transform.localScale = scale;
+
+        Renderer instanceRenderer = instance.GetComponent<Renderer>();
+        if (instanceRenderer != null && material != null)
+        {
+            instanceRenderer.sharedMaterial = material;
+        }
+
+        Collider instanceCollider = instance.GetComponent<Collider>();
+        if (instanceCollider != null)
+        {
+            Destroy(instanceCollider);
+        }
+
+        return instance;
+    }
+
+    private Material CreateMaterial(Color color, Color emission, float metallic, float smoothness)
+    {
+        Shader shader = Shader.Find("Standard");
+        if (shader == null)
+        {
+            shader = Shader.Find("Diffuse");
+        }
+
+        if (shader == null)
+        {
+            return null;
+        }
+
+        Material material = new Material(shader);
+        material.color = color;
+        if (material.HasProperty("_Metallic"))
+        {
+            material.SetFloat("_Metallic", metallic);
+        }
+
+        if (material.HasProperty("_Glossiness"))
+        {
+            material.SetFloat("_Glossiness", smoothness);
+        }
+
+        if (emission.maxColorComponent > 0.001f && material.HasProperty("_EmissionColor"))
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", emission);
+        }
+
+        generatedMaterials.Add(material);
+        return material;
+    }
+
+    private void OnDestroy()
+    {
+        for (int i = 0; i < generatedMaterials.Count; i++)
+        {
+            if (generatedMaterials[i] != null)
+            {
+                Destroy(generatedMaterials[i]);
+            }
+        }
+    }
+}
