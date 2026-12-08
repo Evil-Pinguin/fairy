@@ -113,31 +113,44 @@ public sealed class TargetLockOn : MonoBehaviour
 
     public Vector3 GetAssistedAimDirection(Vector3 origin, Vector3 baseDirection)
     {
+        Vector3 direction = IsUsableDirection(baseDirection)
+            ? baseDirection.normalized
+            : (viewCamera != null ? viewCamera.transform.forward : transform.forward);
+        if (!IsUsableDirection(direction))
+        {
+            direction = Vector3.forward;
+        }
+
         EnemyAgent targetEnemy = CurrentTarget;
         if (targetEnemy == null)
         {
-            return baseDirection.normalized;
+            return direction;
         }
 
         Vector3 toTarget = targetEnemy.FocusPoint - origin;
-        if (toTarget.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(toTarget))
         {
-            return baseDirection.normalized;
+            return direction;
         }
 
         Vector3 desiredDirection = toTarget.normalized;
-        Vector3 direction = baseDirection.sqrMagnitude > 0.001f
-            ? baseDirection.normalized
-            : (viewCamera != null ? viewCamera.transform.forward : transform.forward);
         float angle = Vector3.Angle(direction, desiredDirection);
-        if (angle > aimAssistAngle)
+        if (float.IsNaN(angle) || float.IsInfinity(angle) || angle > aimAssistAngle)
         {
             return direction;
         }
 
         float angleFactor = 1f - Mathf.Clamp01(angle / aimAssistAngle) * 0.25f;
         float assist = aimAssistStrength * angleFactor;
-        return Vector3.Slerp(direction, desiredDirection, assist).normalized;
+        Vector3 assistedDirection = Vector3.Slerp(direction, desiredDirection, assist);
+        return IsUsableDirection(assistedDirection) ? assistedDirection.normalized : direction;
+    }
+
+    private static bool IsUsableDirection(Vector3 direction)
+    {
+        float magnitudeSquared = direction.sqrMagnitude;
+        return magnitudeSquared > 0.000001f &&
+            !float.IsNaN(magnitudeSquared) && !float.IsInfinity(magnitudeSquared);
     }
 
     public void ClearTarget()

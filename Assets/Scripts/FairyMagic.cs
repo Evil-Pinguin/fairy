@@ -418,9 +418,13 @@ public sealed class FairyMagic : MonoBehaviour
             ? handAnchor.position
             : transform.position + Vector3.up * 0.98f;
         Vector3 direction = Vector3.ProjectOnPlane(GetAimDirection(launchOrigin), Vector3.up);
-        if (direction.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(direction))
         {
             direction = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        }
+        if (!IsUsableDirection(direction))
+        {
+            direction = Vector3.forward;
         }
         direction.Normalize();
 
@@ -550,9 +554,13 @@ public sealed class FairyMagic : MonoBehaviour
         }
 
         Vector3 direction = mainCamera != null ? mainCamera.transform.forward : transform.forward;
-        if (direction.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(direction))
         {
             direction = transform.forward;
+        }
+        if (!IsUsableDirection(direction))
+        {
+            direction = Vector3.forward;
         }
 
         if (targetLockOn == null)
@@ -561,10 +569,21 @@ public sealed class FairyMagic : MonoBehaviour
         }
         if (targetLockOn != null)
         {
-            direction = targetLockOn.GetAssistedAimDirection(origin, direction);
+            Vector3 assistedDirection = targetLockOn.GetAssistedAimDirection(origin, direction);
+            if (IsUsableDirection(assistedDirection))
+            {
+                direction = assistedDirection;
+            }
         }
 
         return direction.normalized;
+    }
+
+    private static bool IsUsableDirection(Vector3 direction)
+    {
+        float magnitudeSquared = direction.sqrMagnitude;
+        return magnitudeSquared > 0.000001f &&
+            !float.IsNaN(magnitudeSquared) && !float.IsInfinity(magnitudeSquared);
     }
 
     private void CreateOrb()

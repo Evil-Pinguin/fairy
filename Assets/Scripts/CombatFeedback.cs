@@ -23,7 +23,7 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private readonly List<RendererTintState> rendererStates = new List<RendererTintState>();
     private readonly List<Renderer> bodyRenderers = new List<Renderer>();
-    private readonly MaterialPropertyBlock propertyBlock = new MaterialPropertyBlock();
+    private MaterialPropertyBlock propertyBlock;
 
     private CombatHealth health;
     private ThirdPersonCamera cameraRig;
@@ -42,6 +42,7 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private void Awake()
     {
+        propertyBlock = new MaterialPropertyBlock();
         health = GetComponent<CombatHealth>();
         CacheRenderers();
         CreateParticleEmitter();
@@ -185,6 +186,10 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private void ApplyTint(float strength, Color tint)
     {
+        if (propertyBlock == null)
+        {
+            propertyBlock = new MaterialPropertyBlock();
+        }
         if (renderersHidden)
         {
             return;
