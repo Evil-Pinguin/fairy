@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 /// <summary>
 /// Ten-second, real-time transformation sequence for the FAYA prototype.
-/// Press T to play it. The generated heroine is a temporary procedural stand-in for the final rig.
+/// Press T to play it. The imported player rig stays in place while the fairy effects unfold around it.
 /// </summary>
 public sealed class FairyTransformation : MonoBehaviour
 {

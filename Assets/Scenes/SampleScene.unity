@@ -375,7 +375,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1110001}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -566,7 +566,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: 5f035c03352cbba4daf99167493ef0bf, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 2.4283772
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: 5f035c03352cbba4daf99167493ef0bf, type: 3}
       propertyPath: m_LocalPosition.y
@@ -574,7 +574,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: 5f035c03352cbba4daf99167493ef0bf, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 1.4307499
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: 5f035c03352cbba4daf99167493ef0bf, type: 3}
       propertyPath: m_LocalRotation.w

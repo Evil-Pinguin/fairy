@@ -1,11 +1,11 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Runtime-generated stand-in heroine for the prototype scene. It keeps one face and body through
-/// the transformation; outfit materials and energy layers change without swapping the character.
-/// Replace this component's generated model with the final rigged heroine asset when available.
+/// Connects the player's rigged heroine model to the transformation and spell visuals.
+/// A procedural character remains available as a fallback when no imported rig is present.
 /// </summary>
 public sealed class ProceduralHeroine : MonoBehaviour
 {
@@ -17,6 +17,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private readonly List<LineRenderer> chargeAuraRings = new List<LineRenderer>();
 
     private Transform visualRoot;
+    private Transform effectsRoot;
     private Transform hairRoot;
     private Transform leftArmPivot;
     private Transform rightArmPivot;
@@ -49,6 +50,14 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private void Awake()
     {
         HideOriginalCube();
+
+        Transform importedCharacter = FindImportedCharacterRoot();
+        if (importedCharacter != null)
+        {
+            InitializeImportedCharacter(importedCharacter);
+            return;
+        }
+
         CreatePalette();
         BuildModel();
     }
@@ -70,17 +79,170 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     private void HideOriginalCube()
     {
-        Player player = GetComponent<Player>();
-        if (player == null || player.VisualRoot == null)
+        Transform oldVisual = transform.Find("Luminous Cube");
+        if (oldVisual == null)
+        {
+            Player player = GetComponent<Player>();
+            oldVisual = player != null ? player.VisualRoot : null;
+        }
+
+        if (oldVisual == null || oldVisual.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
         {
             return;
         }
 
-        Renderer[] oldRenderers = player.VisualRoot.GetComponentsInChildren<Renderer>(true);
+        Renderer[] oldRenderers = oldVisual.GetComponentsInChildren<Renderer>(true);
         for (int i = 0; i < oldRenderers.Length; i++)
         {
             oldRenderers[i].enabled = false;
         }
+    }
+
+    private Transform FindImportedCharacterRoot()
+    {
+        SkinnedMeshRenderer[] attachedRenderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        if (attachedRenderers.Length > 0)
+        {
+            return FindModelContainer(attachedRenderers[0].transform);
+        }
+
+        SkinnedMeshRenderer[] sceneRenderers = FindObjectsOfType<SkinnedMeshRenderer>();
+        Transform namedCandidate = null;
+        Transform animatedCandidate = null;
+        Transform fallbackCandidate = null;
+
+        for (int i = 0; i < sceneRenderers.Length; i++)
+        {
+            SkinnedMeshRenderer renderer = sceneRenderers[i];
+            if (renderer == null || renderer.transform == transform || renderer.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            Transform candidate = FindModelContainer(renderer.transform);
+            if (candidate == null)
+            {
+                continue;
+            }
+
+            if (candidate.name.IndexOf("Animation_Walking_withSkin", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                namedCandidate = candidate;
+                break;
+            }
+
+            if (candidate.GetComponentInChildren<Animation>(true) != null ||
+                candidate.GetComponentInChildren<Animator>(true) != null)
+            {
+                animatedCandidate = candidate;
+            }
+            else if (fallbackCandidate == null)
+            {
+                fallbackCandidate = candidate;
+            }
+        }
+
+        return namedCandidate != null ? namedCandidate :
+            (animatedCandidate != null ? animatedCandidate : fallbackCandidate);
+    }
+
+    private Transform FindModelContainer(Transform node)
+    {
+        Transform namedCandidate = null;
+        Transform animatedCandidate = null;
+        Transform top = node;
+
+        while (top != null && top != transform)
+        {
+            if (top.name.IndexOf("Animation_Walking_withSkin", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                namedCandidate = top;
+            }
+
+            if (top.GetComponent<Animation>() != null || top.GetComponent<Animator>() != null)
+            {
+                animatedCandidate = top;
+            }
+
+            if (top.parent == transform || top.parent == null)
+            {
+                break;
+            }
+            top = top.parent;
+        }
+
+        if (animatedCandidate != null)
+        {
+            return animatedCandidate;
+        }
+        if (namedCandidate != null)
+        {
+            return namedCandidate;
+        }
+        return top;
+    }
+
+    private void InitializeImportedCharacter(Transform importedCharacter)
+    {
+        visualRoot = importedCharacter;
+        if (visualRoot.parent != transform)
+        {
+            visualRoot.SetParent(transform, false);
+        }
+        visualRoot.localPosition = Vector3.zero;
+        visualRoot.localRotation = Quaternion.identity;
+        effectsRoot = visualRoot;
+
+        Renderer[] importedRenderers = visualRoot.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < importedRenderers.Length; i++)
+        {
+            if (!bodyRenderers.Contains(importedRenderers[i]))
+            {
+                bodyRenderers.Add(importedRenderers[i]);
+            }
+        }
+
+        CreateImportedPalette();
+        CreateWings();
+        CreateChargeAura();
+        rightPalmAnchor = CreateImportedHandAnchor();
+        SetFairyBlend(0f);
+        SetWingReveal(0f);
+        SetAttackCharge(0f, Time.time);
+
+        Player player = GetComponent<Player>();
+        if (player != null)
+        {
+            player.SetVisualRoot(visualRoot);
+        }
+    }
+
+    private void CreateImportedPalette()
+    {
+        wingMaterial = CreateMaterial("Heroine - ether wings", new Color(0.22f, 0.78f, 0.90f, 0f), new Color(0.08f, 0.44f, 0.72f, 1f), 0f, 0.6f);
+        MakeTransparent(wingMaterial);
+        wingLineMaterial = CreateLineMaterial("Heroine - wing filaments");
+        chargeAuraMaterial = CreateLineMaterial("Heroine - charged aura rings");
+    }
+
+    private Transform CreateImportedHandAnchor()
+    {
+        Transform hand = null;
+        Transform[] bones = visualRoot.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < bones.Length; i++)
+        {
+            if (string.Equals(bones[i].name, "RightHand", StringComparison.OrdinalIgnoreCase))
+            {
+                hand = bones[i];
+                break;
+            }
+        }
+
+        GameObject anchorObject = new GameObject("Right palm orb anchor");
+        Transform anchor = anchorObject.transform;
+        anchor.SetParent(hand != null ? hand : transform, false);
+        anchor.localPosition = hand != null ? new Vector3(0f, 0.015f, 0.025f) : new Vector3(0.26f, 1.05f, 0.08f);
+        return anchor;
     }
 
     private void CreatePalette()
@@ -118,6 +280,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         visualRoot.SetParent(transform, false);
         visualRoot.localPosition = Vector3.zero;
         visualRoot.localRotation = Quaternion.identity;
+        effectsRoot = visualRoot;
 
         Material skin = FindMaterial("Heroine - porcelain skin");
         Material eyeWhite = FindMaterial("Heroine - eye whites");
@@ -255,7 +418,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         for (int i = 0; i < 3; i++)
         {
             GameObject ringObject = new GameObject("Charged aura orbit " + i);
-            ringObject.transform.SetParent(visualRoot, false);
+            ringObject.transform.SetParent(effectsRoot != null ? effectsRoot : visualRoot, false);
             LineRenderer ring = ringObject.AddComponent<LineRenderer>();
             ring.useWorldSpace = false;
             ring.loop = true;
@@ -272,7 +435,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         }
 
         GameObject lightObject = new GameObject("Charged aura light");
-        lightObject.transform.SetParent(visualRoot, false);
+        lightObject.transform.SetParent(effectsRoot != null ? effectsRoot : visualRoot, false);
         lightObject.transform.localPosition = new Vector3(0f, 1.05f, 0f);
         chargeAuraLight = lightObject.AddComponent<Light>();
         chargeAuraLight.type = LightType.Point;
@@ -293,7 +456,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     {
         GameObject wing = new GameObject(objectName);
         Transform wingTransform = wing.transform;
-        wingTransform.SetParent(visualRoot, false);
+        wingTransform.SetParent(effectsRoot != null ? effectsRoot : visualRoot, false);
         wingTransform.localPosition = new Vector3(side * 0.19f, 1.31f, -0.17f);
         wingTransform.localScale = Vector3.one * 0.002f;
 

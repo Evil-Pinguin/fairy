@@ -22,6 +22,7 @@ public sealed class Player : MonoBehaviour
     private CharacterController controller;
     private Camera mainCamera;
     private Material runtimeMaterial;
+    private Animation walkAnimation;
     private Vector3 visualRestPosition;
     private float verticalVelocity;
     private bool isFlying;
@@ -41,6 +42,7 @@ public sealed class Player : MonoBehaviour
 
         visualRoot = root;
         visualRestPosition = visualRoot.localPosition;
+        CacheWalkAnimation();
     }
 
     public void SetFairyFormActive(bool active)
@@ -66,7 +68,11 @@ public sealed class Player : MonoBehaviour
         if (visualRoot != null)
         {
             visualRestPosition = visualRoot.localPosition;
-            ApplyFairyMaterial();
+            if (visualRoot.GetComponentInChildren<SkinnedMeshRenderer>(true) == null)
+            {
+                ApplyFairyMaterial();
+            }
+            CacheWalkAnimation();
         }
     }
 
@@ -105,6 +111,7 @@ public sealed class Player : MonoBehaviour
         }
 
         AnimateVisual();
+        UpdateWalkAnimation();
     }
 
     private Vector3 GetCameraRelativeDirection(Vector2 input)
@@ -187,8 +194,62 @@ public sealed class Player : MonoBehaviour
         visualRoot.localPosition = visualRestPosition + Vector3.up * bob;
     }
 
+    private void CacheWalkAnimation()
+    {
+        Animation candidate = visualRoot != null
+            ? visualRoot.GetComponentInChildren<Animation>(true)
+            : null;
+
+        if (walkAnimation != candidate && walkAnimation != null)
+        {
+            walkAnimation.Stop();
+        }
+
+        walkAnimation = candidate;
+        if (walkAnimation == null)
+        {
+            return;
+        }
+
+        walkAnimation.playAutomatically = false;
+        foreach (AnimationState state in walkAnimation)
+        {
+            state.wrapMode = WrapMode.Loop;
+        }
+        walkAnimation.Stop();
+    }
+
+    private void UpdateWalkAnimation()
+    {
+        if (walkAnimation == null)
+        {
+            return;
+        }
+
+        Vector3 horizontalVelocity = controller.velocity;
+        horizontalVelocity.y = 0f;
+        bool shouldWalk = !isFlying && controller.isGrounded && horizontalVelocity.sqrMagnitude > 0.04f;
+
+        if (shouldWalk)
+        {
+            if (!walkAnimation.isPlaying)
+            {
+                walkAnimation.Play();
+            }
+        }
+        else if (walkAnimation.isPlaying)
+        {
+            walkAnimation.Stop();
+        }
+    }
+
     private void ApplyFairyMaterial()
     {
+        if (visualRoot == null || visualRoot.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
+        {
+            return;
+        }
+
         Renderer bodyRenderer = visualRoot.GetComponentInChildren<Renderer>();
         if (bodyRenderer == null)
         {
@@ -211,6 +272,14 @@ public sealed class Player : MonoBehaviour
         runtimeMaterial.EnableKeyword("_EMISSION");
         runtimeMaterial.SetColor("_EmissionColor", new Color(0.08f, 0.62f, 0.52f, 1f));
         bodyRenderer.sharedMaterial = runtimeMaterial;
+    }
+
+    private void OnDisable()
+    {
+        if (walkAnimation != null)
+        {
+            walkAnimation.Stop();
+        }
     }
 
     private void OnDestroy()
