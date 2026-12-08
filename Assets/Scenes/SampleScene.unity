@@ -343,6 +343,26 @@ MonoBehaviour:
   gravity: 22
   turnSpeed: 720
   visualRoot: {fileID: 1110002}
+--- !u!114 &1100005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 1100001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f3a9d8b2c4e41f0a7b5d6e8c9f10234, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  castKey: 113
+  maxChargeTime: 1.5
+  minLaunchSpeed: 10
+  maxLaunchSpeed: 22
+  orbRadius: 0.22
+  handHeight: 1.2
+  handForwardOffset: 0.48
+  handSideOffset: 0.38
+  projectileLifetime: 4
 --- !u!1 &1110001
 GameObject:
   m_ObjectHideFlags: 0
