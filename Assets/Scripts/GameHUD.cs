@@ -5,11 +5,15 @@ using UnityEngine;
 /// </summary>
 public sealed class GameHUD : MonoBehaviour
 {
+    private const float BattleOutcomeDisplaySeconds = 3f;
+
     [SerializeField] private Player player;
 
     private FairyMagic abilities;
     private BattleDirector battleDirector;
     private CombatHealth playerHealth;
+    private float battleOutcomeVisibleUntil;
+    private bool battleOutcomeTimerStarted;
     private Texture2D panelTexture;
     private Texture2D accentTexture;
     private GUIStyle titleStyle;
@@ -48,6 +52,20 @@ public sealed class GameHUD : MonoBehaviour
         battleDirector = FindObjectOfType<BattleDirector>();
     }
 
+    private void Update()
+    {
+        if (battleOutcomeTimerStarted || battleDirector == null)
+        {
+            return;
+        }
+
+        if (battleDirector.IsPlayerDefeated || battleDirector.IsEnemyDefeated)
+        {
+            battleOutcomeTimerStarted = true;
+            battleOutcomeVisibleUntil = Time.unscaledTime + BattleOutcomeDisplaySeconds;
+        }
+    }
+
     private void OnGUI()
     {
         if (player == null)
@@ -58,74 +76,81 @@ public sealed class GameHUD : MonoBehaviour
         EnsureStyles();
         GUI.depth = 0;
 
-        const float margin = 24f;
-        Rect identityRect = new Rect(margin, margin, 250f, 72f);
-        DrawPanel(identityRect);
-        GUI.Label(new Rect(identityRect.x + 16f, identityRect.y + 7f, 220f, 31f), "F A Y A", titleStyle);
-        GUI.Label(new Rect(identityRect.x + 17f, identityRect.y + 39f, 224f, 20f), "ДОЛИНА ИСКР  /  ПРОТОТИП", captionStyle);
-        DrawPlayerHealthPanel(margin, margin + 82f);
+        float margin = Mathf.Clamp(Screen.width * 0.03f, 12f, 24f);
+        bool compactLayout = Screen.height < 420f;
+        float identityHeight = compactLayout ? 56f : 72f;
+        float healthOffset = compactLayout ? 64f : 82f;
+        float healthHeight = compactLayout ? 46f : 58f;
+        float statusHeight = compactLayout ? 58f : 74f;
+        float availableSideWidth = Mathf.Max(1f, (Screen.width - 3f * margin - 16f) * 0.5f);
+        float sideCardWidth = Mathf.Min(250f, availableSideWidth);
+        bool narrowTopCards = sideCardWidth < 190f;
+        titleStyle.fontSize = compactLayout ? 18 : (narrowTopCards ? 16 : 23);
+        captionStyle.fontSize = compactLayout || narrowTopCards ? 8 : 10;
+        statusStyle.fontSize = compactLayout ? 11 : (narrowTopCards ? 9 : 14);
+        string identityCaption = narrowTopCards ? "ДОЛИНА ИСКР" : "ДОЛИНА ИСКР  /  ПРОТОТИП";
 
-        Rect statusRect = new Rect(Screen.width - 244f, margin, 220f, 74f);
+        Rect identityRect = new Rect(margin, margin, sideCardWidth, identityHeight);
+        DrawPanel(identityRect);
+        GUI.Label(new Rect(identityRect.x + 16f, identityRect.y + (compactLayout ? 3f : 7f), identityRect.width - 28f, 31f), "F A Y A", titleStyle);
+        GUI.Label(new Rect(identityRect.x + 17f, identityRect.y + (compactLayout ? 31f : 39f), identityRect.width - 30f, 20f), identityCaption, captionStyle);
+        DrawPlayerHealthPanel(margin, margin + healthOffset, sideCardWidth, healthHeight);
+
+        float statusWidth = Mathf.Min(220f, Mathf.Max(1f, Screen.width - 3f * margin - 16f - sideCardWidth));
+        Rect statusRect = new Rect(Screen.width - margin - statusWidth, margin, statusWidth, statusHeight);
         DrawPanel(statusRect);
         Color stateColor = player.IsFlying || player.IsFairyFormActive
             ? new Color(0.43f, 0.96f, 0.84f, 1f)
             : new Color(0.83f, 0.88f, 0.88f, 1f);
         GUI.color = stateColor;
-        GUI.DrawTexture(new Rect(statusRect.x + 16f, statusRect.y + 17f, 9f, 9f), accentTexture);
+        GUI.DrawTexture(new Rect(statusRect.x + 14f, statusRect.y + (compactLayout ? 12f : 17f), 9f, 9f), accentTexture);
         GUI.color = Color.white;
         string formStatus = player.IsFlying
             ? "В ПОЛЁТЕ"
             : player.IsFairyFormActive ? "ФОРМА ФЕИ" : "ФОРМА ЧЕЛОВЕКА";
-        GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 9f, 170f, 26f), formStatus, statusStyle);
-        GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 40f, 172f, 20f),
+        GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 4f : 9f), statusRect.width - 42f, compactLayout ? 20f : 26f), formStatus, statusStyle);
+        GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 31f : 40f), statusRect.width - 42f, compactLayout ? 16f : 20f),
             "ШАР: " + (abilities != null ? abilities.OrbStatus : "—"), captionStyle);
 
         DrawEnemyHealthBar();
-        if (battleDirector != null && battleDirector.IsCutscenePlaying)
+        bool outcomeVisible = battleOutcomeTimerStarted && Time.unscaledTime < battleOutcomeVisibleUntil;
+        bool cutscenePlaying = battleDirector != null && battleDirector.IsCutscenePlaying;
+        if (cutscenePlaying)
         {
-            DrawCutsceneCaption();
+            DrawCutsceneCaption(margin);
         }
-        else if (battleDirector != null && (battleDirector.IsPlayerDefeated || battleDirector.IsEnemyDefeated))
+        else if (outcomeVisible)
         {
-            DrawBattleOutcome();
+            DrawBattleOutcome(margin);
         }
 
-        if (battleDirector == null || (!battleDirector.IsCutscenePlaying &&
-            !battleDirector.IsPlayerDefeated && !battleDirector.IsEnemyDefeated))
+        if (!cutscenePlaying && !outcomeVisible)
         {
-            const float controlsWidth = 420f;
-            const float controlsHeight = 245f;
-            Rect controlsRect = new Rect(margin, Screen.height - controlsHeight - margin, controlsWidth, controlsHeight);
-            DrawPanel(controlsRect);
-            GUI.Label(new Rect(controlsRect.x + 17f, controlsRect.y + 9f, 350f, 24f), "УПРАВЛЕНИЕ И МАГИЯ", panelTitleStyle);
-
-            DrawControlRow(controlsRect, 40f, "W A S D", "передвижение");
-            DrawControlRow(controlsRect, 59f, "SHIFT", "ускорение / лёгкий бег");
-            DrawControlRow(controlsRect, 78f, "TAB", "полёт доступен только фее");
-            DrawControlRow(controlsRect, 97f, "E / CTRL", "вверх / вниз в полёте");
-            DrawControlRow(controlsRect, 116f, "SPACE", "прыжок / держать, отпустить — удар");
-            DrawControlRow(controlsRect, 135f, "ПКМ + мышь", "обзор камеры");
-            DrawControlRow(controlsRect, 154f, "2", "призвать / убрать шар");
-            DrawControlRow(controlsRect, 173f, "ЛКМ", "бросить / направить шар");
-            DrawControlRow(controlsRect, 192f, "4", "магический импульс");
-            DrawControlRow(controlsRect, 211f, "T", "превращение в фею");
+            DrawControlPanels(margin);
         }
     }
 
-    private void DrawPlayerHealthPanel(float x, float y)
+    private void DrawPlayerHealthPanel(float x, float y, float width, float height)
     {
         if (playerHealth == null)
         {
             return;
         }
 
-        Rect panel = new Rect(x, y, 250f, 58f);
+        Rect panel = new Rect(x, y, width, height);
         DrawPanel(panel);
-        GUI.Label(new Rect(panel.x + 14f, panel.y + 5f, 120f, 18f), "ЗДОРОВЬЕ", healthLabelStyle);
-        GUI.Label(new Rect(panel.x + 138f, panel.y + 5f, 96f, 18f),
+        float contentWidth = Mathf.Max(0f, panel.width - 28f);
+        float labelWidth = contentWidth * 0.54f;
+        float labelY = height < 55f ? 2f : 5f;
+        float trackY = height < 55f ? 25f : 31f;
+        float trackHeight = height < 55f ? 10f : 12f;
+        healthLabelStyle.fontSize = width < 190f ? 8 : (height < 55f ? 9 : 10);
+        healthValueStyle.fontSize = width < 190f ? 8 : (height < 55f ? 9 : 10);
+        GUI.Label(new Rect(panel.x + 14f, panel.y + labelY, labelWidth, 18f), "ЗДОРОВЬЕ", healthLabelStyle);
+        GUI.Label(new Rect(panel.x + 14f + labelWidth, panel.y + labelY, contentWidth - labelWidth, 18f),
             Mathf.CeilToInt(playerHealth.CurrentHealth) + " / " + Mathf.CeilToInt(playerHealth.MaxHealth),
             healthValueStyle);
-        DrawHealthTrack(new Rect(panel.x + 14f, panel.y + 31f, 220f, 12f), playerHealth.NormalizedHealth,
+        DrawHealthTrack(new Rect(panel.x + 14f, panel.y + trackY, contentWidth, trackHeight), playerHealth.NormalizedHealth,
             new Color(0.34f, 0.90f, 0.76f, 1f));
     }
 
@@ -149,10 +174,13 @@ public sealed class GameHUD : MonoBehaviour
             return;
         }
 
-        Rect panel = new Rect(screenPoint.x - 76f, Screen.height - screenPoint.y - 38f, 152f, 36f);
+        float panelWidth = Mathf.Min(152f, Mathf.Max(1f, Screen.width - 16f));
+        float panelX = Mathf.Clamp(screenPoint.x - panelWidth * 0.5f, 8f, Mathf.Max(8f, Screen.width - panelWidth - 8f));
+        float panelY = Mathf.Clamp(Screen.height - screenPoint.y - 38f, 8f, Mathf.Max(8f, Screen.height - 44f));
+        Rect panel = new Rect(panelX, panelY, panelWidth, 36f);
         DrawPanel(panel);
-        GUI.Label(new Rect(panel.x + 7f, panel.y + 1f, panel.width - 14f, 17f), "MISS GALAXY", enemyNameStyle);
-        DrawHealthTrack(new Rect(panel.x + 10f, panel.y + 22f, panel.width - 20f, 8f),
+        GUI.Label(new Rect(panel.x + 7f, panel.y + 1f, Mathf.Max(0f, panel.width - 14f), 17f), "MISS GALAXY", enemyNameStyle);
+        DrawHealthTrack(new Rect(panel.x + 10f, panel.y + 22f, Mathf.Max(0f, panel.width - 20f), 8f),
             battleDirector.EnemyHealth.NormalizedHealth, new Color(0.97f, 0.40f, 0.61f, 1f));
     }
 
@@ -171,24 +199,96 @@ public sealed class GameHUD : MonoBehaviour
         GUI.color = previousColor;
     }
 
-    private void DrawCutsceneCaption()
+    private void DrawCutsceneCaption(float margin)
     {
+        cinematicTitleStyle.fontSize = Screen.height < 420f ? 14 : 16;
         string caption = battleDirector.CutsceneCaption;
         string subtitle = caption == "FAYA" ? "ПРИГОТОВЬСЯ К БОЮ" : "НОВАЯ УГРОЗА";
-        Rect panel = new Rect(Screen.width * 0.5f - 175f, Screen.height - 91f, 350f, 58f);
+        float width = Mathf.Min(350f, Screen.width - 2f * margin);
+        Rect panel = new Rect((Screen.width - width) * 0.5f, Screen.height - 91f, width, 58f);
         DrawPanel(panel);
         GUI.Label(new Rect(panel.x + 12f, panel.y + 4f, panel.width - 24f, 27f), caption, cinematicTitleStyle);
         GUI.Label(new Rect(panel.x + 12f, panel.y + 32f, panel.width - 24f, 18f), subtitle, captionStyle);
     }
 
-    private void DrawBattleOutcome()
+    private void DrawBattleOutcome(float margin)
     {
         string title = battleDirector.IsEnemyDefeated ? "MISS GALAXY ПОВЕРЖЕНА" : "FAYA ПОВЕРЖЕНА";
         string subtitle = battleDirector.IsEnemyDefeated ? "ПОБЕДА" : "БОЙ ОКОНЧЕН";
-        Rect panel = new Rect(Screen.width * 0.5f - 195f, Screen.height * 0.5f - 38f, 390f, 76f);
+        float width = Mathf.Min(390f, Screen.width - 2f * margin);
+        Rect panel = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.5f - 38f, width, 76f);
+        cinematicTitleStyle.fontSize = width < 350f ? 12 : 16;
         DrawPanel(panel);
         GUI.Label(new Rect(panel.x + 14f, panel.y + 8f, panel.width - 28f, 30f), title, cinematicTitleStyle);
         GUI.Label(new Rect(panel.x + 14f, panel.y + 41f, panel.width - 28f, 20f), subtitle, captionStyle);
+    }
+
+    private void DrawControlPanels(float margin)
+    {
+        const float gap = 16f;
+        const float maxPanelWidth = 340f;
+        float compactTopHeight = Screen.height < 420f ? 64f + 46f : 82f + 58f;
+        float topContentBottom = margin + compactTopHeight;
+        float availableBottomHeight = Screen.height - margin - topContentBottom - 8f;
+        bool stackVertically = Screen.width < 420f && Screen.height >= 420f;
+        float panelWidth;
+        float panelHeight;
+        float leftPanelY;
+        float rightPanelY;
+
+        if (stackVertically)
+        {
+            panelWidth = Screen.width - 2f * margin;
+            panelHeight = Mathf.Min(164f, (availableBottomHeight - 8f) * 0.5f);
+            leftPanelY = Screen.height - margin - panelHeight * 2f - 8f;
+            rightPanelY = leftPanelY + panelHeight + 8f;
+        }
+        else
+        {
+            panelWidth = Mathf.Min(maxPanelWidth, (Screen.width - 2f * margin - gap) * 0.5f);
+            panelHeight = Mathf.Min(164f, availableBottomHeight);
+            leftPanelY = Screen.height - panelHeight - margin;
+            rightPanelY = leftPanelY;
+        }
+
+        if (panelHeight < 128f || panelWidth <= 0f)
+        {
+            return;
+        }
+
+        bool compactRows = panelHeight < 160f;
+        float rowStart = compactRows ? 24f : 34f;
+        float rowSpacing = compactRows ? 16f : 20f;
+
+        Rect leftPanel = new Rect(margin, leftPanelY, panelWidth, panelHeight);
+        float rightPanelX = stackVertically ? margin : Screen.width - margin - panelWidth;
+        Rect rightPanel = new Rect(rightPanelX, rightPanelY, panelWidth, panelHeight);
+        int rowFontSize = panelWidth < 220f ? 9 : (panelWidth < 300f ? 10 : 12);
+        if (compactRows)
+        {
+            rowFontSize = Mathf.Min(rowFontSize, 9);
+        }
+        keyStyle.fontSize = rowFontSize;
+        valueStyle.fontSize = rowFontSize;
+        panelTitleStyle.fontSize = compactRows || panelWidth < 220f ? 9 : (panelWidth < 300f ? 11 : 13);
+
+        DrawPanel(leftPanel);
+        DrawPanel(rightPanel);
+        GUI.Label(new Rect(leftPanel.x + 14f, leftPanel.y + (compactRows ? 3f : 7f), leftPanel.width - 24f, compactRows ? 18f : 22f), "ДВИЖЕНИЕ", panelTitleStyle);
+        GUI.Label(new Rect(rightPanel.x + 14f, rightPanel.y + (compactRows ? 3f : 7f), rightPanel.width - 24f, compactRows ? 18f : 22f), "МАГИЯ И БОЙ", panelTitleStyle);
+
+        DrawControlRow(leftPanel, rowStart, "W A S D", "передвижение");
+        DrawControlRow(leftPanel, rowStart + rowSpacing, "SHIFT", "ускорение");
+        DrawControlRow(leftPanel, rowStart + rowSpacing * 2f, "ПКМ + мышь", "обзор камеры");
+        DrawControlRow(leftPanel, rowStart + rowSpacing * 3f, "TAB", "полёт феи");
+        DrawControlRow(leftPanel, rowStart + rowSpacing * 4f, "E / CTRL", "вверх / вниз в полёте");
+        DrawControlRow(leftPanel, rowStart + rowSpacing * 5f, "SPACE", "прыжок человека");
+
+        DrawControlRow(rightPanel, rowStart, "T", "превращение в фею");
+        DrawControlRow(rightPanel, rowStart + rowSpacing, "2", "призвать / убрать шар");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "бросить / направить");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "SPACE", "удержать — удар феи");
     }
 
     private void DrawPanel(Rect rect)
@@ -199,8 +299,13 @@ public sealed class GameHUD : MonoBehaviour
 
     private void DrawControlRow(Rect panel, float y, string key, string description)
     {
-        GUI.Label(new Rect(panel.x + 18f, panel.y + y, 115f, 20f), key, keyStyle);
-        GUI.Label(new Rect(panel.x + 133f, panel.y + y, 275f, 20f), description, valueStyle);
+        float keyWidth = Mathf.Min(Mathf.Clamp(panel.width * 0.31f, 68f, 112f), Mathf.Max(0f, panel.width - 28f));
+        float keyX = panel.x + 14f;
+        float descriptionX = keyX + keyWidth + 4f;
+        float descriptionWidth = Mathf.Max(0f, panel.x + panel.width - 12f - descriptionX);
+        float rowHeight = panel.height < 160f ? 14f : 19f;
+        GUI.Label(new Rect(keyX, panel.y + y, keyWidth, rowHeight), key, keyStyle);
+        GUI.Label(new Rect(descriptionX, panel.y + y, descriptionWidth, rowHeight), description, valueStyle);
     }
 
     private void EnsureStyles()
