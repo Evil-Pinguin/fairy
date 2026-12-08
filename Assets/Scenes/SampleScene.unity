@@ -286,6 +286,7 @@ GameObject:
   - component: {fileID: 1100002}
   - component: {fileID: 1100003}
   - component: {fileID: 1100004}
+  - component: {fileID: 1100005}
   m_Layer: 0
   m_Name: Fairy Core Player
   m_TagString: Untagged
@@ -343,6 +344,17 @@ MonoBehaviour:
   gravity: 22
   turnSpeed: 720
   visualRoot: {fileID: 1110002}
+--- !u!114 &1100005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 1100001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca26fe3f36e749b09ef7aa7de31cdb4d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
 --- !u!1 &1110001
 GameObject:
   m_ObjectHideFlags: 0

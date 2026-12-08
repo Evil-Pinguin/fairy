@@ -1,12 +1,13 @@
 using UnityEngine;
 
 /// <summary>
-/// Lightweight in-game help and flight-state display, drawn with Unity's built-in IMGUI.
+/// Lightweight in-game help and flight/magic status display, drawn with Unity's built-in IMGUI.
 /// </summary>
 public sealed class GameHUD : MonoBehaviour
 {
     [SerializeField] private Player player;
 
+    private FairyAbilities abilities;
     private Texture2D panelTexture;
     private Texture2D accentTexture;
     private GUIStyle titleStyle;
@@ -21,6 +22,11 @@ public sealed class GameHUD : MonoBehaviour
         if (player == null)
         {
             player = FindObjectOfType<Player>();
+        }
+
+        if (player != null)
+        {
+            abilities = player.GetComponent<FairyAbilities>();
         }
 
         panelTexture = MakeTexture(new Color(0.035f, 0.065f, 0.085f, 0.88f));
@@ -43,29 +49,34 @@ public sealed class GameHUD : MonoBehaviour
         GUI.Label(new Rect(identityRect.x + 16f, identityRect.y + 7f, 220f, 31f), "F A Y A", titleStyle);
         GUI.Label(new Rect(identityRect.x + 17f, identityRect.y + 39f, 224f, 20f), "ДОЛИНА ИСКР  /  ПРОТОТИП", captionStyle);
 
-        Rect statusRect = new Rect(Screen.width - 244f, margin, 220f, 58f);
+        Rect statusRect = new Rect(Screen.width - 244f, margin, 220f, 74f);
         DrawPanel(statusRect);
         Color stateColor = player.IsFlying
             ? new Color(0.43f, 0.96f, 0.84f, 1f)
             : new Color(0.83f, 0.88f, 0.88f, 1f);
         GUI.color = stateColor;
-        GUI.DrawTexture(new Rect(statusRect.x + 16f, statusRect.y + 22f, 9f, 9f), accentTexture);
+        GUI.DrawTexture(new Rect(statusRect.x + 16f, statusRect.y + 17f, 9f, 9f), accentTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 15f, 170f, 28f),
+        GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 9f, 170f, 26f),
             player.IsFlying ? "В ПОЛЁТЕ" : "НА ЗЕМЛЕ", statusStyle);
+        GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 40f, 172f, 20f),
+            "ШАР: " + (abilities != null ? abilities.OrbStatus : "—"), captionStyle);
 
-        const float controlsWidth = 330f;
-        const float controlsHeight = 178f;
+        const float controlsWidth = 390f;
+        const float controlsHeight = 226f;
         Rect controlsRect = new Rect(margin, Screen.height - controlsHeight - margin, controlsWidth, controlsHeight);
         DrawPanel(controlsRect);
-        GUI.Label(new Rect(controlsRect.x + 17f, controlsRect.y + 10f, 290f, 24f), "УПРАВЛЕНИЕ", panelTitleStyle);
+        GUI.Label(new Rect(controlsRect.x + 17f, controlsRect.y + 9f, 350f, 24f), "УПРАВЛЕНИЕ И МАГИЯ", panelTitleStyle);
 
-        DrawControlRow(controlsRect, 44f, "W A S D", "передвижение");
-        DrawControlRow(controlsRect, 64f, "SHIFT", "ускорение");
-        DrawControlRow(controlsRect, 84f, "TAB", "взлёт / приземление");
-        DrawControlRow(controlsRect, 104f, "SPACE", "прыжок / вверх в полёте");
-        DrawControlRow(controlsRect, 124f, "CTRL", "вниз в полёте");
-        DrawControlRow(controlsRect, 144f, "ПКМ + мышь", "обзор камеры");
+        DrawControlRow(controlsRect, 40f, "W A S D", "передвижение");
+        DrawControlRow(controlsRect, 59f, "SHIFT", "ускорение");
+        DrawControlRow(controlsRect, 78f, "TAB", "взлёт / посадка");
+        DrawControlRow(controlsRect, 97f, "SPACE", "прыжок / вверх в полёте");
+        DrawControlRow(controlsRect, 116f, "CTRL", "вниз в полёте");
+        DrawControlRow(controlsRect, 135f, "ПКМ + мышь", "обзор камеры");
+        DrawControlRow(controlsRect, 154f, "2", "призвать / убрать шар");
+        DrawControlRow(controlsRect, 173f, "ЛКМ", "бросить / направить шар");
+        DrawControlRow(controlsRect, 192f, "4", "магический импульс");
     }
 
     private void DrawPanel(Rect rect)
@@ -76,8 +87,8 @@ public sealed class GameHUD : MonoBehaviour
 
     private void DrawControlRow(Rect panel, float y, string key, string description)
     {
-        GUI.Label(new Rect(panel.x + 18f, panel.y + y, 105f, 20f), key, keyStyle);
-        GUI.Label(new Rect(panel.x + 123f, panel.y + y, 190f, 20f), description, valueStyle);
+        GUI.Label(new Rect(panel.x + 18f, panel.y + y, 115f, 20f), key, keyStyle);
+        GUI.Label(new Rect(panel.x + 133f, panel.y + y, 245f, 20f), description, valueStyle);
     }
 
     private void EnsureStyles()

@@ -1,0 +1,497 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// Prototype magic abilities: a controllable light orb (2) and a forward energy pulse (4).
+/// Left-click launches or redirects the summoned orb toward the center of the camera view.
+/// </summary>
+public sealed class FairyAbilities : MonoBehaviour
+{
+    private const float OrbThrowSpeed = 13f;
+    private const float OrbMaxTravelDistance = 18f;
+    private const float OrbReturnSpeed = 10f;
+    private const float OrbRadius = 0.18f;
+    private const float ImpulseSpeed = 14f;
+    private const float ImpulseMaxDistance = 9f;
+    private const float ImpulseCooldown = 0.65f;
+
+    private enum OrbMode
+    {
+        Hidden,
+        FollowingHand,
+        Flying,
+        Hovering,
+        Returning
+    }
+
+    private sealed class ImpulseEffect
+    {
+        public Transform Transform;
+        public Material Material;
+        public Vector3 Direction;
+        public float Travelled;
+        public float Age;
+        public bool HitSurface;
+    }
+
+    private readonly List<ImpulseEffect> impulseEffects = new List<ImpulseEffect>();
+    private readonly List<Material> ownedMaterials = new List<Material>();
+
+    private Camera mainCamera;
+    private Transform handAnchor;
+    private GameObject orbObject;
+    private Light orbLight;
+    private TrailRenderer orbTrail;
+    private OrbMode orbMode = OrbMode.Hidden;
+    private bool orbSummoned;
+    private Vector3 orbDirection;
+    private Vector3 orbHoverPosition;
+    private float orbTravelled;
+    private float nextImpulseTime;
+
+    public string OrbStatus
+    {
+        get
+        {
+            switch (orbMode)
+            {
+                case OrbMode.FollowingHand: return "у ладони";
+                case OrbMode.Flying: return "летит";
+                case OrbMode.Hovering: return "парит";
+                case OrbMode.Returning: return "возвращается";
+                default: return "не призван";
+            }
+        }
+    }
+
+    private void Awake()
+    {
+        mainCamera = Camera.main;
+
+        GameObject anchorObject = new GameObject("Fairy Orb Hand Anchor");
+        handAnchor = anchorObject.transform;
+        handAnchor.SetParent(transform, false);
+        // The current prototype avatar is a cube, so the orb hovers beside its upper-right corner.
+        handAnchor.localPosition = new Vector3(0.72f, 1.08f, 0.08f);
+
+        CreateOrb();
+    }
+
+    private void Update()
+    {
+        if (mainCamera == null)
+        {
+            mainCamera = Camera.main;
+        }
+
+        if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
+        {
+            ToggleOrb();
+        }
+
+        if (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4))
+        {
+            CastImpulse();
+        }
+
+        if (orbSummoned && Input.GetMouseButtonDown(0))
+        {
+            LaunchOrRedirectOrb();
+        }
+
+        UpdateOrb(Time.deltaTime);
+        UpdateImpulseEffects(Time.deltaTime);
+    }
+
+    private void ToggleOrb()
+    {
+        if (!orbSummoned)
+        {
+            orbSummoned = true;
+            orbMode = OrbMode.FollowingHand;
+            orbObject.transform.SetParent(transform, true);
+            orbObject.SetActive(true);
+            orbObject.transform.position = handAnchor.position;
+            return;
+        }
+
+        orbSummoned = false;
+        orbMode = OrbMode.Returning;
+        if (orbTrail != null)
+        {
+            orbTrail.emitting = false;
+        }
+    }
+
+    private void LaunchOrRedirectOrb()
+    {
+        Vector3 launchOrigin = orbMode == OrbMode.FollowingHand
+            ? handAnchor.position
+            : orbObject.transform.position;
+        orbObject.transform.SetParent(null, true);
+        orbDirection = GetAimDirection();
+        orbTravelled = 0f;
+        orbMode = OrbMode.Flying;
+        orbObject.transform.position = launchOrigin + orbDirection * 0.28f;
+
+        if (orbTrail != null)
+        {
+            orbTrail.Clear();
+            orbTrail.emitting = true;
+        }
+    }
+
+    private void UpdateOrb(float deltaTime)
+    {
+        if (orbMode == OrbMode.Hidden || orbObject == null)
+        {
+            return;
+        }
+
+        switch (orbMode)
+        {
+            case OrbMode.FollowingHand:
+                orbObject.transform.position = handAnchor.position
+                    + Vector3.up * (Mathf.Sin(Time.time * 4f) * 0.055f);
+                break;
+
+            case OrbMode.Flying:
+                MoveOrbForward(deltaTime);
+                break;
+
+            case OrbMode.Hovering:
+                orbObject.transform.position = orbHoverPosition
+                    + Vector3.up * (Mathf.Sin(Time.time * 2.5f) * 0.07f);
+                break;
+
+            case OrbMode.Returning:
+                orbObject.transform.position = Vector3.MoveTowards(
+                    orbObject.transform.position,
+                    handAnchor.position,
+                    OrbReturnSpeed * deltaTime);
+
+                if ((orbObject.transform.position - handAnchor.position).sqrMagnitude < 0.04f)
+                {
+                    orbObject.transform.SetParent(transform, true);
+                    orbMode = OrbMode.Hidden;
+                    orbObject.SetActive(false);
+                }
+                break;
+        }
+
+        if (orbMode != OrbMode.Hidden)
+        {
+            orbObject.transform.Rotate(0f, 65f * deltaTime, 0f, Space.Self);
+        }
+    }
+
+    private void MoveOrbForward(float deltaTime)
+    {
+        float stepDistance = OrbThrowSpeed * deltaTime;
+        RaycastHit hit;
+        if (Physics.Raycast(
+            orbObject.transform.position,
+            orbDirection,
+            out hit,
+            stepDistance + OrbRadius,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore)
+            && hit.collider.transform != transform
+            && !hit.collider.transform.IsChildOf(transform))
+        {
+            orbObject.transform.position = hit.point + hit.normal * (OrbRadius + 0.025f);
+            StopOrbAtCurrentPosition();
+            return;
+        }
+
+        orbObject.transform.position += orbDirection * stepDistance;
+        orbTravelled += stepDistance;
+        if (orbTravelled >= OrbMaxTravelDistance)
+        {
+            StopOrbAtCurrentPosition();
+        }
+    }
+
+    private void StopOrbAtCurrentPosition()
+    {
+        orbHoverPosition = orbObject.transform.position;
+        orbMode = OrbMode.Hovering;
+        if (orbTrail != null)
+        {
+            orbTrail.emitting = false;
+        }
+    }
+
+    private void CastImpulse()
+    {
+        if (Time.time < nextImpulseTime)
+        {
+            return;
+        }
+
+        nextImpulseTime = Time.time + ImpulseCooldown;
+        Vector3 direction = Vector3.ProjectOnPlane(GetAimDirection(), Vector3.up);
+        if (direction.sqrMagnitude < 0.001f)
+        {
+            direction = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        }
+        direction.Normalize();
+        Vector3 startPosition = transform.position + Vector3.up * 0.98f + direction * 0.68f;
+
+        GameObject pulse = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        pulse.name = "Fairy Magic Impulse";
+        pulse.transform.position = startPosition;
+        pulse.transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
+        pulse.transform.localScale = new Vector3(0.68f, 0.68f, 0.12f);
+
+        Collider pulseCollider = pulse.GetComponent<Collider>();
+        if (pulseCollider != null)
+        {
+            pulseCollider.enabled = false;
+        }
+
+        Material pulseMaterial = CreatePulseMaterial();
+        Renderer pulseRenderer = pulse.GetComponent<Renderer>();
+        if (pulseRenderer != null && pulseMaterial != null)
+        {
+            pulseRenderer.sharedMaterial = pulseMaterial;
+        }
+
+        ImpulseEffect effect = new ImpulseEffect
+        {
+            Transform = pulse.transform,
+            Material = pulseMaterial,
+            Direction = direction,
+            Travelled = 0f,
+            Age = 0f,
+            HitSurface = false
+        };
+        impulseEffects.Add(effect);
+    }
+
+    private void UpdateImpulseEffects(float deltaTime)
+    {
+        for (int i = impulseEffects.Count - 1; i >= 0; i--)
+        {
+            ImpulseEffect effect = impulseEffects[i];
+            if (effect.Transform == null)
+            {
+                ReleaseImpulseEffect(effect, i);
+                continue;
+            }
+
+            effect.Age += deltaTime;
+            float stepDistance = ImpulseSpeed * deltaTime;
+
+            if (!effect.HitSurface)
+            {
+                RaycastHit hit;
+                if (Physics.Raycast(
+                    effect.Transform.position,
+                    effect.Direction,
+                    out hit,
+                    stepDistance + 0.08f,
+                    Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore)
+                    && hit.collider.transform != transform
+                    && !hit.collider.transform.IsChildOf(transform))
+                {
+                    effect.Transform.position = hit.point - effect.Direction * 0.04f;
+                    effect.HitSurface = true;
+                }
+                else
+                {
+                    effect.Transform.position += effect.Direction * stepDistance;
+                    effect.Travelled += stepDistance;
+                }
+            }
+
+            float progress = Mathf.Clamp01(effect.Travelled / ImpulseMaxDistance);
+            float fade = 1f - progress;
+            float width = Mathf.Lerp(0.68f, 1.45f, progress);
+            effect.Transform.localScale = new Vector3(width, width, 0.12f);
+
+            if (effect.Material != null)
+            {
+                Color tint = new Color(0.32f, 0.78f, 1f, 0.72f * fade);
+                effect.Material.color = tint;
+                effect.Material.SetColor("_EmissionColor", new Color(0.04f, 0.42f, 1f, fade));
+            }
+
+            if (effect.Travelled >= ImpulseMaxDistance || effect.HitSurface || effect.Age >= 1.1f)
+            {
+                ReleaseImpulseEffect(effect, i);
+            }
+        }
+    }
+
+    private Vector3 GetAimDirection()
+    {
+        Vector3 direction = mainCamera != null ? mainCamera.transform.forward : transform.forward;
+        if (direction.sqrMagnitude < 0.001f)
+        {
+            direction = transform.forward;
+        }
+
+        return direction.normalized;
+    }
+
+    private void CreateOrb()
+    {
+        orbObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        orbObject.name = "Fairy Magic Orb";
+        orbObject.transform.SetParent(transform, false);
+        orbObject.transform.localScale = Vector3.one * (OrbRadius * 2f);
+
+        Collider orbCollider = orbObject.GetComponent<Collider>();
+        if (orbCollider != null)
+        {
+            orbCollider.enabled = false;
+        }
+
+        Renderer orbRenderer = orbObject.GetComponent<Renderer>();
+        Material orbMaterial = CreateStandardMaterial(
+            "Fairy Orb Material",
+            new Color(0.38f, 0.86f, 1f, 1f),
+            new Color(0.08f, 0.72f, 1.35f, 1f),
+            0.08f,
+            0.82f);
+        if (orbRenderer != null && orbMaterial != null)
+        {
+            orbRenderer.sharedMaterial = orbMaterial;
+        }
+
+        orbLight = orbObject.AddComponent<Light>();
+        orbLight.type = LightType.Point;
+        orbLight.color = new Color(0.30f, 0.82f, 1f, 1f);
+        orbLight.intensity = 2.1f;
+        orbLight.range = 7.5f;
+        orbLight.shadows = LightShadows.None;
+
+        orbTrail = orbObject.AddComponent<TrailRenderer>();
+        orbTrail.time = 0.34f;
+        orbTrail.minVertexDistance = 0.035f;
+        orbTrail.startWidth = 0.14f;
+        orbTrail.endWidth = 0f;
+        orbTrail.startColor = new Color(0.45f, 0.9f, 1f, 0.85f);
+        orbTrail.endColor = new Color(0.35f, 0.7f, 1f, 0f);
+        orbTrail.emitting = false;
+
+        Shader trailShader = Shader.Find("Sprites/Default");
+        if (trailShader != null)
+        {
+            Material trailMaterial = new Material(trailShader)
+            {
+                name = "Fairy Orb Trail Material",
+                color = new Color(0.35f, 0.82f, 1f, 0.8f)
+            };
+            ownedMaterials.Add(trailMaterial);
+            orbTrail.sharedMaterial = trailMaterial;
+        }
+
+        orbObject.SetActive(false);
+    }
+
+    private Material CreatePulseMaterial()
+    {
+        Material material = CreateStandardMaterial(
+            "Fairy Impulse Material",
+            new Color(0.32f, 0.78f, 1f, 0.72f),
+            new Color(0.08f, 0.48f, 1f, 1f),
+            0f,
+            0.6f);
+        if (material == null)
+        {
+            return null;
+        }
+
+        material.SetFloat("_Mode", 3f);
+        material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+        material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        material.SetInt("_ZWrite", 0);
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.renderQueue = 3000;
+        return material;
+    }
+
+    private Material CreateStandardMaterial(string materialName, Color color, Color emission, float metallic, float smoothness)
+    {
+        Shader shader = Shader.Find("Standard");
+        if (shader == null)
+        {
+            shader = Shader.Find("Diffuse");
+        }
+
+        if (shader == null)
+        {
+            return null;
+        }
+
+        Material material = new Material(shader)
+        {
+            name = materialName,
+            color = color
+        };
+        if (material.HasProperty("_Metallic"))
+        {
+            material.SetFloat("_Metallic", metallic);
+        }
+
+        if (material.HasProperty("_Glossiness"))
+        {
+            material.SetFloat("_Glossiness", smoothness);
+        }
+
+        if (material.HasProperty("_EmissionColor"))
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", emission);
+        }
+
+        ownedMaterials.Add(material);
+        return material;
+    }
+
+    private void ReleaseImpulseEffect(ImpulseEffect effect, int index)
+    {
+        if (effect.Transform != null)
+        {
+            Destroy(effect.Transform.gameObject);
+        }
+
+        if (effect.Material != null)
+        {
+            ownedMaterials.Remove(effect.Material);
+            Destroy(effect.Material);
+        }
+
+        impulseEffects.RemoveAt(index);
+    }
+
+    private void OnDestroy()
+    {
+        if (orbObject != null)
+        {
+            Destroy(orbObject);
+        }
+
+        for (int i = 0; i < impulseEffects.Count; i++)
+        {
+            if (impulseEffects[i].Transform != null)
+            {
+                Destroy(impulseEffects[i].Transform.gameObject);
+            }
+        }
+
+        for (int i = 0; i < ownedMaterials.Count; i++)
+        {
+            if (ownedMaterials[i] != null)
+            {
+                Destroy(ownedMaterials[i]);
+            }
+        }
+    }
+}
