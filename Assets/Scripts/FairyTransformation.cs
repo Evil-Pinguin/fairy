@@ -543,7 +543,7 @@ public sealed class FairyTransformation : MonoBehaviour
 
     private void UpdateEnergyThreads(float time, float opacity)
     {
-        Vector3[] palette =
+        Color[] palette =
         {
             new Color(0.30f, 0.84f, 1f),
             new Color(0.60f, 0.57f, 1f),
