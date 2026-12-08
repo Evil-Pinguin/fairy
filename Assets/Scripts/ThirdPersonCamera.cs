@@ -21,6 +21,9 @@ public sealed class ThirdPersonCamera : MonoBehaviour
     private float yaw;
     private float pitch;
     private bool cinematicOrbit;
+    private bool scriptedShotActive;
+    private Vector3 scriptedShotPosition;
+    private Vector3 scriptedLookAt;
     private Vector3 positionVelocity;
 
     public float Yaw => yaw;
@@ -47,6 +50,29 @@ public sealed class ThirdPersonCamera : MonoBehaviour
         cinematicOrbit = true;
     }
 
+    public void BeginCutscene()
+    {
+        cinematicOrbit = true;
+        scriptedShotActive = true;
+        scriptedShotPosition = transform.position;
+        scriptedLookAt = transform.position + transform.forward * 5f;
+        positionVelocity = Vector3.zero;
+    }
+
+    public void SetCutsceneShot(Vector3 cameraPosition, Vector3 lookAt)
+    {
+        scriptedShotPosition = cameraPosition;
+        scriptedLookAt = lookAt;
+        scriptedShotActive = true;
+    }
+
+    public void EndCutscene()
+    {
+        scriptedShotActive = false;
+        cinematicOrbit = false;
+        positionVelocity = Vector3.zero;
+    }
+
     public void SetCinematicOrbit(float targetYaw, float targetPitch, float targetDistance)
     {
         cinematicOrbit = true;
@@ -65,6 +91,22 @@ public sealed class ThirdPersonCamera : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (scriptedShotActive)
+        {
+            transform.position = Vector3.SmoothDamp(
+                transform.position,
+                scriptedShotPosition,
+                ref positionVelocity,
+                followSmoothTime);
+
+            Vector3 scriptedLookDirection = scriptedLookAt - transform.position;
+            if (scriptedLookDirection.sqrMagnitude > 0.001f)
+            {
+                transform.rotation = Quaternion.LookRotation(scriptedLookDirection, Vector3.up);
+            }
+            return;
+        }
+
         if (target == null)
         {
             return;

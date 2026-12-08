@@ -11,6 +11,7 @@ public sealed class FairyMagic : MonoBehaviour
     private const float OrbThrowSpeed = 13f;
     private const float OrbMaxTravelDistance = 18f;
     private const float OrbReturnSpeed = 10f;
+    private const float OrbHitDamage = 22f;
     private const float ImpulseSpeed = 14f;
     private const float ImpulseMaxDistance = 9f;
     private const float ImpulseCooldown = 0.65f;
@@ -38,6 +39,7 @@ public sealed class FairyMagic : MonoBehaviour
         public float InitialWidth;
         public float Speed;
         public float MaxDistance;
+        public float Damage;
         public bool HitSurface;
     }
 
@@ -325,6 +327,12 @@ public sealed class FairyMagic : MonoBehaviour
 
     private void MoveOrbForward(float deltaTime)
     {
+        if (TryDamageInSphere(orbObject.transform.position, OrbRadius, OrbHitDamage))
+        {
+            StopOrbAtCurrentPosition();
+            return;
+        }
+
         float stepDistance = OrbThrowSpeed * deltaTime;
         RaycastHit hit;
         if (Physics.Raycast(
@@ -337,6 +345,7 @@ public sealed class FairyMagic : MonoBehaviour
             && hit.collider.transform != transform
             && !hit.collider.transform.IsChildOf(transform))
         {
+            ApplyDamage(hit.collider, OrbHitDamage);
             orbObject.transform.position = hit.point + hit.normal * (OrbRadius + 0.025f);
             StopOrbAtCurrentPosition();
             return;
@@ -358,6 +367,40 @@ public sealed class FairyMagic : MonoBehaviour
         {
             orbTrail.emitting = false;
         }
+    }
+
+    private bool TryDamageInSphere(Vector3 center, float radius, float damage)
+    {
+        Collider[] overlaps = Physics.OverlapSphere(
+            center,
+            radius,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+        CombatHealth ownerHealth = GetComponent<CombatHealth>();
+        for (int i = 0; i < overlaps.Length; i++)
+        {
+            if (ApplyDamage(overlaps[i], damage, ownerHealth))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool ApplyDamage(Collider hitCollider, float damage)
+    {
+        return ApplyDamage(hitCollider, damage, GetComponent<CombatHealth>());
+    }
+
+    private bool ApplyDamage(Collider hitCollider, float damage, CombatHealth ownerHealth)
+    {
+        if (hitCollider == null)
+        {
+            return false;
+        }
+
+        CombatHealth targetHealth = hitCollider.GetComponentInParent<CombatHealth>();
+        return targetHealth != null && targetHealth != ownerHealth && targetHealth.TakeDamage(damage);
     }
 
     private void CastImpulse(float charge, bool launchFromHand)
@@ -416,6 +459,7 @@ public sealed class FairyMagic : MonoBehaviour
             Direction = direction,
             Charge = charge,
             InitialWidth = initialWidth,
+            Damage = Mathf.Lerp(18f, 45f, charge),
             Speed = Mathf.Lerp(ImpulseSpeed, 22f, charge),
             MaxDistance = Mathf.Lerp(ImpulseMaxDistance, 15f, charge)
         });
@@ -437,24 +481,36 @@ public sealed class FairyMagic : MonoBehaviour
 
             if (!effect.HitSurface)
             {
-                RaycastHit hit;
-                if (Physics.Raycast(
+                bool hitTarget = TryDamageInSphere(
                     effect.Transform.position,
-                    effect.Direction,
-                    out hit,
-                    stepDistance + 0.08f,
-                    Physics.DefaultRaycastLayers,
-                    QueryTriggerInteraction.Ignore)
-                    && hit.collider.transform != transform
-                    && !hit.collider.transform.IsChildOf(transform))
+                    Mathf.Max(0.24f, effect.InitialWidth * 0.5f),
+                    effect.Damage);
+                if (hitTarget)
                 {
-                    effect.Transform.position = hit.point - effect.Direction * 0.04f;
                     effect.HitSurface = true;
                 }
                 else
                 {
-                    effect.Transform.position += effect.Direction * stepDistance;
-                    effect.Travelled += stepDistance;
+                    RaycastHit hit;
+                    if (Physics.Raycast(
+                        effect.Transform.position,
+                        effect.Direction,
+                        out hit,
+                        stepDistance + 0.08f,
+                        Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore)
+                        && hit.collider.transform != transform
+                        && !hit.collider.transform.IsChildOf(transform))
+                    {
+                        ApplyDamage(hit.collider, effect.Damage);
+                        effect.Transform.position = hit.point - effect.Direction * 0.04f;
+                        effect.HitSurface = true;
+                    }
+                    else
+                    {
+                        effect.Transform.position += effect.Direction * stepDistance;
+                        effect.Travelled += stepDistance;
+                    }
                 }
             }
 
