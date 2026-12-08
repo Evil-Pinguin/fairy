@@ -55,7 +55,7 @@ public sealed class GameHUD : MonoBehaviour
             player.IsFlying ? "В ПОЛЁТЕ" : "НА ЗЕМЛЕ", statusStyle);
 
         const float controlsWidth = 330f;
-        const float controlsHeight = 178f;
+        const float controlsHeight = 198f;
         Rect controlsRect = new Rect(margin, Screen.height - controlsHeight - margin, controlsWidth, controlsHeight);
         DrawPanel(controlsRect);
         GUI.Label(new Rect(controlsRect.x + 17f, controlsRect.y + 10f, 290f, 24f), "УПРАВЛЕНИЕ", panelTitleStyle);
@@ -66,6 +66,7 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(controlsRect, 104f, "SPACE", "прыжок / вверх в полёте");
         DrawControlRow(controlsRect, 124f, "CTRL", "вниз в полёте");
         DrawControlRow(controlsRect, 144f, "ПКМ + мышь", "обзор камеры");
+        DrawControlRow(controlsRect, 164f, "Q", "зарядить / выпустить шар");
     }
 
     private void DrawPanel(Rect rect)
