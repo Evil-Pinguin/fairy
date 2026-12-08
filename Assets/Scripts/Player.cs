@@ -15,6 +15,7 @@ public sealed class Player : MonoBehaviour
     [SerializeField] private float jumpHeight = 1.15f;
     [SerializeField] private float gravity = 22f;
     [SerializeField] private float turnSpeed = 720f;
+    [Range(1f, 1.75f)] [SerializeField] private float sprintAnimationMultiplier = 1.35f;
 
     [Header("Visual")]
     [SerializeField] private Transform visualRoot;
@@ -23,8 +24,10 @@ public sealed class Player : MonoBehaviour
     private Camera mainCamera;
     private Material runtimeMaterial;
     private Animation walkAnimation;
+    private AnimationState locomotionState;
     private Vector3 visualRestPosition;
     private float verticalVelocity;
+    private float locomotionAnimationSpeed = 1f;
     private bool isFlying;
     private bool isFairyFormActive;
 
@@ -111,7 +114,7 @@ public sealed class Player : MonoBehaviour
         }
 
         AnimateVisual();
-        UpdateWalkAnimation();
+        UpdateLocomotionAnimation();
     }
 
     private Vector3 GetCameraRelativeDirection(Vector2 input)
@@ -189,8 +192,10 @@ public sealed class Player : MonoBehaviour
             return;
         }
 
-        float bobAmount = isFlying ? 0.09f : 0.025f;
-        float bob = Mathf.Sin(Time.time * (isFlying ? 4.2f : 2.1f)) * bobAmount;
+        bool isJogging = IsSprintingOnGround();
+        float bobAmount = isFlying ? 0.09f : (isJogging ? 0.045f : 0.025f);
+        float bobFrequency = isFlying ? 4.2f : (isJogging ? 3.5f : 2.1f);
+        float bob = Mathf.Sin(Time.time * bobFrequency) * bobAmount;
         visualRoot.localPosition = visualRestPosition + Vector3.up * bob;
     }
 
@@ -206,6 +211,8 @@ public sealed class Player : MonoBehaviour
         }
 
         walkAnimation = candidate;
+        locomotionState = null;
+        locomotionAnimationSpeed = 1f;
         if (walkAnimation == null)
         {
             return;
@@ -215,20 +222,49 @@ public sealed class Player : MonoBehaviour
         foreach (AnimationState state in walkAnimation)
         {
             state.wrapMode = WrapMode.Loop;
+            if (locomotionState == null)
+            {
+                locomotionState = state;
+            }
+        }
+
+        if (walkAnimation.clip != null)
+        {
+            AnimationState defaultState = walkAnimation[walkAnimation.clip.name];
+            if (defaultState != null)
+            {
+                locomotionState = defaultState;
+            }
+        }
+
+        if (locomotionState != null)
+        {
+            locomotionState.speed = 1f;
         }
         walkAnimation.Stop();
     }
 
-    private void UpdateWalkAnimation()
+    private void UpdateLocomotionAnimation()
     {
+        Vector3 horizontalVelocity = controller.velocity;
+        horizontalVelocity.y = 0f;
+        bool shouldWalk = !isFlying && controller.isGrounded && horizontalVelocity.sqrMagnitude > 0.04f;
+        bool shouldJog = shouldWalk && IsSprintKeyHeld();
+        float targetAnimationSpeed = shouldJog ? sprintAnimationMultiplier : 1f;
+        locomotionAnimationSpeed = Mathf.MoveTowards(
+            locomotionAnimationSpeed,
+            targetAnimationSpeed,
+            Time.deltaTime * 2.5f);
+
+        if (locomotionState != null)
+        {
+            locomotionState.speed = locomotionAnimationSpeed;
+        }
+
         if (walkAnimation == null)
         {
             return;
         }
-
-        Vector3 horizontalVelocity = controller.velocity;
-        horizontalVelocity.y = 0f;
-        bool shouldWalk = !isFlying && controller.isGrounded && horizontalVelocity.sqrMagnitude > 0.04f;
 
         if (shouldWalk)
         {
@@ -241,6 +277,23 @@ public sealed class Player : MonoBehaviour
         {
             walkAnimation.Stop();
         }
+    }
+
+    private bool IsSprintingOnGround()
+    {
+        if (isFlying || controller == null || !controller.isGrounded || !IsSprintKeyHeld())
+        {
+            return false;
+        }
+
+        Vector3 horizontalVelocity = controller.velocity;
+        horizontalVelocity.y = 0f;
+        return horizontalVelocity.sqrMagnitude > 0.04f;
+    }
+
+    private bool IsSprintKeyHeld()
+    {
+        return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
     }
 
     private void ApplyFairyMaterial()
@@ -279,6 +332,12 @@ public sealed class Player : MonoBehaviour
         if (walkAnimation != null)
         {
             walkAnimation.Stop();
+        }
+
+        locomotionAnimationSpeed = 1f;
+        if (locomotionState != null)
+        {
+            locomotionState.speed = 1f;
         }
     }
 

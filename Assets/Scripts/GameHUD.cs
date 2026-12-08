@@ -71,7 +71,7 @@ public sealed class GameHUD : MonoBehaviour
         GUI.Label(new Rect(controlsRect.x + 17f, controlsRect.y + 9f, 350f, 24f), "УПРАВЛЕНИЕ И МАГИЯ", panelTitleStyle);
 
         DrawControlRow(controlsRect, 40f, "W A S D", "передвижение");
-        DrawControlRow(controlsRect, 59f, "SHIFT", "ускорение");
+        DrawControlRow(controlsRect, 59f, "SHIFT", "ускорение / лёгкий бег");
         DrawControlRow(controlsRect, 78f, "TAB", "полёт доступен только фее");
         DrawControlRow(controlsRect, 97f, "E / CTRL", "вверх / вниз в полёте");
         DrawControlRow(controlsRect, 116f, "SPACE", "прыжок / держать, отпустить — удар");

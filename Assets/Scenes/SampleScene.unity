@@ -291,6 +291,7 @@ MonoBehaviour:
   jumpHeight: 1.15
   gravity: 22
   turnSpeed: 720
+  sprintAnimationMultiplier: 1.35
   visualRoot: {fileID: 1110002}
 --- !u!114 &1100005
 MonoBehaviour:
