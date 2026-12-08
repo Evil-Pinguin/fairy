@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -65,6 +66,9 @@ public sealed class FairyMagic : MonoBehaviour
     private float comboLastHitAt = -ComboWindowSeconds;
     private float shieldExpiresAt;
     private float nextShieldReadyTime;
+
+    /// <summary>Signals successful player spell or shield use to listeners such as adaptive enemies.</summary>
+    public event Action<FairyMagic, string> AbilityUsed;
 
     public string ComboStatus
     {
@@ -174,6 +178,16 @@ public sealed class FairyMagic : MonoBehaviour
         combatHealth.GrantShield(ShieldCapacity);
         shieldExpiresAt = Time.time + ShieldDuration;
         nextShieldReadyTime = Time.time + ShieldCooldown;
+        NotifyAbilityUsed("SHIELD");
+    }
+
+    private void NotifyAbilityUsed(string abilityName)
+    {
+        Action<FairyMagic, string> handler = AbilityUsed;
+        if (handler != null)
+        {
+            handler(this, abilityName);
+        }
     }
 
     private void UpdatePrimaryAttack(float deltaTime)
@@ -388,6 +402,7 @@ public sealed class FairyMagic : MonoBehaviour
 
         Vector3 startPosition = launchOrigin + direction * (launchFromHand ? 0.24f : 0.68f);
         bool comboFinisher = launchFromHand && IsComboFinisherReady;
+        NotifyAbilityUsed(launchFromHand ? "EMPOWERED STRIKE" : "IMPULSE");
         float visualCharge = comboFinisher ? Mathf.Max(charge, 0.65f) : charge;
         float initialWidth = Mathf.Lerp(0.68f, 1.4f, visualCharge);
         float thickness = Mathf.Lerp(0.12f, 0.22f, visualCharge);

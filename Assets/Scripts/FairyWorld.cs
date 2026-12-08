@@ -15,8 +15,12 @@ public sealed class FairyWorld : MonoBehaviour
     private readonly List<Material> generatedMaterials = new List<Material>();
     private readonly List<Transform> motes = new List<Transform>();
     private readonly List<Vector3> moteStartPositions = new List<Vector3>();
+    private readonly List<LineRenderer> corruptionRings = new List<LineRenderer>();
     private Transform groveRoot;
     private Material moteMaterial;
+    private Material corruptionRingMaterial;
+    private Vector3 darkFayaCorruptionCenter;
+    private float darkFayaCorruptionRadius = 10f;
     private float darkFayaCorruption;
     private readonly Color moteBaseColor = new Color(0.92f, 0.84f, 0.57f, 1f);
     private readonly Color moteBaseEmission = new Color(0.72f, 0.40f, 0.08f, 1f);
@@ -25,6 +29,7 @@ public sealed class FairyWorld : MonoBehaviour
     {
         SetAtmosphere();
         SetGroundMaterial();
+        CreateCorruptionVisual();
 
         if (buildFairyGrove)
         {
@@ -35,6 +40,16 @@ public sealed class FairyWorld : MonoBehaviour
     public void SetDarkFayaCorruption(float strength)
     {
         darkFayaCorruption = Mathf.Clamp01(strength);
+    }
+
+    public void SetDarkFayaCorruption(float strength, Vector3 center, float radius)
+    {
+        darkFayaCorruption = Mathf.Clamp01(strength);
+        if (IsFinite(center))
+        {
+            darkFayaCorruptionCenter = center;
+        }
+        darkFayaCorruptionRadius = Mathf.Max(1f, radius);
     }
 
     private void Update()
@@ -68,6 +83,96 @@ public sealed class FairyWorld : MonoBehaviour
                 moteMaterial.SetColor("_EmissionColor", Color.Lerp(moteBaseEmission, shadowEmission, corruption));
             }
         }
+
+        UpdateCorruptionVisual(corruption);
+    }
+
+    private void CreateCorruptionVisual()
+    {
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null)
+        {
+            shader = Shader.Find("Particles/Standard Unlit");
+        }
+        if (shader == null)
+        {
+            return;
+        }
+
+        corruptionRingMaterial = new Material(shader)
+        {
+            name = "DARK FAYA - corrupted ground material",
+            color = new Color(0.38f, 0.025f, 0.64f, 0.75f)
+        };
+        for (int ringIndex = 0; ringIndex < 3; ringIndex++)
+        {
+            GameObject ringObject = new GameObject("DARK FAYA - corruption boundary " + (ringIndex + 1));
+            ringObject.transform.SetParent(transform, false);
+            LineRenderer ring = ringObject.AddComponent<LineRenderer>();
+            ring.useWorldSpace = true;
+            ring.loop = true;
+            ring.positionCount = 97;
+            ring.startWidth = 0.08f;
+            ring.endWidth = 0.035f;
+            ring.numCapVertices = 3;
+            ring.shadowCastingMode = ShadowCastingMode.Off;
+            ring.receiveShadows = false;
+            ring.sortingOrder = 1;
+            ring.enabled = false;
+            ring.sharedMaterial = corruptionRingMaterial;
+            corruptionRings.Add(ring);
+        }
+    }
+
+    private void UpdateCorruptionVisual(float corruption)
+    {
+        float pulse = 0.84f + 0.16f * Mathf.Sin(Time.time * 2.1f);
+        for (int ringIndex = 0; ringIndex < corruptionRings.Count; ringIndex++)
+        {
+            LineRenderer ring = corruptionRings[ringIndex];
+            if (ring == null)
+            {
+                continue;
+            }
+            ring.enabled = corruption > 0.025f;
+            if (!ring.enabled)
+            {
+                continue;
+            }
+
+            float ringPhase = Time.time * (ringIndex % 2 == 0 ? 0.16f : -0.13f) + ringIndex * 1.8f;
+            float baseRadius = darkFayaCorruptionRadius * (0.70f + ringIndex * 0.12f) * pulse;
+            float alpha = corruption * (ringIndex == 1 ? 0.58f : 0.78f);
+            Color color = ringIndex == 1
+                ? new Color(0.30f, 0.055f, 0.48f, alpha)
+                : new Color(0.62f, 0.035f, 0.82f, alpha);
+            ring.startColor = color;
+            ring.endColor = new Color(0.22f, 0.015f, 0.37f, alpha * 0.52f);
+            ring.startWidth = 0.035f + corruption * 0.075f;
+            ring.endWidth = 0.02f + corruption * 0.04f;
+
+            for (int pointIndex = 0; pointIndex < ring.positionCount; pointIndex++)
+            {
+                float progress = pointIndex / (float)(ring.positionCount - 1);
+                float angle = progress * Mathf.PI * 2f + ringPhase;
+                float ripple = Mathf.Sin(angle * (4f + ringIndex) + Time.time * 2.7f) * darkFayaCorruptionRadius * 0.025f * corruption;
+                float radius = baseRadius + ripple;
+                float y = darkFayaCorruptionCenter.y + 0.025f + ringIndex * 0.018f;
+                ring.SetPosition(pointIndex, darkFayaCorruptionCenter + new Vector3(Mathf.Cos(angle) * radius, y - darkFayaCorruptionCenter.y, Mathf.Sin(angle) * radius));
+            }
+        }
+
+        if (corruptionRingMaterial != null)
+        {
+            corruptionRingMaterial.color = new Color(0.58f, 0.025f, 0.78f, corruption * 0.78f);
+        }
+    }
+
+    private static bool IsFinite(Vector3 value)
+    {
+        return !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+            !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+            !float.IsNaN(value.z) && !float.IsInfinity(value.z);
     }
 
     private void SetAtmosphere()
@@ -278,6 +383,10 @@ public sealed class FairyWorld : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (corruptionRingMaterial != null)
+        {
+            Destroy(corruptionRingMaterial);
+        }
         for (int i = 0; i < generatedMaterials.Count; i++)
         {
             if (generatedMaterials[i] != null)

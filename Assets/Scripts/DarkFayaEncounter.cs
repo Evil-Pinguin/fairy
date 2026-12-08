@@ -31,14 +31,27 @@ public sealed class DarkFayaEncounter : MonoBehaviour
     [SerializeField, Min(0.05f)] private float mirrorDelay = 0.42f;
     [SerializeField, Min(0.1f)] private float freeWillDuration = 1.8f;
     [SerializeField, Min(1f)] private float darkFayaMaxHealth = 260f;
+    [SerializeField] private DarkFayaAgent.Tuning bossTuning = new DarkFayaAgent.Tuning();
 
     [Header("Cutscene")]
     [SerializeField, Min(0.5f)] private float cutsceneDuration = 4.6f;
+    [SerializeField, Min(0.1f)] private float cutsceneTwoShotDuration = 1.25f;
+    [SerializeField, Min(0.1f)] private float cutsceneChargeDuration = 1.20f;
+    [SerializeField, Min(0f)] private float cutscenePauseDuration = 0.62f;
+    [SerializeField, Min(0.1f)] private float cutsceneLungeDuration = 0.58f;
+    [SerializeField, Min(0f)] private float cutsceneRecoveryDuration = 0.50f;
+    [SerializeField, Min(0.8f)] private float cutsceneLungeStopDistance = 1.7f;
     [SerializeField, Range(30f, 70f)] private float cutsceneFieldOfView = 46f;
+    [SerializeField, Min(0.1f)] private float victorySequenceDuration = 2.6f;
+
+    [Header("Corrupted grove")]
+    [SerializeField, Min(1f)] private float corruptionRadius = 11f;
 
     private readonly List<TimedMotionSnapshot> motionHistory = new List<TimedMotionSnapshot>();
 
     private DarkFayaAgent darkFaya;
+    private Coroutine storySequenceRoutine;
+    private Coroutine victorySequenceRoutine;
     private CombatHealth playerHealth;
     private CharacterController playerController;
     private FairyMagic fairyMagic;
@@ -79,6 +92,7 @@ public sealed class DarkFayaEncounter : MonoBehaviour
     private float darknessFadeSpeed;
     private int lastMotionRecordFrame = -1;
     private Vector3 mirrorOffset;
+    private Vector3 corruptionCenter;
     private float outcomeVisibleUntil;
     private string cutsceneCaption = string.Empty;
 
@@ -266,6 +280,8 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         motionHistory.Clear();
         RecordPlayerMotion();
         CaptureAtmosphere();
+        corruptionCenter = encounterArea != null ? encounterArea.bounds.center : player.transform.position;
+        corruptionCenter.y = player.transform.position.y + 0.045f;
         SetDarknessTarget(0.78f, 2.6f);
         if (playerHealth != null)
         {
@@ -273,7 +289,7 @@ public sealed class DarkFayaEncounter : MonoBehaviour
             playerHealth.Depleted += HandlePlayerDefeated;
         }
         darkFaya.Defeated += HandleBossDefeated;
-        StartCoroutine(PlayStorySequence());
+        storySequenceRoutine = StartCoroutine(PlayStorySequence());
     }
 
     private void SpawnDarkFaya(Transform sourceVisual)
@@ -322,6 +338,22 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         cloneRoot.localPosition = Vector3.zero;
         cloneRoot.localRotation = Quaternion.identity;
         cloneRoot.localScale = sourceVisual.localScale;
+        MonoBehaviour[] clonedScripts = cloneRoot.GetComponentsInChildren<MonoBehaviour>(true);
+        for (int i = 0; i < clonedScripts.Length; i++)
+        {
+            if (clonedScripts[i] != null)
+            {
+                clonedScripts[i].enabled = false;
+            }
+        }
+        Collider[] clonedColliders = cloneRoot.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < clonedColliders.Length; i++)
+        {
+            if (clonedColliders[i] != null)
+            {
+                clonedColliders[i].enabled = false;
+            }
+        }
         DarkFayaAgent.ApplyShadowAppearance(cloneRoot);
 
         CombatHealth health = actor.AddComponent<CombatHealth>();
@@ -329,6 +361,7 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         CombatFeedback feedback = actor.AddComponent<CombatFeedback>();
         feedback.ConfigureDeathEffect(true);
         darkFaya = actor.AddComponent<DarkFayaAgent>();
+        darkFaya.Configure(bossTuning);
         darkFaya.Initialize(player, cloneRoot, darkFayaMaxHealth, appearanceDuration);
 
         mirrorOffset = spawnPosition - playerStartPosition;
@@ -378,6 +411,7 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         RestorePlayerControl();
         darkFaya.ActivateBossFight();
         SetDarknessTarget(1f, 0.5f);
+        storySequenceRoutine = null;
     }
 
     private IEnumerator PlayRevealCutscene()
@@ -388,52 +422,101 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         if (cameraRig != null)
         {
             cameraRig.BeginCutscene();
+            cameraRig.AddCameraShake(0.06f, 0.24f);
         }
         originalFieldOfView = viewCamera != null ? viewCamera.fieldOfView : 60f;
-        if (cameraRig != null)
+
+        float openingEnd = Mathf.Max(0.1f, cutsceneTwoShotDuration);
+        float chargeEnd = openingEnd + Mathf.Max(0.1f, cutsceneChargeDuration);
+        float pauseEnd = chargeEnd + Mathf.Max(0f, cutscenePauseDuration);
+        float lungeEnd = pauseEnd + Mathf.Max(0.1f, cutsceneLungeDuration);
+        float beatTotal = lungeEnd + Mathf.Max(0f, cutsceneRecoveryDuration);
+        float totalDuration = Mathf.Max(cutsceneDuration, beatTotal);
+        bool impactShakePlayed = false;
+
+        if (darkFaya != null)
         {
-            cameraRig.AddCameraShake(0.11f, 0.36f);
+            darkFaya.BeginRevealCutsceneLunge(cutsceneLungeStopDistance);
+            darkFaya.SetRevealCutscenePose(0f);
         }
 
         float elapsed = 0f;
-        while (elapsed < cutsceneDuration && playerHealth != null && playerHealth.IsAlive && darkFaya != null && darkFaya.Health.IsAlive)
+        while (elapsed < totalDuration && playerHealth != null && playerHealth.IsAlive &&
+            darkFaya != null && darkFaya.Health != null && darkFaya.Health.IsAlive)
         {
-            float progress = Mathf.Clamp01(elapsed / cutsceneDuration);
-            if (progress < 0.35f)
+            float framingBlend;
+            bool frameBothCharacters = false;
+            float charge;
+            float lungeProgress = 0f;
+
+            if (elapsed < openingEnd)
             {
+                float openingProgress = Mathf.Clamp01(elapsed / openingEnd);
+                charge = Mathf.Lerp(0.04f, 0.16f, Mathf.SmoothStep(0f, 1f, openingProgress));
+                framingBlend = 0.06f;
                 cutsceneCaption = "Я ПОВТОРЯЛА КАЖДОЕ ТВОЁ ДВИЖЕНИЕ.";
             }
-            else if (progress < 0.72f)
+            else if (elapsed < chargeEnd)
             {
+                float chargeProgress = Mathf.Clamp01((elapsed - openingEnd) / Mathf.Max(0.1f, chargeEnd - openingEnd));
+                charge = Mathf.Lerp(0.16f, 1f, Mathf.SmoothStep(0f, 1f, chargeProgress));
+                framingBlend = Mathf.Lerp(0.08f, 0.70f, Mathf.SmoothStep(0f, 1f, chargeProgress));
                 cutsceneCaption = "НО Я — НЕ ТВОЁ ОТРАЖЕНИЕ.";
+            }
+            else if (elapsed < pauseEnd)
+            {
+                charge = 1f;
+                framingBlend = 0.72f;
+                cutsceneCaption = "ТЕПЕРЬ Я ВЫБИРАЮ САМА.";
+            }
+            else if (elapsed < lungeEnd)
+            {
+                lungeProgress = Mathf.Clamp01((elapsed - pauseEnd) / Mathf.Max(0.1f, lungeEnd - pauseEnd));
+                charge = Mathf.Lerp(1f, 0.82f, lungeProgress);
+                framingBlend = 0.42f;
+                frameBothCharacters = true;
+                cutsceneCaption = "";
+                darkFaya.UpdateRevealCutsceneLunge(lungeProgress);
+                if (!impactShakePlayed && lungeProgress >= 0.76f)
+                {
+                    impactShakePlayed = true;
+                    if (cameraRig != null)
+                    {
+                        cameraRig.AddCameraShake(0.20f, 0.32f);
+                    }
+                    CombatFeedback feedback = darkFaya.GetComponent<CombatFeedback>();
+                    if (feedback != null)
+                    {
+                        feedback.PlayMagicBurst(18, true, 0.06f, 0.10f);
+                    }
+                }
             }
             else
             {
+                charge = 0.72f;
+                framingBlend = 0.60f;
+                darkFaya.UpdateRevealCutsceneLunge(1f);
                 cutsceneCaption = "ТЕПЕРЬ Я ВЫБИРАЮ САМА.";
             }
 
-            UpdateCutsceneCamera(progress);
+            darkFaya.SetRevealCutscenePose(charge);
+            UpdateCutsceneCamera(framingBlend, frameBothCharacters);
             if (viewCamera != null)
             {
-                viewCamera.fieldOfView = Mathf.Lerp(originalFieldOfView, cutsceneFieldOfView, Mathf.SmoothStep(0f, 1f, progress));
+                float targetFov = frameBothCharacters
+                    ? Mathf.Lerp(cutsceneFieldOfView, cutsceneFieldOfView + 6f, lungeProgress)
+                    : Mathf.Lerp(originalFieldOfView, cutsceneFieldOfView, framingBlend);
+                viewCamera.fieldOfView = Mathf.Lerp(viewCamera.fieldOfView, targetFov, Time.unscaledDeltaTime * 2.8f);
             }
+
             elapsed += Time.unscaledDeltaTime;
             yield return null;
         }
 
-        if (viewCamera != null)
-        {
-            viewCamera.fieldOfView = originalFieldOfView;
-        }
-        if (cameraRig != null)
-        {
-            cameraRig.EndCutscene();
-        }
-        RestorePlayerControl();
-        cutscenePlaying = false;
+        EndCutscenePresentation();
     }
 
-    private void UpdateCutsceneCamera(float progress)
+    private void UpdateCutsceneCamera(float framingBlend, bool frameBothCharacters)
     {
         if (cameraRig == null || player == null || darkFaya == null)
         {
@@ -451,16 +534,44 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         }
         side.Normalize();
 
-        Vector3 center = Vector3.Lerp(playerFocus, bossFocus, 0.52f);
-        Vector3 twoShotPosition = center - forward * 5.8f + side * 3.2f + Vector3.up * 1.25f;
-        Vector3 closePosition = bossFocus - forward * 3.4f + side * 1.3f + Vector3.up * 0.75f;
-        Vector3 cameraPosition = Vector3.Lerp(twoShotPosition, closePosition, Mathf.SmoothStep(0f, 1f, progress));
-        Vector3 lookAt = Vector3.Lerp(center, bossFocus, Mathf.Clamp01(progress * 1.3f));
+        Vector3 center = Vector3.Lerp(playerFocus, bossFocus, 0.50f);
+        Vector3 twoShotPosition = center - forward * 6.0f + side * 3.1f + Vector3.up * 1.35f;
+        Vector3 closePosition = bossFocus - forward * 3.35f + side * 1.30f + Vector3.up * 0.72f;
+        Vector3 cameraPosition = frameBothCharacters
+            ? center - forward * 6.25f + side * 2.8f + Vector3.up * 1.55f
+            : Vector3.Lerp(twoShotPosition, closePosition, Mathf.SmoothStep(0f, 1f, framingBlend));
+        Vector3 lookAt = frameBothCharacters
+            ? Vector3.Lerp(center, bossFocus, 0.34f)
+            : Vector3.Lerp(center, bossFocus, Mathf.Clamp01(framingBlend * 0.78f));
         cameraRig.SetCutsceneShot(cameraPosition, lookAt);
+    }
+
+    private void EndCutscenePresentation()
+    {
+        bool wasCutsceneActive = cutscenePlaying || playerControlCaptured;
+        cutscenePlaying = false;
+        cutsceneCaption = string.Empty;
+        if (wasCutsceneActive && cameraRig != null)
+        {
+            cameraRig.EndCutscene();
+        }
+        if (wasCutsceneActive && viewCamera != null)
+        {
+            viewCamera.fieldOfView = originalFieldOfView;
+        }
+        if (wasCutsceneActive && darkFaya != null)
+        {
+            darkFaya.EndRevealCutscene();
+        }
+        RestorePlayerControl();
     }
 
     private void CapturePlayerControl()
     {
+        if (playerControlCaptured)
+        {
+            return;
+        }
         playerControlCaptured = true;
         playerWasEnabled = player != null && player.enabled;
         controllerWasEnabled = playerController != null && playerController.enabled;
@@ -648,7 +759,7 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         darknessStrength = Mathf.MoveTowards(darknessStrength, darknessTarget, darknessFadeSpeed * Time.unscaledDeltaTime);
         if (fairyWorld != null)
         {
-            fairyWorld.SetDarkFayaCorruption(darknessStrength);
+            fairyWorld.SetDarkFayaCorruption(darknessStrength, corruptionCenter, corruptionRadius);
         }
         if (!atmosphereCaptured)
         {
@@ -672,8 +783,6 @@ public sealed class DarkFayaEncounter : MonoBehaviour
     private void HandleBossDefeated(DarkFayaAgent defeatedBoss)
     {
         bossDefeated = true;
-        cutscenePlaying = false;
-        cutsceneCaption = string.Empty;
         outcomeVisibleUntil = Time.unscaledTime + 5f;
         battleResumePending = battleWasSuspended;
         SetDarknessTarget(0f, 3.2f);
@@ -681,6 +790,44 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         {
             cameraRig.AddCameraShake(0.24f, 0.5f);
         }
+        if (playerHealth != null && playerHealth.IsAlive && isActiveAndEnabled && victorySequenceRoutine == null)
+        {
+            victorySequenceRoutine = StartCoroutine(PlayVictorySequence());
+        }
+    }
+
+    private IEnumerator PlayVictorySequence()
+    {
+        cutscenePlaying = true;
+        cutsceneCaption = "ТЕНЬ РАССЫПАЕТСЯ НА СВЕТУ.";
+        CapturePlayerControl();
+        originalFieldOfView = viewCamera != null ? viewCamera.fieldOfView : 60f;
+        if (cameraRig != null)
+        {
+            cameraRig.BeginCutscene();
+            cameraRig.AddCameraShake(0.15f, 0.34f);
+        }
+
+        float elapsed = 0f;
+        float duration = Mathf.Max(0.1f, victorySequenceDuration);
+        while (elapsed < duration && playerHealth != null && playerHealth.IsAlive)
+        {
+            float progress = Mathf.Clamp01(elapsed / duration);
+            cutsceneCaption = progress < 0.62f
+                ? "ТЕНЬ РАССЫПАЕТСЯ НА СВЕТУ."
+                : "ЭТОТ ВЫБОР — ТВОЙ.";
+            UpdateCutsceneCamera(Mathf.Lerp(0.30f, 0.50f, progress), true);
+            if (viewCamera != null)
+            {
+                float fov = Mathf.Lerp(originalFieldOfView, cutsceneFieldOfView + 2f, Mathf.SmoothStep(0f, 1f, progress));
+                viewCamera.fieldOfView = Mathf.Lerp(viewCamera.fieldOfView, fov, Time.unscaledDeltaTime * 2.2f);
+            }
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        EndCutscenePresentation();
+        victorySequenceRoutine = null;
     }
 
     private void HandlePlayerDefeated(CombatHealth defeatedHealth)
@@ -692,9 +839,12 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         playerDefeated = true;
         battleResumePending = false;
         battleWasSuspended = false;
-        cutscenePlaying = false;
-        cutsceneCaption = string.Empty;
-        RestorePlayerControl();
+        if (storySequenceRoutine != null)
+        {
+            StopCoroutine(storySequenceRoutine);
+            storySequenceRoutine = null;
+        }
+        EndCutscenePresentation();
         if (darkFaya != null)
         {
             darkFaya.CancelStoryMotion();
@@ -727,13 +877,56 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         RenderSettings.ambientIntensity = originalAmbientIntensity;
         if (fairyWorld != null)
         {
-            fairyWorld.SetDarkFayaCorruption(0f);
+            fairyWorld.SetDarkFayaCorruption(0f, corruptionCenter, corruptionRadius);
         }
         atmosphereCaptured = false;
     }
 
+    private void OnDisable()
+    {
+        if (storySequenceRoutine != null)
+        {
+            StopCoroutine(storySequenceRoutine);
+            storySequenceRoutine = null;
+        }
+        if (victorySequenceRoutine != null)
+        {
+            StopCoroutine(victorySequenceRoutine);
+            victorySequenceRoutine = null;
+        }
+        if (cutscenePlaying || playerControlCaptured)
+        {
+            EndCutscenePresentation();
+        }
+        if (encounterStarted && darkFaya != null && !bossDefeated && !playerDefeated)
+        {
+            darkFaya.CancelStoryMotion();
+        }
+        if (battleWasSuspended)
+        {
+            if (battleDirector != null)
+            {
+                battleDirector.ResumeBattle();
+            }
+            battleWasSuspended = false;
+        }
+        battleResumePending = false;
+        RestoreAtmosphere();
+        encounterStarted = false;
+    }
+
     private void OnDestroy()
     {
+        if (storySequenceRoutine != null)
+        {
+            StopCoroutine(storySequenceRoutine);
+            storySequenceRoutine = null;
+        }
+        if (victorySequenceRoutine != null)
+        {
+            StopCoroutine(victorySequenceRoutine);
+            victorySequenceRoutine = null;
+        }
         if (playerHealth != null)
         {
             playerHealth.Depleted -= HandlePlayerDefeated;
@@ -742,15 +935,23 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         {
             darkFaya.Defeated -= HandleBossDefeated;
         }
-        if (cameraRig != null && cutscenePlaying)
+        if (cutscenePlaying || playerControlCaptured)
         {
-            cameraRig.EndCutscene();
+            EndCutscenePresentation();
         }
-        RestorePlayerControl();
-        if (battleWasSuspended && battleDirector != null)
+        if (encounterStarted && darkFaya != null && !bossDefeated && !playerDefeated)
         {
-            battleDirector.ResumeBattle();
+            darkFaya.CancelStoryMotion();
         }
+        if (battleWasSuspended)
+        {
+            if (battleDirector != null)
+            {
+                battleDirector.ResumeBattle();
+            }
+            battleWasSuspended = false;
+        }
+        battleResumePending = false;
         RestoreAtmosphere();
     }
 }

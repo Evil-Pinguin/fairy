@@ -1149,5 +1149,68 @@ MonoBehaviour:
   mirrorDelay: 0.42
   freeWillDuration: 1.8
   darkFayaMaxHealth: 260
+  bossTuning:
+    groundMoveSpeed: 3.4
+    flightMoveSpeed: 6.2
+    flightAltitude: 1.7
+    flightVerticalSpeed: 3.2
+    turnSpeed: 480
+    gravity: 20
+    preferredDistance: 2.2
+    mirrorMaximumSpeed: 13
+    mirrorSmoothTime: 0.16
+    minimumMirrorSeparation: 2.1
+    shadowRushStartRange: 5.5
+    shadowRushCooldown: 3.1
+    shadowRushWarningDuration: 0.82
+    shadowRushDuration: 0.42
+    shadowRushSpeed: 15
+    shadowRushDamage: 20
+    shadowRushHitRadius: 1.25
+    darkFlightStartRange: 11
+    darkFlightCooldown: 6.4
+    darkFlightWarningDuration: 1.15
+    darkFlightDiveDuration: 0.58
+    darkFlightDiveSpeed: 18
+    darkFlightDamage: 25
+    darkFlightHitRadius: 1.65
+    mirrorStrikeStartRange: 9.5
+    mirrorStrikeCooldown: 5.4
+    mirrorStrikeWarningDuration: 0.92
+    mirrorStrikeDuration: 0.38
+    mirrorStrikeSpeed: 17
+    mirrorStrikeDamage: 19
+    mirrorStrikeHitRadius: 1.15
+    mirrorStrikePredictionLead: 0.48
+    blackNovaCooldown: 8
+    blackNovaStartRange: 7.5
+    blackNovaWarningDuration: 1.25
+    blackNovaImpactDuration: 0.48
+    blackNovaRadius: 3.2
+    blackNovaDamage: 32
+    predatorStartRange: 10
+    predatorCooldown: 7.1
+    predatorWarningDuration: 1.25
+    predatorStrikeDuration: 0.48
+    predatorStrikeSpeed: 18
+    predatorDamage: 23
+    predatorHitRadius: 1.4
+    predatorPredictionLead: 0.62
+    predatorMarkTrackingSpeed: 2.8
+    adaptationStrength: 0.48
+    behaviorMemorySeconds: 14
+    adaptationTrigger: 0.24
+    phaseTwoHealthThreshold: 0.4
+    phaseTwoSpeedMultiplier: 1.45
+    phaseTwoDamageMultiplier: 1.2
+    recoveryDuration: 0.72
   cutsceneDuration: 4.6
+  cutsceneTwoShotDuration: 1.25
+  cutsceneChargeDuration: 1.2
+  cutscenePauseDuration: 0.62
+  cutsceneLungeDuration: 0.58
+  cutsceneRecoveryDuration: 0.5
+  cutsceneLungeStopDistance: 1.7
   cutsceneFieldOfView: 46
+  victorySequenceDuration: 2.6
+  corruptionRadius: 11

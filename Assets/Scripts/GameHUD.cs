@@ -329,7 +329,7 @@ public sealed class GameHUD : MonoBehaviour
             ? new Color(1f, 0.78f, 1f, pulse)
             : new Color(1f, 0.78f, 0.74f, pulse);
         string warning = darkWarning
-            ? "DARK FAYA ГОТОВИТ ТЕНЕВОЙ УДАР — УКЛОНИТЕСЬ  " + darkBoss.AttackWarningRemaining.ToString("0.0") + "с"
+            ? darkBoss.AttackWarningName + " — УКЛОНИТЕСЬ ИЛИ ВЫЙДИТЕ ИЗ ЗОНЫ  " + darkBoss.AttackWarningRemaining.ToString("0.0") + "с"
             : "МОЩНЫЙ УДАР — ВЫЙДИТЕ ИЗ КРАСНОЙ ЗОНЫ  " + enemy.AreaAttackWarningRemaining.ToString("0.0") + "с";
         GUI.Label(new Rect(panel.x + 10f, panel.y + 4f, panel.width - 20f, panel.height - 8f), warning, cinematicTitleStyle);
         GUI.color = previousColor;

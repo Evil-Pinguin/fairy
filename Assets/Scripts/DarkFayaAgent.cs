@@ -18,13 +18,101 @@ public sealed class DarkFayaAgent : MonoBehaviour
         Defeated
     }
 
+    private enum ShadowAttack
+    {
+        None,
+        ShadowRush,
+        DarkFlight,
+        MirrorStrike,
+        BlackNova,
+        Predator
+    }
+
     private enum AttackPhase
     {
         None,
-        LungeWarning,
-        Lunge,
-        Recovery,
-        WaveWarning
+        ShadowRushWarning,
+        ShadowRush,
+        DarkFlightWarning,
+        DarkFlight,
+        MirrorStrikeWarning,
+        MirrorStrike,
+        BlackNovaWarning,
+        PredatorWarning,
+        PredatorStrike,
+        Recovery
+    }
+
+    [Serializable]
+    public sealed class Tuning
+    {
+        [Header("Boss movement")]
+        [Min(0.1f)] public float groundMoveSpeed = 3.4f;
+        [Min(0.1f)] public float flightMoveSpeed = 6.2f;
+        [Min(0.1f)] public float flightAltitude = 1.7f;
+        [Min(0.1f)] public float flightVerticalSpeed = 3.2f;
+        [Min(0.1f)] public float turnSpeed = 480f;
+        [Min(0.1f)] public float gravity = 20f;
+        [Min(0.5f)] public float preferredDistance = 2.2f;
+        [Min(1f)] public float mirrorMaximumSpeed = 13f;
+        [Min(0.05f)] public float mirrorSmoothTime = 0.16f;
+        [Min(0.5f)] public float minimumMirrorSeparation = 2.1f;
+
+        [Header("SHADOW RUSH")]
+        [Min(0.5f)] public float shadowRushStartRange = 5.5f;
+        [Min(0.1f)] public float shadowRushCooldown = 3.1f;
+        [Min(0.1f)] public float shadowRushWarningDuration = 0.82f;
+        [Min(0.05f)] public float shadowRushDuration = 0.42f;
+        [Min(0.1f)] public float shadowRushSpeed = 15f;
+        [Min(0f)] public float shadowRushDamage = 20f;
+        [Min(0.1f)] public float shadowRushHitRadius = 1.25f;
+
+        [Header("DARK FLIGHT")]
+        [Min(1f)] public float darkFlightStartRange = 11f;
+        [Min(0.1f)] public float darkFlightCooldown = 6.4f;
+        [Min(0.1f)] public float darkFlightWarningDuration = 1.15f;
+        [Min(0.05f)] public float darkFlightDiveDuration = 0.58f;
+        [Min(0.1f)] public float darkFlightDiveSpeed = 18f;
+        [Min(0f)] public float darkFlightDamage = 25f;
+        [Min(0.1f)] public float darkFlightHitRadius = 1.65f;
+
+        [Header("MIRROR STRIKE")]
+        [Min(1f)] public float mirrorStrikeStartRange = 9.5f;
+        [Min(0.1f)] public float mirrorStrikeCooldown = 5.4f;
+        [Min(0.1f)] public float mirrorStrikeWarningDuration = 0.92f;
+        [Min(0.05f)] public float mirrorStrikeDuration = 0.38f;
+        [Min(0.1f)] public float mirrorStrikeSpeed = 17f;
+        [Min(0f)] public float mirrorStrikeDamage = 19f;
+        [Min(0.1f)] public float mirrorStrikeHitRadius = 1.15f;
+        [Min(0f)] public float mirrorStrikePredictionLead = 0.48f;
+
+        [Header("BLACK NOVA")]
+        [Min(0.1f)] public float blackNovaCooldown = 8f;
+        [Min(0.1f)] public float blackNovaStartRange = 7.5f;
+        [Min(0.1f)] public float blackNovaWarningDuration = 1.25f;
+        [Min(0.1f)] public float blackNovaImpactDuration = 0.48f;
+        [Min(0.1f)] public float blackNovaRadius = 3.2f;
+        [Min(0f)] public float blackNovaDamage = 32f;
+
+        [Header("PREDATOR")]
+        [Min(1f)] public float predatorStartRange = 10f;
+        [Min(0.1f)] public float predatorCooldown = 7.1f;
+        [Min(0.1f)] public float predatorWarningDuration = 1.25f;
+        [Min(0.05f)] public float predatorStrikeDuration = 0.48f;
+        [Min(0.1f)] public float predatorStrikeSpeed = 18f;
+        [Min(0f)] public float predatorDamage = 23f;
+        [Min(0.1f)] public float predatorHitRadius = 1.4f;
+        [Min(0f)] public float predatorPredictionLead = 0.62f;
+        [Min(0.1f)] public float predatorMarkTrackingSpeed = 2.8f;
+
+        [Header("Adaptive behavior and phase two")]
+        [Range(0f, 1f)] public float adaptationStrength = 0.48f;
+        [Min(1f)] public float behaviorMemorySeconds = 14f;
+        [Range(0f, 1f)] public float adaptationTrigger = 0.24f;
+        [Range(0.1f, 1f)] public float phaseTwoHealthThreshold = 0.4f;
+        [Min(1f)] public float phaseTwoSpeedMultiplier = 1.45f;
+        [Min(1f)] public float phaseTwoDamageMultiplier = 1.2f;
+        [Min(0f)] public float recoveryDuration = 0.72f;
     }
 
     [Header("Boss movement")]
@@ -39,21 +127,63 @@ public sealed class DarkFayaAgent : MonoBehaviour
     [SerializeField, Min(0.05f)] private float mirrorSmoothTime = 0.16f;
     [SerializeField, Min(0.5f)] private float minimumMirrorSeparation = 2.1f;
 
-    [Header("Shadow attacks")]
-    [SerializeField, Min(0.5f)] private float lungeStartRange = 5.5f;
-    [SerializeField, Min(0.1f)] private float lungeCooldown = 2.35f;
-    [SerializeField, Min(0.1f)] private float lungeWarningDuration = 0.72f;
-    [SerializeField, Min(0.05f)] private float lungeDuration = 0.34f;
-    [SerializeField, Min(0.1f)] private float lungeSpeed = 15f;
-    [SerializeField, Min(0f)] private float lungeDamage = 20f;
-    [SerializeField, Min(0.1f)] private float lungeHitRadius = 1.25f;
-    [SerializeField, Min(0.1f)] private float areaAttackCooldown = 7f;
-    [SerializeField, Min(0.1f)] private float areaAttackRange = 7.5f;
-    [SerializeField, Min(0.1f)] private float areaWarningDuration = 1.05f;
-    [SerializeField, Min(0.1f)] private float areaAttackRadius = 3.2f;
-    [SerializeField, Min(0f)] private float areaAttackDamage = 32f;
+    [Header("SHADOW RUSH")]
+    [SerializeField, Min(0.5f)] private float shadowRushStartRange = 5.5f;
+    [SerializeField, Min(0.1f)] private float shadowRushCooldown = 3.1f;
+    [SerializeField, Min(0.1f)] private float shadowRushWarningDuration = 0.82f;
+    [SerializeField, Min(0.05f)] private float shadowRushDuration = 0.42f;
+    [SerializeField, Min(0.1f)] private float shadowRushSpeed = 15f;
+    [SerializeField, Min(0f)] private float shadowRushDamage = 20f;
+    [SerializeField, Min(0.1f)] private float shadowRushHitRadius = 1.25f;
+
+    [Header("DARK FLIGHT")]
+    [SerializeField, Min(1f)] private float darkFlightStartRange = 11f;
+    [SerializeField, Min(0.1f)] private float darkFlightCooldown = 6.4f;
+    [SerializeField, Min(0.1f)] private float darkFlightWarningDuration = 1.15f;
+    [SerializeField, Min(0.05f)] private float darkFlightDiveDuration = 0.58f;
+    [SerializeField, Min(0.1f)] private float darkFlightDiveSpeed = 18f;
+    [SerializeField, Min(0f)] private float darkFlightDamage = 25f;
+    [SerializeField, Min(0.1f)] private float darkFlightHitRadius = 1.65f;
+
+    [Header("MIRROR STRIKE")]
+    [SerializeField, Min(1f)] private float mirrorStrikeStartRange = 9.5f;
+    [SerializeField, Min(0.1f)] private float mirrorStrikeCooldown = 5.4f;
+    [SerializeField, Min(0.1f)] private float mirrorStrikeWarningDuration = 0.92f;
+    [SerializeField, Min(0.05f)] private float mirrorStrikeDuration = 0.38f;
+    [SerializeField, Min(0.1f)] private float mirrorStrikeSpeed = 17f;
+    [SerializeField, Min(0f)] private float mirrorStrikeDamage = 19f;
+    [SerializeField, Min(0.1f)] private float mirrorStrikeHitRadius = 1.15f;
+    [SerializeField, Min(0f)] private float mirrorStrikePredictionLead = 0.48f;
+
+    [Header("BLACK NOVA")]
+    [SerializeField, Min(0.1f)] private float blackNovaCooldown = 8f;
+    [SerializeField, Min(0.1f)] private float blackNovaStartRange = 7.5f;
+    [SerializeField, Min(0.1f)] private float blackNovaWarningDuration = 1.25f;
+    [SerializeField, Min(0.1f)] private float blackNovaImpactDuration = 0.48f;
+    [SerializeField, Min(0.1f)] private float blackNovaRadius = 3.2f;
+    [SerializeField, Min(0f)] private float blackNovaDamage = 32f;
+
+    [Header("PREDATOR")]
+    [SerializeField, Min(1f)] private float predatorStartRange = 10f;
+    [SerializeField, Min(0.1f)] private float predatorCooldown = 7.1f;
+    [SerializeField, Min(0.1f)] private float predatorWarningDuration = 1.25f;
+    [SerializeField, Min(0.05f)] private float predatorStrikeDuration = 0.48f;
+    [SerializeField, Min(0.1f)] private float predatorStrikeSpeed = 18f;
+    [SerializeField, Min(0f)] private float predatorDamage = 23f;
+    [SerializeField, Min(0.1f)] private float predatorHitRadius = 1.4f;
+    [SerializeField, Min(0f)] private float predatorPredictionLead = 0.62f;
+    [SerializeField, Min(0.1f)] private float predatorMarkTrackingSpeed = 2.8f;
+
+    [Header("Adaptive behavior")]
+    [SerializeField, Range(0f, 1f)] private float adaptationStrength = 0.48f;
+    [SerializeField, Min(1f)] private float behaviorMemorySeconds = 14f;
+    [SerializeField, Range(0f, 1f)] private float adaptationTrigger = 0.24f;
+
+    [Header("Phase two")]
     [SerializeField, Range(0.1f, 1f)] private float phaseTwoHealthThreshold = 0.4f;
     [SerializeField, Min(1f)] private float phaseTwoSpeedMultiplier = 1.45f;
+    [SerializeField, Min(1f)] private float phaseTwoDamageMultiplier = 1.2f;
+    [SerializeField, Min(0f)] private float recoveryDuration = 0.72f;
 
     private readonly List<Material> ownedShadowMaterials = new List<Material>();
     private Renderer[] modelRenderers = new Renderer[0];
@@ -81,8 +211,13 @@ public sealed class DarkFayaAgent : MonoBehaviour
     private Transform leftWing;
     private Transform rightWing;
     private Light warningLight;
+    private Light storyChargeLight;
     private LineRenderer areaWarningRing;
     private Material areaWarningMaterial;
+    private Material storyChargeMaterial;
+    private Material rushWarningMaterial;
+    private LineRenderer rushWarningLine;
+    private readonly List<LineRenderer> storyChargeRings = new List<LineRenderer>();
 
     private Quaternion headRestRotation;
     private Quaternion leftUpperLegRest;
@@ -101,21 +236,41 @@ public sealed class DarkFayaAgent : MonoBehaviour
     private Quaternion visualRestRotation;
     private Vector3 mirrorVelocity;
     private Vector3 dashDirection;
-    private Vector3 areaAttackCenter;
+    private Vector3 warningCenter;
+    private Color ringWarningColor = new Color(0.92f, 0.03f, 0.45f, 0.82f);
+    private Vector3 attackEndPosition;
     private Vector3 previousDashPosition;
+    private Vector3 cutsceneLungeStart;
+    private Vector3 cutsceneLungeEnd;
     private Player.MotionSnapshot mirrorSnapshot;
+    private FairyMagic targetMagic;
+    private CombatHealth targetHealth;
     private bool hasMirrorSnapshot;
     private bool isFlying;
     private bool phaseTwo;
     private bool attackHitApplied;
+    private bool novaImpactActive;
+    private bool introductionLungePrepared;
+    private bool revealCutsceneActive;
+    private bool wasTargetDodging;
+    private bool targetHadShield;
     private float verticalVelocity;
     private float flightPoseBlend;
     private float wingRevealAmount;
+    private float warningRadius;
+    private float dodgeStyle;
+    private float flightStyle;
+    private float shieldStyle;
+    private float magicStyle;
     private Vector3 mirrorOffset;
     private float nextFlightChangeAt;
-    private float nextLungeAt;
-    private float nextAreaAttackAt;
+    private float nextShadowRushAt;
+    private float nextDarkFlightAt;
+    private float nextMirrorStrikeAt;
+    private float nextBlackNovaAt;
+    private float nextPredatorAt;
     private float attackStartedAt;
+    private float novaImpactStartedAt;
     private float revealStartedAt;
     private float revealDuration = 0.9f;
     private float freeWillStartedAt;
@@ -123,7 +278,11 @@ public sealed class DarkFayaAgent : MonoBehaviour
     private float deathReactionStartedAt = -1f;
     private float deathReactionStrength;
     private float warningStrength;
+    private float cutscenePoseStrength;
+    private ShadowAttack currentAttack;
+    private ShadowAttack lastAttack;
     private AttackPhase attackPhase;
+    private int attackPatternIndex;
     private StoryStage storyStage = StoryStage.Observing;
     private Color warningColor = new Color(0.62f, 0.08f, 0.88f, 1f);
 
@@ -132,20 +291,14 @@ public sealed class DarkFayaAgent : MonoBehaviour
     public CombatHealth Health => health;
     public bool IsCombatActive => storyStage == StoryStage.Boss && health != null && health.IsAlive;
     public bool IsPhaseTwo => phaseTwo;
-    public bool IsAttackWarning => attackPhase == AttackPhase.LungeWarning || attackPhase == AttackPhase.WaveWarning;
+    public bool IsAttackWarning => IsWarningPhase(attackPhase);
+    public string AttackWarningName => GetAttackName(currentAttack);
     public float AttackWarningRemaining
     {
         get
         {
-            if (attackPhase == AttackPhase.LungeWarning)
-            {
-                return Mathf.Max(0f, lungeWarningDuration - (Time.time - attackStartedAt));
-            }
-            if (attackPhase == AttackPhase.WaveWarning)
-            {
-                return Mathf.Max(0f, areaWarningDuration - (Time.time - attackStartedAt));
-            }
-            return 0f;
+            float duration = GetWarningDuration(attackPhase);
+            return duration > 0f ? Mathf.Max(0f, duration - (Time.time - attackStartedAt)) : 0f;
         }
     }
     public Vector3 FocusPoint => headBone != null ? headBone.position : transform.position + Vector3.up * 1.5f;
@@ -174,6 +327,75 @@ public sealed class DarkFayaAgent : MonoBehaviour
         combatFeedback = GetComponent<CombatFeedback>();
     }
 
+    public void Configure(Tuning tuning)
+    {
+        if (tuning == null)
+        {
+            return;
+        }
+
+        groundMoveSpeed = Mathf.Max(0.1f, tuning.groundMoveSpeed);
+        flightMoveSpeed = Mathf.Max(0.1f, tuning.flightMoveSpeed);
+        flightAltitude = Mathf.Max(0.1f, tuning.flightAltitude);
+        flightVerticalSpeed = Mathf.Max(0.1f, tuning.flightVerticalSpeed);
+        turnSpeed = Mathf.Max(0.1f, tuning.turnSpeed);
+        gravity = Mathf.Max(0.1f, tuning.gravity);
+        preferredDistance = Mathf.Max(0.5f, tuning.preferredDistance);
+        mirrorMaximumSpeed = Mathf.Max(1f, tuning.mirrorMaximumSpeed);
+        mirrorSmoothTime = Mathf.Max(0.05f, tuning.mirrorSmoothTime);
+        minimumMirrorSeparation = Mathf.Max(0.5f, tuning.minimumMirrorSeparation);
+
+        shadowRushStartRange = Mathf.Max(0.5f, tuning.shadowRushStartRange);
+        shadowRushCooldown = Mathf.Max(0.1f, tuning.shadowRushCooldown);
+        shadowRushWarningDuration = Mathf.Max(0.1f, tuning.shadowRushWarningDuration);
+        shadowRushDuration = Mathf.Max(0.05f, tuning.shadowRushDuration);
+        shadowRushSpeed = Mathf.Max(0.1f, tuning.shadowRushSpeed);
+        shadowRushDamage = Mathf.Max(0f, tuning.shadowRushDamage);
+        shadowRushHitRadius = Mathf.Max(0.1f, tuning.shadowRushHitRadius);
+
+        darkFlightStartRange = Mathf.Max(1f, tuning.darkFlightStartRange);
+        darkFlightCooldown = Mathf.Max(0.1f, tuning.darkFlightCooldown);
+        darkFlightWarningDuration = Mathf.Max(0.1f, tuning.darkFlightWarningDuration);
+        darkFlightDiveDuration = Mathf.Max(0.05f, tuning.darkFlightDiveDuration);
+        darkFlightDiveSpeed = Mathf.Max(0.1f, tuning.darkFlightDiveSpeed);
+        darkFlightDamage = Mathf.Max(0f, tuning.darkFlightDamage);
+        darkFlightHitRadius = Mathf.Max(0.1f, tuning.darkFlightHitRadius);
+
+        mirrorStrikeStartRange = Mathf.Max(1f, tuning.mirrorStrikeStartRange);
+        mirrorStrikeCooldown = Mathf.Max(0.1f, tuning.mirrorStrikeCooldown);
+        mirrorStrikeWarningDuration = Mathf.Max(0.1f, tuning.mirrorStrikeWarningDuration);
+        mirrorStrikeDuration = Mathf.Max(0.05f, tuning.mirrorStrikeDuration);
+        mirrorStrikeSpeed = Mathf.Max(0.1f, tuning.mirrorStrikeSpeed);
+        mirrorStrikeDamage = Mathf.Max(0f, tuning.mirrorStrikeDamage);
+        mirrorStrikeHitRadius = Mathf.Max(0.1f, tuning.mirrorStrikeHitRadius);
+        mirrorStrikePredictionLead = Mathf.Max(0f, tuning.mirrorStrikePredictionLead);
+
+        blackNovaCooldown = Mathf.Max(0.1f, tuning.blackNovaCooldown);
+        blackNovaStartRange = Mathf.Max(0.1f, tuning.blackNovaStartRange);
+        blackNovaWarningDuration = Mathf.Max(0.1f, tuning.blackNovaWarningDuration);
+        blackNovaImpactDuration = Mathf.Max(0.1f, tuning.blackNovaImpactDuration);
+        blackNovaRadius = Mathf.Max(0.1f, tuning.blackNovaRadius);
+        blackNovaDamage = Mathf.Max(0f, tuning.blackNovaDamage);
+
+        predatorStartRange = Mathf.Max(1f, tuning.predatorStartRange);
+        predatorCooldown = Mathf.Max(0.1f, tuning.predatorCooldown);
+        predatorWarningDuration = Mathf.Max(0.1f, tuning.predatorWarningDuration);
+        predatorStrikeDuration = Mathf.Max(0.05f, tuning.predatorStrikeDuration);
+        predatorStrikeSpeed = Mathf.Max(0.1f, tuning.predatorStrikeSpeed);
+        predatorDamage = Mathf.Max(0f, tuning.predatorDamage);
+        predatorHitRadius = Mathf.Max(0.1f, tuning.predatorHitRadius);
+        predatorPredictionLead = Mathf.Max(0f, tuning.predatorPredictionLead);
+        predatorMarkTrackingSpeed = Mathf.Max(0.1f, tuning.predatorMarkTrackingSpeed);
+
+        adaptationStrength = Mathf.Clamp01(tuning.adaptationStrength);
+        behaviorMemorySeconds = Mathf.Max(1f, tuning.behaviorMemorySeconds);
+        adaptationTrigger = Mathf.Clamp01(tuning.adaptationTrigger);
+        phaseTwoHealthThreshold = Mathf.Clamp(tuning.phaseTwoHealthThreshold, 0.1f, 1f);
+        phaseTwoSpeedMultiplier = Mathf.Max(1f, tuning.phaseTwoSpeedMultiplier);
+        phaseTwoDamageMultiplier = Mathf.Max(1f, tuning.phaseTwoDamageMultiplier);
+        recoveryDuration = Mathf.Max(0f, tuning.recoveryDuration);
+    }
+
     public void Initialize(Player player, Transform clonedVisualRoot, float maxHealth, float appearanceTime)
     {
         target = player;
@@ -181,6 +403,15 @@ public sealed class DarkFayaAgent : MonoBehaviour
         controller = GetComponent<CharacterController>();
         health = GetComponent<CombatHealth>();
         combatFeedback = GetComponent<CombatFeedback>();
+        targetHealth = target != null ? target.GetComponent<CombatHealth>() : null;
+        targetMagic = target != null ? target.GetComponent<FairyMagic>() : null;
+        if (targetMagic != null)
+        {
+            targetMagic.AbilityUsed -= HandleTargetAbilityUsed;
+            targetMagic.AbilityUsed += HandleTargetAbilityUsed;
+        }
+        wasTargetDodging = target != null && target.IsDodging;
+        targetHadShield = targetHealth != null && targetHealth.HasShield;
 
         if (health != null)
         {
@@ -205,6 +436,8 @@ public sealed class DarkFayaAgent : MonoBehaviour
         }
         CreateWarningLight();
         CreateAreaWarningRing();
+        CreateRushWarningLine();
+        CreateStoryChargeEffects();
         revealDuration = Mathf.Max(0.1f, appearanceTime);
         revealStartedAt = Time.time;
         storyStage = StoryStage.Observing;
@@ -226,14 +459,27 @@ public sealed class DarkFayaAgent : MonoBehaviour
                 continue;
             }
 
-            Material[] materials = targetRenderer.materials;
-            for (int materialIndex = 0; materialIndex < materials.Length; materialIndex++)
+            Material[] sourceMaterials = targetRenderer.sharedMaterials;
+            if (sourceMaterials == null || sourceMaterials.Length == 0)
             {
-                Material material = materials[materialIndex];
-                if (material == null)
+                continue;
+            }
+
+            Material[] shadowMaterials = new Material[sourceMaterials.Length];
+            for (int materialIndex = 0; materialIndex < sourceMaterials.Length; materialIndex++)
+            {
+                Material sourceMaterial = sourceMaterials[materialIndex];
+                if (sourceMaterial == null)
                 {
                     continue;
                 }
+
+                // Instantiate explicitly so no dark tint can ever reach the player's runtime palette.
+                Material material = new Material(sourceMaterial)
+                {
+                    name = sourceMaterial.name + " (DARK FAYA instance)"
+                };
+                shadowMaterials[materialIndex] = material;
 
                 Color baseColor = material.HasProperty("_BaseColor")
                     ? material.GetColor("_BaseColor")
@@ -259,6 +505,7 @@ public sealed class DarkFayaAgent : MonoBehaviour
                     material.SetColor("_EmissionColor", shadowEmission);
                 }
             }
+            targetRenderer.sharedMaterials = shadowMaterials;
         }
     }
 
@@ -297,17 +544,82 @@ public sealed class DarkFayaAgent : MonoBehaviour
         SetWarningGlow(0.24f, new Color(0.90f, 0.06f, 0.65f, 1f));
     }
 
+    public void BeginRevealCutsceneLunge(float stopDistance)
+    {
+        revealCutsceneActive = true;
+        if (target == null)
+        {
+            return;
+        }
+
+        Vector3 toPlayer = target.transform.position - transform.position;
+        toPlayer.y = 0f;
+        if (!IsUsableDirection(toPlayer))
+        {
+            toPlayer = transform.forward;
+        }
+        toPlayer.Normalize();
+
+        cutsceneLungeStart = transform.position;
+        cutsceneLungeEnd = target.transform.position - toPlayer * Mathf.Max(0.8f, stopDistance);
+        cutsceneLungeEnd.y = target.transform.position.y;
+        introductionLungePrepared = true;
+        transform.rotation = Quaternion.LookRotation(toPlayer, Vector3.up);
+    }
+
+    public void SetRevealCutscenePose(float charge)
+    {
+        revealCutsceneActive = true;
+        cutscenePoseStrength = Mathf.Clamp01(charge);
+        UpdateStoryChargeVisual(cutscenePoseStrength, Time.unscaledTime);
+        SetWarningGlow(cutscenePoseStrength * 0.46f, new Color(0.76f, 0.035f, 1f, 1f));
+    }
+
+    public void UpdateRevealCutsceneLunge(float progress)
+    {
+        if (!introductionLungePrepared)
+        {
+            return;
+        }
+
+        float normalizedProgress = Mathf.Clamp01(progress);
+        float eased = 1f - Mathf.Pow(1f - normalizedProgress, 3f);
+        Vector3 desiredPosition = Vector3.Lerp(cutsceneLungeStart, cutsceneLungeEnd, eased);
+        MoveCharacter(desiredPosition - transform.position);
+        if (target != null)
+        {
+            FaceTarget(Time.unscaledDeltaTime, turnSpeed * 2.5f);
+        }
+    }
+
+    public void EndRevealCutscene()
+    {
+        introductionLungePrepared = false;
+        revealCutsceneActive = false;
+        cutscenePoseStrength = 0f;
+        UpdateStoryChargeVisual(0f, Time.unscaledTime);
+        SetWarningGlow(storyStage == StoryStage.FreeWill ? 0.2f : 0f,
+            new Color(0.88f, 0.035f, 0.72f, 1f));
+    }
+
     public void ActivateBossFight()
     {
         if (health == null || !health.IsAlive)
         {
             return;
         }
+        EndRevealCutscene();
         storyStage = StoryStage.Boss;
         health.SetDamageEnabled(true);
         attackPhase = AttackPhase.None;
-        nextLungeAt = Time.time + 1.1f;
-        nextAreaAttackAt = Time.time + 5f;
+        currentAttack = ShadowAttack.None;
+        lastAttack = ShadowAttack.None;
+        attackPatternIndex = 0;
+        nextShadowRushAt = Time.time + 1.1f;
+        nextDarkFlightAt = Time.time + 3.8f;
+        nextMirrorStrikeAt = Time.time + 2.6f;
+        nextPredatorAt = Time.time + 6.2f;
+        nextBlackNovaAt = Time.time + 7f;
         nextFlightChangeAt = Time.time + 3.7f;
         SetWarningGlow(0f, new Color(0.92f, 0.05f, 0.48f, 1f));
         if (legacyAnimation != null && locomotionState != null)
@@ -329,7 +641,19 @@ public sealed class DarkFayaAgent : MonoBehaviour
         }
         hasMirrorSnapshot = false;
         attackPhase = AttackPhase.None;
+        currentAttack = ShadowAttack.None;
+        novaImpactActive = false;
+        SetAreaWarningRing(false);
+        SetRushWarningVisible(false);
+        EndRevealCutscene();
         SetWarningGlow(0f);
+        if (targetMagic != null)
+        {
+            targetMagic.AbilityUsed -= HandleTargetAbilityUsed;
+            targetMagic = null;
+        }
+        target = null;
+        enabled = false;
     }
 
     private void Update()
@@ -358,6 +682,11 @@ public sealed class DarkFayaAgent : MonoBehaviour
                 break;
         }
 
+        if (!isActiveAndEnabled)
+        {
+            return;
+        }
+        UpdateNovaImpact();
         UpdateWarningLight();
     }
 
@@ -391,6 +720,7 @@ public sealed class DarkFayaAgent : MonoBehaviour
 
         UpdateHeadAim();
         UpdateDamageReaction();
+        UpdateCutscenePose();
     }
 
     private void UpdateReveal(float deltaTime)
@@ -407,6 +737,32 @@ public sealed class DarkFayaAgent : MonoBehaviour
         if (warningLight != null && storyStage == StoryStage.Observing)
         {
             warningLight.intensity = Mathf.Max(warningLight.intensity, revealGlow * 1.35f);
+        }
+    }
+
+    private void UpdateCutscenePose()
+    {
+        if (!revealCutsceneActive)
+        {
+            return;
+        }
+
+        float pose = Mathf.SmoothStep(0f, 1f, cutscenePoseStrength);
+        float blend = Mathf.Clamp01(Time.unscaledDeltaTime * 12f);
+        if (leftArm != null)
+        {
+            Quaternion raised = leftArmRest * Quaternion.Euler(-14f * pose, 0f, -72f * pose);
+            leftArm.localRotation = Quaternion.Slerp(leftArm.localRotation, raised, blend);
+        }
+        if (rightArm != null)
+        {
+            Quaternion raised = rightArmRest * Quaternion.Euler(-14f * pose, 0f, 72f * pose);
+            rightArm.localRotation = Quaternion.Slerp(rightArm.localRotation, raised, blend);
+        }
+        if (spine != null)
+        {
+            Quaternion tense = spineRest * Quaternion.Euler(-7f * pose, 0f, 0f);
+            spine.localRotation = Quaternion.Slerp(spine.localRotation, tense, blend);
         }
     }
 
@@ -488,14 +844,15 @@ public sealed class DarkFayaAgent : MonoBehaviour
             return;
         }
 
+        UpdatePlayerBehavior(deltaTime);
         if (!phaseTwo && health.NormalizedHealth <= phaseTwoHealthThreshold)
         {
             phaseTwo = true;
             if (combatFeedback != null)
             {
-                combatFeedback.PlayMagicBurst(28, true, 0.18f, 0.25f);
+                combatFeedback.PlayMagicBurst(32, true, 0.22f, 0.32f);
             }
-            nextAreaAttackAt = Time.time + 1.2f;
+            nextBlackNovaAt = Time.time + 1.8f;
         }
 
         if (attackPhase != AttackPhase.None)
@@ -525,15 +882,16 @@ public sealed class DarkFayaAgent : MonoBehaviour
                 Quaternion.LookRotation(facing, Vector3.up), turnSpeed * (phaseTwo ? 1.25f : 1f) * deltaTime);
         }
 
-        if (phaseTwo && distance <= areaAttackRange && Time.time >= nextAreaAttackAt)
+        if (phaseTwo && distance <= blackNovaStartRange && Time.time >= nextBlackNovaAt)
         {
-            BeginWaveAttack();
+            BeginBlackNovaWarning();
             return;
         }
 
-        if (distance <= lungeStartRange && Time.time >= nextLungeAt)
+        ShadowAttack selectedAttack;
+        if (TrySelectAttack(distance, out selectedAttack))
         {
-            BeginLungeWarning();
+            BeginAttack(selectedAttack);
             return;
         }
 
@@ -543,6 +901,152 @@ public sealed class DarkFayaAgent : MonoBehaviour
         flightPoseBlend = Mathf.MoveTowards(flightPoseBlend, isFlying ? 1f : 0f, deltaTime * 3.5f);
         SetWarningGlow(phaseTwo ? 0.13f + 0.08f * Mathf.Sin(Time.unscaledTime * 5.8f) : 0.04f,
             phaseTwo ? new Color(1f, 0.025f, 0.38f, 1f) : new Color(0.62f, 0.04f, 0.82f, 1f));
+    }
+
+    private void UpdatePlayerBehavior(float deltaTime)
+    {
+        if (target == null)
+        {
+            return;
+        }
+
+        float decay = Mathf.Exp(-Mathf.Max(0f, deltaTime) / Mathf.Max(1f, behaviorMemorySeconds));
+        dodgeStyle *= decay;
+        flightStyle *= decay;
+        shieldStyle *= decay;
+        magicStyle *= decay;
+
+        bool targetDodging = target.IsDodging;
+        bool targetFlying = target.IsFlying;
+        bool hasShield = targetHealth != null && targetHealth.HasShield;
+        if (targetDodging && !wasTargetDodging)
+        {
+            dodgeStyle = Mathf.Clamp01(dodgeStyle + 0.62f);
+        }
+        if (targetFlying)
+        {
+            flightStyle = Mathf.MoveTowards(flightStyle, 1f, deltaTime * 0.12f);
+        }
+        if (hasShield && !targetHadShield)
+        {
+            shieldStyle = Mathf.Clamp01(shieldStyle + 0.58f);
+        }
+
+        wasTargetDodging = targetDodging;
+        targetHadShield = hasShield;
+    }
+
+    private void HandleTargetAbilityUsed(FairyMagic source, string abilityName)
+    {
+        if (source != targetMagic || string.IsNullOrEmpty(abilityName))
+        {
+            return;
+        }
+
+        if (string.Equals(abilityName, "SHIELD", StringComparison.Ordinal))
+        {
+            shieldStyle = Mathf.Clamp01(shieldStyle + 0.58f);
+        }
+        else
+        {
+            magicStyle = Mathf.Clamp01(magicStyle + 0.42f);
+        }
+    }
+
+    private bool TrySelectAttack(float distance, out ShadowAttack selectedAttack)
+    {
+        selectedAttack = ShadowAttack.None;
+        ShadowAttack preferredAttack = ShadowAttack.None;
+        float adaptedDodge = dodgeStyle * adaptationStrength;
+        float adaptedFlight = flightStyle * adaptationStrength;
+        float adaptedShield = shieldStyle * adaptationStrength;
+        float adaptedMagic = magicStyle * adaptationStrength;
+
+        if (target.IsFlying || adaptedFlight >= adaptationTrigger)
+        {
+            preferredAttack = ShadowAttack.DarkFlight;
+        }
+        else if (adaptedDodge >= adaptationTrigger)
+        {
+            preferredAttack = ShadowAttack.MirrorStrike;
+        }
+        else if (adaptedShield >= adaptationTrigger || adaptedMagic >= adaptationTrigger)
+        {
+            preferredAttack = ShadowAttack.Predator;
+        }
+
+        int patternStart = attackPatternIndex;
+        attackPatternIndex = (attackPatternIndex + 1) % 4;
+        if (preferredAttack != ShadowAttack.None && preferredAttack != lastAttack &&
+            IsAttackReady(preferredAttack, distance))
+        {
+            selectedAttack = preferredAttack;
+            return true;
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            ShadowAttack candidate = GetPatternAttack((patternStart + i) % 4);
+            if (candidate != lastAttack && IsAttackReady(candidate, distance))
+            {
+                selectedAttack = candidate;
+                return true;
+            }
+        }
+
+        if (preferredAttack != ShadowAttack.None && IsAttackReady(preferredAttack, distance))
+        {
+            selectedAttack = preferredAttack;
+            return true;
+        }
+        return false;
+    }
+
+    private static ShadowAttack GetPatternAttack(int index)
+    {
+        switch (index)
+        {
+            case 0: return ShadowAttack.ShadowRush;
+            case 1: return ShadowAttack.DarkFlight;
+            case 2: return ShadowAttack.MirrorStrike;
+            default: return ShadowAttack.Predator;
+        }
+    }
+
+    private bool IsAttackReady(ShadowAttack attack, float distance)
+    {
+        switch (attack)
+        {
+            case ShadowAttack.ShadowRush:
+                return distance <= shadowRushStartRange && Time.time >= nextShadowRushAt;
+            case ShadowAttack.DarkFlight:
+                return distance <= darkFlightStartRange && Time.time >= nextDarkFlightAt;
+            case ShadowAttack.MirrorStrike:
+                return distance <= mirrorStrikeStartRange && Time.time >= nextMirrorStrikeAt;
+            case ShadowAttack.Predator:
+                return distance <= predatorStartRange && Time.time >= nextPredatorAt;
+            default:
+                return false;
+        }
+    }
+
+    private void BeginAttack(ShadowAttack attack)
+    {
+        switch (attack)
+        {
+            case ShadowAttack.ShadowRush:
+                BeginShadowRushWarning();
+                break;
+            case ShadowAttack.DarkFlight:
+                BeginDarkFlightWarning();
+                break;
+            case ShadowAttack.MirrorStrike:
+                BeginMirrorStrikeWarning();
+                break;
+            case ShadowAttack.Predator:
+                BeginPredatorWarning();
+                break;
+        }
     }
 
     private void MoveBossTowardTarget(Vector3 toTarget, float deltaTime)
@@ -594,31 +1098,88 @@ public sealed class DarkFayaAgent : MonoBehaviour
         return Vector3.up * (verticalVelocity * deltaTime);
     }
 
-    private void BeginLungeWarning()
+    private void BeginAttackWarning(ShadowAttack attack, AttackPhase warningPhase,
+        Vector3 center, float radius, Color color)
     {
-        attackPhase = AttackPhase.LungeWarning;
+        novaImpactActive = false;
+        currentAttack = attack;
+        lastAttack = attack;
+        attackPhase = warningPhase;
         attackStartedAt = Time.time;
         attackHitApplied = false;
-        nextLungeAt = Time.time + lungeCooldown * (phaseTwo ? 0.72f : 1f);
-        FaceTarget(0.2f, turnSpeed);
+        warningCenter = center;
+        warningRadius = radius;
+        ringWarningColor = color;
         FreezeLocomotion();
-        SetWarningGlow(0.28f, new Color(1f, 0.018f, 0.20f, 1f));
-        if (combatFeedback != null)
-        {
-            combatFeedback.PlayMagicBurst(9, false);
-        }
+        SetAreaWarningRing(true);
+        SetWarningGlow(0.30f, color);
     }
 
-    private void BeginWaveAttack()
+    private void BeginShadowRushWarning()
     {
-        attackPhase = AttackPhase.WaveWarning;
-        attackStartedAt = Time.time;
-        nextAreaAttackAt = Time.time + areaAttackCooldown * (phaseTwo ? 0.78f : 1f);
-        areaAttackCenter = target.transform.position;
-        areaAttackCenter.y = target.transform.position.y + 0.055f;
-        SetAreaWarningRing(true);
-        FreezeLocomotion();
-        SetWarningGlow(0.32f, new Color(1f, 0.035f, 0.46f, 1f));
+        nextShadowRushAt = Time.time + shadowRushCooldown * (phaseTwo ? 0.82f : 1f);
+        Vector3 mark = target.transform.position;
+        mark.y = target.transform.position.y + 0.04f;
+        BeginAttackWarning(ShadowAttack.ShadowRush, AttackPhase.ShadowRushWarning,
+            mark, shadowRushHitRadius * 0.70f,
+            new Color(1f, 0.025f, 0.20f, 1f));
+        SetRushWarningVisible(true);
+    }
+
+    private void BeginDarkFlightWarning()
+    {
+        nextDarkFlightAt = Time.time + darkFlightCooldown * (phaseTwo ? 0.84f : 1f);
+        Vector3 mark = GetPredictedTargetPosition(0.18f);
+        mark.y = target.transform.position.y + 0.045f;
+        isFlying = true;
+        verticalVelocity = 0f;
+        BeginAttackWarning(ShadowAttack.DarkFlight, AttackPhase.DarkFlightWarning,
+            mark, darkFlightHitRadius,
+            new Color(0.66f, 0.08f, 1f, 1f));
+    }
+
+    private void BeginMirrorStrikeWarning()
+    {
+        nextMirrorStrikeAt = Time.time + mirrorStrikeCooldown * (phaseTwo ? 0.84f : 1f);
+        Vector3 mark = GetPredictedTargetPosition(mirrorStrikePredictionLead);
+        mark.y = target.transform.position.y + 0.045f;
+        BeginAttackWarning(ShadowAttack.MirrorStrike, AttackPhase.MirrorStrikeWarning,
+            mark, mirrorStrikeHitRadius * 1.35f,
+            new Color(0.34f, 0.40f, 1f, 1f));
+    }
+
+    private void BeginBlackNovaWarning()
+    {
+        nextBlackNovaAt = Time.time + blackNovaCooldown * (phaseTwo ? 0.84f : 1f);
+        Vector3 mark = target.transform.position;
+        mark.y = target.transform.position.y + 0.045f;
+        BeginAttackWarning(ShadowAttack.BlackNova, AttackPhase.BlackNovaWarning,
+            mark, blackNovaRadius,
+            new Color(1f, 0.025f, 0.48f, 1f));
+    }
+
+    private void BeginPredatorWarning()
+    {
+        nextPredatorAt = Time.time + predatorCooldown * (phaseTwo ? 0.84f : 1f);
+        Vector3 mark = GetPredictedTargetPosition(predatorPredictionLead);
+        mark.y = target.transform.position.y + 0.045f;
+        BeginAttackWarning(ShadowAttack.Predator, AttackPhase.PredatorWarning,
+            mark, predatorHitRadius * 1.5f,
+            new Color(0.95f, 0.035f, 0.30f, 1f));
+    }
+
+    private Vector3 GetPredictedTargetPosition(float lead)
+    {
+        if (target == null)
+        {
+            return transform.position;
+        }
+
+        Vector3 velocity = target.CaptureMotionSnapshot().Velocity;
+        float styleLead = 1f + adaptationStrength * Mathf.Clamp01(dodgeStyle + flightStyle) * 0.35f;
+        Vector3 predicted = target.transform.position + Vector3.ClampMagnitude(velocity * Mathf.Max(0f, lead) * styleLead, 3.5f);
+        predicted.y = target.transform.position.y;
+        return predicted;
     }
 
     private void UpdateAttack(float deltaTime)
@@ -628,134 +1189,320 @@ public sealed class DarkFayaAgent : MonoBehaviour
             return;
         }
 
-        FaceTarget(deltaTime, turnSpeed * 1.5f);
+        if (IsWarningPhase(attackPhase) || attackPhase == AttackPhase.Recovery)
+        {
+            FaceTarget(deltaTime, turnSpeed * 1.5f);
+        }
         float elapsed = Time.time - attackStartedAt;
         switch (attackPhase)
         {
-            case AttackPhase.LungeWarning:
-            {
-                float progress = Mathf.Clamp01(elapsed / lungeWarningDuration);
-                float pulse = 0.32f + 0.68f * progress;
-                SetWarningGlow(pulse * (0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 15f)),
-                    new Color(1f, 0.018f, 0.20f, 1f));
+            case AttackPhase.ShadowRushWarning:
+                UpdateWarningVisual(elapsed, shadowRushWarningDuration, new Color(1f, 0.025f, 0.20f, 1f));
+                UpdateRushWarningLine();
                 MoveCharacter(GetVerticalMovement(deltaTime));
-                if (progress >= 1f)
+                if (elapsed >= shadowRushWarningDuration)
                 {
-                    Vector3 aim = target.transform.position + Vector3.up * 0.85f - (transform.position + Vector3.up * 0.9f);
-                    dashDirection = IsUsableDirection(aim) ? aim.normalized : transform.forward;
-                    attackPhase = AttackPhase.Lunge;
-                    attackStartedAt = Time.time;
-                    previousDashPosition = transform.position;
+                    StartDirectionalDash(AttackPhase.ShadowRush,
+                        target.transform.position + Vector3.up * 0.85f, new Color(1f, 0.025f, 0.20f, 1f));
                 }
                 break;
-            }
 
-            case AttackPhase.Lunge:
-            {
-                SetLocomotion(!isFlying, true, 0f, phaseTwo ? 1.5f : 1.2f, isFlying);
-                float speed = lungeSpeed * (phaseTwo ? phaseTwoSpeedMultiplier : 1f);
-                Vector3 delta = dashDirection * speed * deltaTime;
-                if (!isFlying)
-                {
-                    if (controller != null && controller.isGrounded && verticalVelocity < 0f)
-                    {
-                        verticalVelocity = -2f;
-                    }
-                    verticalVelocity -= gravity * deltaTime;
-                    delta += Vector3.up * (verticalVelocity * deltaTime);
-                }
-                else
-                {
-                    delta += GetVerticalMovement(deltaTime);
-                }
-                MoveCharacter(delta);
-                TryDealLungeDamage(previousDashPosition, transform.position);
-                previousDashPosition = transform.position;
-                SetWarningGlow(0.52f, new Color(1f, 0.025f, 0.34f, 1f));
-                if (elapsed >= lungeDuration)
-                {
-                    attackPhase = AttackPhase.Recovery;
-                    attackStartedAt = Time.time;
-                    SetWarningGlow(0.16f, new Color(0.86f, 0.02f, 0.58f, 1f));
-                    if (combatFeedback != null)
-                    {
-                        combatFeedback.PlayMagicBurst(15, true, 0.08f, 0.12f);
-                    }
-                }
-                break;
-            }
-
-            case AttackPhase.WaveWarning:
-            {
-                float progress = Mathf.Clamp01(elapsed / areaWarningDuration);
-                UpdateAreaWarningRing(progress);
-                SetWarningGlow((0.28f + 0.72f * progress) * (0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 14f)),
-                    new Color(1f, 0.035f, 0.46f, 1f));
+            case AttackPhase.DarkFlightWarning:
+                UpdateWarningVisual(elapsed, darkFlightWarningDuration, new Color(0.66f, 0.08f, 1f, 1f));
                 MoveCharacter(GetVerticalMovement(deltaTime));
-                if (progress >= 1f)
+                if (elapsed >= darkFlightWarningDuration)
                 {
-                    ResolveWaveAttack();
-                    attackPhase = AttackPhase.Recovery;
-                    attackStartedAt = Time.time;
-                    SetAreaWarningRing(false);
+                    StartDarkFlightDive();
                 }
                 break;
-            }
+
+            case AttackPhase.MirrorStrikeWarning:
+                warningCenter = GetPredictedTargetPosition(mirrorStrikePredictionLead);
+                warningCenter.y = target.transform.position.y + 0.045f;
+                UpdateWarningVisual(elapsed, mirrorStrikeWarningDuration, new Color(0.34f, 0.40f, 1f, 1f));
+                MoveCharacter(GetVerticalMovement(deltaTime));
+                if (elapsed >= mirrorStrikeWarningDuration)
+                {
+                    StartDirectionalDash(AttackPhase.MirrorStrike,
+                        GetPredictedTargetPosition(mirrorStrikePredictionLead), new Color(0.34f, 0.40f, 1f, 1f));
+                }
+                break;
+
+            case AttackPhase.BlackNovaWarning:
+                UpdateWarningVisual(elapsed, blackNovaWarningDuration, new Color(1f, 0.025f, 0.48f, 1f));
+                MoveCharacter(GetVerticalMovement(deltaTime));
+                if (elapsed >= blackNovaWarningDuration)
+                {
+                    ResolveBlackNova();
+                    if (!isActiveAndEnabled || storyStage != StoryStage.Boss)
+                    {
+                        return;
+                    }
+                    BeginAttackRecovery(false);
+                }
+                break;
+
+            case AttackPhase.PredatorWarning:
+                Vector3 desiredMark = GetPredictedTargetPosition(predatorPredictionLead);
+                desiredMark.y = target.transform.position.y + 0.045f;
+                warningCenter = Vector3.MoveTowards(warningCenter, desiredMark, predatorMarkTrackingSpeed * deltaTime);
+                UpdateWarningVisual(elapsed, predatorWarningDuration, new Color(0.95f, 0.035f, 0.30f, 1f));
+                MoveCharacter(GetVerticalMovement(deltaTime));
+                if (elapsed >= predatorWarningDuration)
+                {
+                    StartDirectionalDash(AttackPhase.PredatorStrike, warningCenter + Vector3.up * 0.85f,
+                        new Color(0.95f, 0.035f, 0.30f, 1f));
+                }
+                break;
+
+            case AttackPhase.ShadowRush:
+                UpdateDashAttack(elapsed, shadowRushDuration, shadowRushSpeed, shadowRushDamage,
+                    shadowRushHitRadius, new Color(1f, 0.025f, 0.20f, 1f), deltaTime);
+                break;
+
+            case AttackPhase.MirrorStrike:
+                UpdateDashAttack(elapsed, mirrorStrikeDuration, mirrorStrikeSpeed, mirrorStrikeDamage,
+                    mirrorStrikeHitRadius, new Color(0.34f, 0.40f, 1f, 1f), deltaTime);
+                break;
+
+            case AttackPhase.PredatorStrike:
+                UpdateDashAttack(elapsed, predatorStrikeDuration, predatorStrikeSpeed, predatorDamage,
+                    predatorHitRadius, new Color(0.95f, 0.035f, 0.30f, 1f), deltaTime);
+                break;
+
+            case AttackPhase.DarkFlight:
+                UpdateDarkFlightDive(elapsed, deltaTime);
+                break;
 
             case AttackPhase.Recovery:
                 MoveCharacter(GetVerticalMovement(deltaTime));
                 SetWarningGlow(0.10f, new Color(0.70f, 0.03f, 0.60f, 1f));
-                if (elapsed >= (phaseTwo ? 0.5f : 0.72f))
+                if (elapsed >= recoveryDuration * (phaseTwo ? 0.78f : 1f))
                 {
                     attackPhase = AttackPhase.None;
+                    currentAttack = ShadowAttack.None;
                     SetWarningGlow(0f);
                 }
                 break;
         }
     }
 
-    private void TryDealLungeDamage(Vector3 previousPosition, Vector3 currentPosition)
+    private void UpdateWarningVisual(float elapsed, float duration, Color color)
+    {
+        float progress = Mathf.Clamp01(elapsed / Mathf.Max(0.01f, duration));
+        float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 14f);
+        SetWarningGlow((0.28f + 0.72f * progress) * pulse, color);
+        UpdateAreaWarningRing(progress);
+    }
+
+    private void StartDirectionalDash(AttackPhase activePhase, Vector3 aimPoint, Color color)
+    {
+        Vector3 aim = aimPoint - (transform.position + Vector3.up * 0.9f);
+        if (!IsUsableDirection(aim))
+        {
+            aim = transform.forward;
+        }
+        dashDirection = aim.normalized;
+        attackPhase = activePhase;
+        attackStartedAt = Time.time;
+        attackHitApplied = false;
+        previousDashPosition = transform.position;
+        SetAreaWarningRing(false);
+        SetRushWarningVisible(false);
+        SetWarningGlow(0.50f, color);
+    }
+
+    private void StartDarkFlightDive()
+    {
+        Vector3 away = Vector3.ProjectOnPlane(transform.position - warningCenter, Vector3.up);
+        if (!IsUsableDirection(away))
+        {
+            away = -Vector3.ProjectOnPlane(target.transform.forward, Vector3.up);
+        }
+        if (!IsUsableDirection(away))
+        {
+            away = Vector3.back;
+        }
+        away.Normalize();
+        attackEndPosition = warningCenter + away * Mathf.Clamp(darkFlightHitRadius * 0.42f, 0.55f, 1.1f);
+        attackEndPosition.y = target.transform.position.y;
+        attackPhase = AttackPhase.DarkFlight;
+        attackStartedAt = Time.time;
+        attackHitApplied = false;
+        SetAreaWarningRing(false);
+        SetWarningGlow(0.58f, new Color(0.72f, 0.12f, 1f, 1f));
+    }
+
+    private void UpdateDarkFlightDive(float elapsed, float deltaTime)
+    {
+        SetLocomotion(false, true, 0f, 1.5f, true);
+        flightPoseBlend = Mathf.MoveTowards(flightPoseBlend, 1f, deltaTime * 5f);
+        Vector3 nextPosition = Vector3.MoveTowards(transform.position, attackEndPosition, darkFlightDiveSpeed * deltaTime);
+        MoveCharacter(nextPosition - transform.position);
+        SetWarningGlow(0.58f, new Color(0.72f, 0.12f, 1f, 1f));
+
+        bool reachedMark = Vector3.Distance(transform.position, attackEndPosition) <= 0.16f;
+        if (reachedMark || elapsed >= darkFlightDiveDuration)
+        {
+            ResolveDamageAtPoint(warningCenter, darkFlightHitRadius, darkFlightDamage);
+            if (!isActiveAndEnabled || storyStage != StoryStage.Boss)
+            {
+                return;
+            }
+            if (combatFeedback != null)
+            {
+                combatFeedback.PlayMagicBurst(24, true, 0.14f, 0.18f);
+            }
+            BeginAttackRecovery(false);
+        }
+    }
+
+    private void UpdateDashAttack(float elapsed, float duration, float speed, float damage, float hitRadius,
+        Color color, float deltaTime)
+    {
+        Vector3 planarDash = Vector3.ProjectOnPlane(dashDirection, Vector3.up);
+        if (IsUsableDirection(planarDash))
+        {
+            Quaternion dashRotation = Quaternion.LookRotation(planarDash.normalized, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, dashRotation, turnSpeed * 2f * deltaTime);
+        }
+        SetLocomotion(!isFlying, true, 0f, phaseTwo ? 1.5f : 1.2f, isFlying);
+        Vector3 displacement = dashDirection * speed * deltaTime;
+        if (!isFlying)
+        {
+            if (controller != null && controller.isGrounded && verticalVelocity < 0f)
+            {
+                verticalVelocity = -2f;
+            }
+            verticalVelocity -= gravity * deltaTime;
+            displacement += Vector3.up * (verticalVelocity * deltaTime);
+        }
+        else
+        {
+            displacement += GetVerticalMovement(deltaTime);
+        }
+
+        MoveCharacter(displacement);
+        TryDealDashDamage(previousDashPosition, transform.position, damage, hitRadius);
+        if (!isActiveAndEnabled || storyStage != StoryStage.Boss)
+        {
+            return;
+        }
+        previousDashPosition = transform.position;
+        SetWarningGlow(0.52f, color);
+        if (elapsed >= duration)
+        {
+            if (combatFeedback != null)
+            {
+                combatFeedback.PlayMagicBurst(16, true, 0.09f, 0.13f);
+            }
+            BeginAttackRecovery(false);
+        }
+    }
+
+    private void TryDealDashDamage(Vector3 previousPosition, Vector3 currentPosition, float damage, float hitRadius)
     {
         if (attackHitApplied || target == null)
         {
             return;
         }
+
         Vector3 targetPosition = target.transform.position + Vector3.up * 0.9f;
         Vector3 segment = currentPosition - previousPosition;
         float segmentLength = segment.magnitude;
         float distance = segmentLength > 0.0001f
-            ? Vector3.Distance(targetPosition, previousPosition + segment.normalized * Mathf.Clamp(Vector3.Dot(targetPosition - previousPosition, segment.normalized), 0f, segmentLength))
+            ? Vector3.Distance(targetPosition, previousPosition + segment.normalized *
+                Mathf.Clamp(Vector3.Dot(targetPosition - previousPosition, segment.normalized), 0f, segmentLength))
             : Vector3.Distance(targetPosition, currentPosition);
-        if (distance <= lungeHitRadius + 0.42f)
+        if (distance <= hitRadius + 0.42f)
         {
-            CombatHealth targetHealth = target.GetComponent<CombatHealth>();
-            if (targetHealth != null)
-            {
-                targetHealth.TakeDamage(lungeDamage * (phaseTwo ? 1.35f : 1f));
-            }
+            ApplyBossDamage(damage);
             attackHitApplied = true;
         }
     }
 
-    private void ResolveWaveAttack()
+    private void ResolveDamageAtPoint(Vector3 point, float radius, float damage)
     {
         if (target == null)
         {
             return;
         }
         Vector3 targetPoint = target.transform.position + Vector3.up * 0.9f;
-        Vector3 center = areaAttackCenter + Vector3.up * 0.9f;
-        if ((targetPoint - center).sqrMagnitude <= areaAttackRadius * areaAttackRadius)
+        Vector3 center = point + Vector3.up * 0.9f;
+        if ((targetPoint - center).sqrMagnitude <= radius * radius)
         {
-            CombatHealth targetHealth = target.GetComponent<CombatHealth>();
-            if (targetHealth != null)
-            {
-                targetHealth.TakeDamage(areaAttackDamage * (phaseTwo ? 1.35f : 1f));
-            }
+            ApplyBossDamage(damage);
         }
+    }
+
+    private void ResolveBlackNova()
+    {
+        ResolveDamageAtPoint(warningCenter, blackNovaRadius, blackNovaDamage);
         if (combatFeedback != null)
         {
-            combatFeedback.PlayMagicBurst(22, true, 0.18f, 0.22f);
+            combatFeedback.PlayMagicBurst(36, true, 0.22f, 0.28f);
+        }
+        novaImpactActive = true;
+        novaImpactStartedAt = Time.time;
+    }
+
+    private void ApplyBossDamage(float damage)
+    {
+        if (targetHealth == null && target != null)
+        {
+            targetHealth = target.GetComponent<CombatHealth>();
+        }
+        if (targetHealth != null)
+        {
+            targetHealth.TakeDamage(damage * (phaseTwo ? phaseTwoDamageMultiplier : 1f));
+        }
+    }
+
+    private void BeginAttackRecovery(bool showImpact)
+    {
+        attackPhase = AttackPhase.Recovery;
+        attackStartedAt = Time.time;
+        SetAreaWarningRing(false);
+        SetRushWarningVisible(false);
+        SetWarningGlow(0.16f, new Color(0.86f, 0.02f, 0.58f, 1f));
+        if (showImpact && combatFeedback != null)
+        {
+            combatFeedback.PlayMagicBurst(22, true, 0.16f, 0.20f);
+        }
+    }
+
+    private static bool IsWarningPhase(AttackPhase phase)
+    {
+        return phase == AttackPhase.ShadowRushWarning ||
+            phase == AttackPhase.DarkFlightWarning ||
+            phase == AttackPhase.MirrorStrikeWarning ||
+            phase == AttackPhase.BlackNovaWarning ||
+            phase == AttackPhase.PredatorWarning;
+    }
+
+    private float GetWarningDuration(AttackPhase phase)
+    {
+        switch (phase)
+        {
+            case AttackPhase.ShadowRushWarning: return shadowRushWarningDuration;
+            case AttackPhase.DarkFlightWarning: return darkFlightWarningDuration;
+            case AttackPhase.MirrorStrikeWarning: return mirrorStrikeWarningDuration;
+            case AttackPhase.BlackNovaWarning: return blackNovaWarningDuration;
+            case AttackPhase.PredatorWarning: return predatorWarningDuration;
+            default: return 0f;
+        }
+    }
+
+    private static string GetAttackName(ShadowAttack attack)
+    {
+        switch (attack)
+        {
+            case ShadowAttack.ShadowRush: return "SHADOW RUSH";
+            case ShadowAttack.DarkFlight: return "DARK FLIGHT";
+            case ShadowAttack.MirrorStrike: return "MIRROR STRIKE";
+            case ShadowAttack.BlackNova: return "BLACK NOVA";
+            case ShadowAttack.Predator: return "PREDATOR";
+            default: return "DARK FAYA";
         }
     }
 
@@ -1072,6 +1819,9 @@ public sealed class DarkFayaAgent : MonoBehaviour
                 case "Right ether wing": rightWing = bone; break;
             }
         }
+        if (headBone == null) headBone = FindNamedTransform(bones, "Face");
+        if (leftArm == null) leftArm = FindNamedTransform(bones, "Left arm rig");
+        if (rightArm == null) rightArm = FindNamedTransform(bones, "Right arm rig");
         headRestRotation = GetRestRotation(headBone);
         leftUpperLegRest = GetRestRotation(leftUpperLeg);
         rightUpperLegRest = GetRestRotation(rightUpperLeg);
@@ -1123,6 +1873,18 @@ public sealed class DarkFayaAgent : MonoBehaviour
     private static Quaternion GetRestRotation(Transform bone)
     {
         return bone != null ? bone.localRotation : Quaternion.identity;
+    }
+
+    private static Transform FindNamedTransform(Transform[] transforms, string targetName)
+    {
+        for (int i = 0; i < transforms.Length; i++)
+        {
+            if (transforms[i] != null && string.Equals(transforms[i].name, targetName, StringComparison.OrdinalIgnoreCase))
+            {
+                return transforms[i];
+            }
+        }
+        return null;
     }
 
     private void FaceTarget(float deltaTime, float degreesPerSecond)
@@ -1218,7 +1980,7 @@ public sealed class DarkFayaAgent : MonoBehaviour
 
     private void CreateAreaWarningRing()
     {
-        GameObject ringObject = new GameObject("DARK FAYA - shadow wave warning");
+        GameObject ringObject = new GameObject("DARK FAYA - attack ground warning");
         ringObject.transform.SetParent(transform, false);
         areaWarningRing = ringObject.AddComponent<LineRenderer>();
         areaWarningRing.useWorldSpace = true;
@@ -1226,17 +1988,91 @@ public sealed class DarkFayaAgent : MonoBehaviour
         areaWarningRing.positionCount = 65;
         areaWarningRing.startWidth = 0.065f;
         areaWarningRing.endWidth = 0.045f;
+        areaWarningRing.numCapVertices = 2;
         areaWarningRing.shadowCastingMode = ShadowCastingMode.Off;
         areaWarningRing.receiveShadows = false;
         areaWarningRing.enabled = false;
-        Shader shader = Shader.Find("Sprites/Default");
-        if (shader != null)
+        areaWarningMaterial = CreateLineMaterial("DARK FAYA - attack warning material", ringWarningColor);
+        if (areaWarningRing != null && areaWarningMaterial != null)
         {
-            areaWarningMaterial = new Material(shader);
-            areaWarningMaterial.name = "DARK FAYA - warning ring material";
-            areaWarningMaterial.color = new Color(0.92f, 0.03f, 0.45f, 0.82f);
             areaWarningRing.sharedMaterial = areaWarningMaterial;
         }
+    }
+
+    private void CreateRushWarningLine()
+    {
+        GameObject lineObject = new GameObject("DARK FAYA - rush trajectory warning");
+        lineObject.transform.SetParent(transform, false);
+        rushWarningLine = lineObject.AddComponent<LineRenderer>();
+        rushWarningLine.useWorldSpace = true;
+        rushWarningLine.positionCount = 2;
+        rushWarningLine.startWidth = 0.12f;
+        rushWarningLine.endWidth = 0.035f;
+        rushWarningLine.numCapVertices = 3;
+        rushWarningLine.shadowCastingMode = ShadowCastingMode.Off;
+        rushWarningLine.receiveShadows = false;
+        rushWarningLine.enabled = false;
+        rushWarningMaterial = CreateLineMaterial("DARK FAYA - rush warning material", new Color(1f, 0.04f, 0.20f, 0.82f));
+        if (rushWarningMaterial != null)
+        {
+            rushWarningLine.sharedMaterial = rushWarningMaterial;
+        }
+        rushWarningLine.startColor = new Color(1f, 0.12f, 0.26f, 0.92f);
+        rushWarningLine.endColor = new Color(1f, 0.30f, 0.38f, 0.35f);
+    }
+
+    private void CreateStoryChargeEffects()
+    {
+        storyChargeMaterial = CreateLineMaterial("DARK FAYA - cutscene charge material", new Color(0.72f, 0.10f, 1f, 0.9f));
+        for (int ringIndex = 0; ringIndex < 3; ringIndex++)
+        {
+            GameObject ringObject = new GameObject("DARK FAYA - gathering shadow ring " + (ringIndex + 1));
+            ringObject.transform.SetParent(transform, false);
+            LineRenderer ring = ringObject.AddComponent<LineRenderer>();
+            ring.useWorldSpace = false;
+            ring.loop = true;
+            ring.positionCount = 49;
+            ring.startWidth = 0.035f;
+            ring.endWidth = 0.02f;
+            ring.shadowCastingMode = ShadowCastingMode.Off;
+            ring.receiveShadows = false;
+            ring.enabled = false;
+            if (storyChargeMaterial != null)
+            {
+                ring.sharedMaterial = storyChargeMaterial;
+            }
+            storyChargeRings.Add(ring);
+        }
+
+        GameObject glowObject = new GameObject("DARK FAYA - cutscene energy light");
+        glowObject.transform.SetParent(transform, false);
+        glowObject.transform.localPosition = new Vector3(0f, 1.0f, 0f);
+        storyChargeLight = glowObject.AddComponent<Light>();
+        storyChargeLight.type = LightType.Point;
+        storyChargeLight.color = new Color(0.72f, 0.10f, 1f, 1f);
+        storyChargeLight.intensity = 0f;
+        storyChargeLight.range = 2.5f;
+        storyChargeLight.shadows = LightShadows.None;
+    }
+
+    private Material CreateLineMaterial(string materialName, Color color)
+    {
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null)
+        {
+            shader = Shader.Find("Particles/Standard Unlit");
+        }
+        if (shader == null)
+        {
+            return null;
+        }
+
+        Material material = new Material(shader)
+        {
+            name = materialName,
+            color = color
+        };
+        return material;
     }
 
     private void SetAreaWarningRing(bool visible)
@@ -1253,17 +2089,129 @@ public sealed class DarkFayaAgent : MonoBehaviour
         {
             return;
         }
+
         areaWarningRing.enabled = true;
-        float radius = Mathf.Lerp(areaAttackRadius * 1.35f, areaAttackRadius, Mathf.Clamp01(progress));
+        progress = Mathf.Clamp01(progress);
+        float radius = Mathf.Lerp(warningRadius * 1.28f, warningRadius, progress);
+        float rotation = Time.unscaledTime * 0.42f;
+        for (int i = 0; i < areaWarningRing.positionCount; i++)
+        {
+            float angle = i * Mathf.PI * 2f / (areaWarningRing.positionCount - 1) + rotation;
+            float ripple = Mathf.Sin(angle * 5f + Time.unscaledTime * 8f) * 0.035f;
+            Vector3 point = warningCenter + new Vector3(Mathf.Cos(angle) * (radius + ripple), 0.035f, Mathf.Sin(angle) * (radius + ripple));
+            areaWarningRing.SetPosition(i, point);
+        }
+
+        float alpha = 0.38f + 0.54f * progress;
+        Color color = new Color(ringWarningColor.r, ringWarningColor.g, ringWarningColor.b, alpha);
+        areaWarningRing.startColor = color;
+        areaWarningRing.endColor = new Color(color.r, color.g, color.b, alpha * 0.38f);
+        if (areaWarningMaterial != null)
+        {
+            areaWarningMaterial.color = color;
+        }
+    }
+
+    private void UpdateNovaImpact()
+    {
+        if (!novaImpactActive || areaWarningRing == null)
+        {
+            return;
+        }
+
+        float progress = Mathf.Clamp01((Time.time - novaImpactStartedAt) / Mathf.Max(0.1f, blackNovaImpactDuration));
+        if (progress >= 1f)
+        {
+            novaImpactActive = false;
+            SetAreaWarningRing(false);
+            return;
+        }
+
+        areaWarningRing.enabled = true;
+        float radius = blackNovaRadius * Mathf.Lerp(1.05f, 2.35f, progress);
+        float alpha = (1f - progress) * 0.92f;
+        Color color = new Color(1f, 0.025f, 0.48f, alpha);
+        areaWarningRing.startWidth = Mathf.Lerp(0.12f, 0.035f, progress);
+        areaWarningRing.endWidth = Mathf.Lerp(0.08f, 0.02f, progress);
+        areaWarningRing.startColor = color;
+        areaWarningRing.endColor = new Color(0.56f, 0.08f, 1f, alpha * 0.42f);
+        if (areaWarningMaterial != null)
+        {
+            areaWarningMaterial.color = color;
+        }
+
         for (int i = 0; i < areaWarningRing.positionCount; i++)
         {
             float angle = i * Mathf.PI * 2f / (areaWarningRing.positionCount - 1);
-            areaWarningRing.SetPosition(i, areaAttackCenter + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius));
+            float ripple = Mathf.Sin(angle * 6f + Time.time * 10f) * 0.055f * (1f - progress);
+            Vector3 offset = new Vector3(Mathf.Cos(angle) * (radius + ripple), 0.04f, Mathf.Sin(angle) * (radius + ripple));
+            areaWarningRing.SetPosition(i, warningCenter + offset);
         }
-        float alpha = 0.35f + 0.55f * Mathf.Clamp01(progress);
-        if (areaWarningMaterial != null)
+    }
+
+    private void SetRushWarningVisible(bool visible)
+    {
+        if (rushWarningLine != null)
         {
-            areaWarningMaterial.color = new Color(0.92f, 0.03f, 0.45f, alpha);
+            rushWarningLine.enabled = visible;
+        }
+    }
+
+    private void UpdateRushWarningLine()
+    {
+        if (rushWarningLine == null || target == null)
+        {
+            return;
+        }
+        rushWarningLine.SetPosition(0, transform.position + Vector3.up * 0.92f);
+        rushWarningLine.SetPosition(1, target.transform.position + Vector3.up * 0.92f);
+    }
+
+    private void UpdateStoryChargeVisual(float charge, float time)
+    {
+        charge = Mathf.Clamp01(charge);
+        for (int ringIndex = 0; ringIndex < storyChargeRings.Count; ringIndex++)
+        {
+            LineRenderer ring = storyChargeRings[ringIndex];
+            if (ring == null)
+            {
+                continue;
+            }
+            ring.enabled = charge > 0.015f;
+            if (!ring.enabled)
+            {
+                continue;
+            }
+
+            float direction = ringIndex == 1 ? -1f : 1f;
+            float baseRadius = (0.38f + ringIndex * 0.11f) + charge * (0.34f + ringIndex * 0.12f);
+            float height = 0.38f + ringIndex * 0.43f;
+            ring.startWidth = 0.018f + charge * 0.045f;
+            ring.endWidth = 0.012f + charge * 0.028f;
+            Color start = new Color(0.45f + 0.35f * charge, 0.08f + 0.14f * charge, 1f, charge * 0.95f);
+            Color end = new Color(0.90f, 0.18f + 0.20f * charge, 1f, charge * 0.55f);
+            ring.startColor = start;
+            ring.endColor = end;
+            for (int pointIndex = 0; pointIndex < ring.positionCount; pointIndex++)
+            {
+                float progress = pointIndex / (float)(ring.positionCount - 1);
+                float angle = progress * Mathf.PI * 2f + time * direction * (1.1f + charge * 2.8f) + ringIndex * 1.7f;
+                float ripple = Mathf.Sin(angle * 3f + time * 4f) * 0.055f * charge;
+                float radius = baseRadius + ripple;
+                float y = height + Mathf.Sin(angle * 2f - time * 3f) * 0.08f * charge;
+                ring.SetPosition(pointIndex, new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius));
+            }
+        }
+
+        if (storyChargeLight != null)
+        {
+            storyChargeLight.intensity = charge * (1.2f + charge * 4.2f);
+            storyChargeLight.range = 2.4f + charge * 3.8f;
+            storyChargeLight.color = Color.Lerp(new Color(0.44f, 0.08f, 0.82f, 1f), new Color(0.94f, 0.12f, 1f, 1f), charge);
+        }
+        if (storyChargeMaterial != null)
+        {
+            storyChargeMaterial.color = new Color(0.72f, 0.10f, 1f, charge * 0.9f);
         }
     }
 
@@ -1300,8 +2248,12 @@ public sealed class DarkFayaAgent : MonoBehaviour
             health.SetDamageEnabled(false);
         }
         attackPhase = AttackPhase.None;
+        currentAttack = ShadowAttack.None;
+        novaImpactActive = false;
         hasMirrorSnapshot = false;
         SetAreaWarningRing(false);
+        SetRushWarningVisible(false);
+        EndRevealCutscene();
         FreezeLocomotion();
         SetWarningGlow(0f);
         if (warningLight != null)
@@ -1312,6 +2264,12 @@ public sealed class DarkFayaAgent : MonoBehaviour
         {
             controller.enabled = false;
         }
+        if (targetMagic != null)
+        {
+            targetMagic.AbilityUsed -= HandleTargetAbilityUsed;
+            targetMagic = null;
+        }
+        target = null;
         Action<DarkFayaAgent> defeated = Defeated;
         if (defeated != null)
         {
@@ -1332,6 +2290,35 @@ public sealed class DarkFayaAgent : MonoBehaviour
             !float.IsNaN(value.z) && !float.IsInfinity(value.z);
     }
 
+    private void OnDisable()
+    {
+        attackPhase = AttackPhase.None;
+        currentAttack = ShadowAttack.None;
+        novaImpactActive = false;
+        SetAreaWarningRing(false);
+        SetRushWarningVisible(false);
+        EndRevealCutscene();
+        if (leftArm != null) leftArm.localRotation = leftArmRest;
+        if (rightArm != null) rightArm.localRotation = rightArmRest;
+        if (spine != null) spine.localRotation = spineRest;
+        if (health != null && storyStage != StoryStage.Defeated)
+        {
+            health.SetDamageEnabled(false);
+            storyStage = StoryStage.Observing;
+        }
+        SetWarningGlow(0f);
+        if (warningLight != null)
+        {
+            warningLight.intensity = 0f;
+        }
+        if (targetMagic != null)
+        {
+            targetMagic.AbilityUsed -= HandleTargetAbilityUsed;
+            targetMagic = null;
+        }
+        target = null;
+    }
+
     private void OnDestroy()
     {
         if (health != null)
@@ -1339,9 +2326,21 @@ public sealed class DarkFayaAgent : MonoBehaviour
             health.Depleted -= HandleDepleted;
             health.Damaged -= HandleDamaged;
         }
+        if (targetMagic != null)
+        {
+            targetMagic.AbilityUsed -= HandleTargetAbilityUsed;
+        }
         if (areaWarningMaterial != null)
         {
             Destroy(areaWarningMaterial);
+        }
+        if (rushWarningMaterial != null)
+        {
+            Destroy(rushWarningMaterial);
+        }
+        if (storyChargeMaterial != null)
+        {
+            Destroy(storyChargeMaterial);
         }
         for (int i = 0; i < ownedShadowMaterials.Count; i++)
         {
