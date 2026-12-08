@@ -11,6 +11,7 @@ public sealed class GameHUD : MonoBehaviour
 
     private FairyMagic abilities;
     private BattleDirector battleDirector;
+    private TargetLockOn targetLockOn;
     private CombatHealth playerHealth;
     private float battleOutcomeVisibleUntil;
     private bool battleOutcomeTimerStarted;
@@ -25,6 +26,7 @@ public sealed class GameHUD : MonoBehaviour
     private GUIStyle healthLabelStyle;
     private GUIStyle healthValueStyle;
     private GUIStyle enemyNameStyle;
+    private GUIStyle targetLockStyle;
     private GUIStyle cinematicTitleStyle;
 
     private void Awake()
@@ -48,6 +50,7 @@ public sealed class GameHUD : MonoBehaviour
         if (player != null)
         {
             playerHealth = player.GetComponent<CombatHealth>();
+            targetLockOn = player.GetComponent<TargetLockOn>();
         }
         battleDirector = FindObjectOfType<BattleDirector>();
     }
@@ -113,6 +116,7 @@ public sealed class GameHUD : MonoBehaviour
             "ШАР: " + (abilities != null ? abilities.OrbStatus : "—"), captionStyle);
 
         DrawEnemyHealthBar();
+        DrawTargetLockMarker();
         bool outcomeVisible = battleOutcomeTimerStarted && Time.unscaledTime < battleOutcomeVisibleUntil;
         bool cutscenePlaying = battleDirector != null && battleDirector.IsCutscenePlaying;
         if (cutscenePlaying)
@@ -156,7 +160,7 @@ public sealed class GameHUD : MonoBehaviour
 
     private void DrawEnemyHealthBar()
     {
-        if (battleDirector == null || battleDirector.Enemy == null || battleDirector.EnemyHealth == null)
+        if (battleDirector == null || battleDirector.Enemy == null || battleDirector.EnemyHealth == null || !battleDirector.EnemyHealth.IsAlive)
         {
             return;
         }
@@ -182,6 +186,79 @@ public sealed class GameHUD : MonoBehaviour
         GUI.Label(new Rect(panel.x + 7f, panel.y + 1f, Mathf.Max(0f, panel.width - 14f), 17f), "MISS GALAXY", enemyNameStyle);
         DrawHealthTrack(new Rect(panel.x + 10f, panel.y + 22f, Mathf.Max(0f, panel.width - 20f), 8f),
             battleDirector.EnemyHealth.NormalizedHealth, new Color(0.97f, 0.40f, 0.61f, 1f));
+    }
+
+    private void DrawTargetLockMarker()
+    {
+        if (targetLockOn == null && player != null)
+        {
+            targetLockOn = player.GetComponent<TargetLockOn>();
+        }
+
+        EnemyAgent targetEnemy = targetLockOn != null ? targetLockOn.CurrentTarget : null;
+        Camera viewCamera = Camera.main;
+        if (viewCamera == null)
+        {
+            return;
+        }
+
+        bool battleInProgress = battleDirector != null && battleDirector.IsBattleActive;
+        if (battleInProgress)
+        {
+            DrawAimCrosshair(targetEnemy != null);
+        }
+        if (targetEnemy == null)
+        {
+            return;
+        }
+
+        Vector3 screenPoint = viewCamera.WorldToScreenPoint(targetEnemy.FocusPoint);
+        if (screenPoint.z <= 0f || screenPoint.x < 0f || screenPoint.x > Screen.width ||
+            screenPoint.y < 0f || screenPoint.y > Screen.height)
+        {
+            return;
+        }
+
+        float x = screenPoint.x;
+        float y = Screen.height - screenPoint.y;
+        const float segmentLength = 13f;
+        const float thickness = 2.5f;
+        const float inset = 8f;
+        float pulse = 0.80f + 0.20f * Mathf.Sin(Time.unscaledTime * 8f);
+        Color previousColor = GUI.color;
+        GUI.color = new Color(1f, 0.40f, 0.61f, pulse);
+
+        GUI.DrawTexture(new Rect(x - inset - segmentLength, y - inset - thickness * 0.5f, segmentLength, thickness), accentTexture);
+        GUI.DrawTexture(new Rect(x - inset - thickness * 0.5f, y - inset, thickness, segmentLength), accentTexture);
+        GUI.DrawTexture(new Rect(x + inset, y - inset - thickness * 0.5f, segmentLength, thickness), accentTexture);
+        GUI.DrawTexture(new Rect(x + inset - thickness * 0.5f, y - inset, thickness, segmentLength), accentTexture);
+        GUI.DrawTexture(new Rect(x - inset - segmentLength, y + inset - thickness * 0.5f, segmentLength, thickness), accentTexture);
+        GUI.DrawTexture(new Rect(x - inset - thickness * 0.5f, y + inset - segmentLength, thickness, segmentLength), accentTexture);
+        GUI.DrawTexture(new Rect(x + inset, y + inset - thickness * 0.5f, segmentLength, thickness), accentTexture);
+        GUI.DrawTexture(new Rect(x + inset - thickness * 0.5f, y + inset - segmentLength, thickness, segmentLength), accentTexture);
+
+        targetLockStyle.fontSize = Screen.height < 420f ? 8 : 10;
+        GUI.Label(new Rect(x - 76f, y + inset + segmentLength + 2f, 152f, 18f), "ЦЕЛЬ ЗАХВАЧЕНА", targetLockStyle);
+        GUI.color = previousColor;
+    }
+
+    private void DrawAimCrosshair(bool locked)
+    {
+        const float gap = 4f;
+        const float segment = 6f;
+        const float thickness = 2f;
+        float centerX = Screen.width * 0.5f;
+        float centerY = Screen.height * 0.5f;
+        Color previousColor = GUI.color;
+        GUI.color = locked
+            ? new Color(1f, 0.40f, 0.61f, 0.92f)
+            : new Color(0.66f, 0.94f, 0.88f, 0.72f);
+
+        GUI.DrawTexture(new Rect(centerX - gap - segment, centerY - thickness * 0.5f, segment, thickness), accentTexture);
+        GUI.DrawTexture(new Rect(centerX + gap, centerY - thickness * 0.5f, segment, thickness), accentTexture);
+        GUI.DrawTexture(new Rect(centerX - thickness * 0.5f, centerY - gap - segment, thickness, segment), accentTexture);
+        GUI.DrawTexture(new Rect(centerX - thickness * 0.5f, centerY + gap, thickness, segment), accentTexture);
+        GUI.color = previousColor;
     }
 
     private void DrawHealthTrack(Rect rect, float amount, Color fillColor)
@@ -289,6 +366,10 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "бросить / направить");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "SPACE", "удержать — удар феи");
+        if (!compactRows)
+        {
+            DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "ПРИЦЕЛ", "наведение — захват цели");
+        }
     }
 
     private void DrawPanel(Rect rect)
@@ -385,6 +466,14 @@ public sealed class GameHUD : MonoBehaviour
             alignment = TextAnchor.MiddleCenter
         };
         enemyNameStyle.normal.textColor = new Color(1f, 0.91f, 0.95f, 1f);
+
+        targetLockStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        targetLockStyle.normal.textColor = new Color(1f, 0.72f, 0.84f, 0.98f);
 
         cinematicTitleStyle = new GUIStyle(GUI.skin.label)
         {

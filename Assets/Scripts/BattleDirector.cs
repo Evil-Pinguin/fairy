@@ -28,6 +28,7 @@ public sealed class BattleDirector : MonoBehaviour
     private FairyMagic fairyMagic;
     private FairyTransformation fairyTransformation;
     private ThirdPersonCamera cameraRig;
+    private TargetLockOn targetLockOn;
     private Camera viewCamera;
 
     private bool encounterTriggered;
@@ -79,6 +80,7 @@ public sealed class BattleDirector : MonoBehaviour
         }
         playerHealth.SetMaxHealth(playerMaxHealth, true);
         playerHealth.Depleted += HandlePlayerDefeated;
+        EnsureCombatFeedback(player.gameObject, false);
 
         Transform enemyRoot = FindEnemyRoot();
         if (enemyRoot == null)
@@ -94,6 +96,7 @@ public sealed class BattleDirector : MonoBehaviour
         }
         enemyHealth.SetMaxHealth(enemyMaxHealth, true);
         enemyHealth.Depleted += HandleEnemyDefeated;
+        EnsureCombatFeedback(enemyRoot.gameObject, true);
 
         enemy = enemyRoot.GetComponent<EnemyAgent>();
         if (enemy == null)
@@ -102,6 +105,23 @@ public sealed class BattleDirector : MonoBehaviour
         }
         enemy.Initialize(player, playerHealth, enemyHealth, enemyWalkClip);
         enemy.SetCombatActive(false);
+
+        targetLockOn = player.GetComponent<TargetLockOn>();
+        if (targetLockOn == null)
+        {
+            targetLockOn = player.gameObject.AddComponent<TargetLockOn>();
+        }
+        targetLockOn.Initialize(this, cameraRig);
+    }
+
+    private void EnsureCombatFeedback(GameObject actor, bool dissolveOnDeath)
+    {
+        CombatFeedback feedback = actor.GetComponent<CombatFeedback>();
+        if (feedback == null)
+        {
+            feedback = actor.AddComponent<CombatFeedback>();
+        }
+        feedback.ConfigureDeathEffect(dissolveOnDeath);
     }
 
     private void Update()
@@ -304,6 +324,10 @@ public sealed class BattleDirector : MonoBehaviour
         {
             enemy.SetCombatActive(false);
         }
+        if (targetLockOn != null)
+        {
+            targetLockOn.ClearTarget();
+        }
     }
 
     private void HandleEnemyDefeated(CombatHealth depletedHealth)
@@ -313,6 +337,10 @@ public sealed class BattleDirector : MonoBehaviour
         if (enemy != null)
         {
             enemy.SetCombatActive(false);
+        }
+        if (targetLockOn != null)
+        {
+            targetLockOn.ClearTarget();
         }
     }
 

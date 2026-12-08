@@ -54,6 +54,9 @@ public sealed class Player : MonoBehaviour
     private Quaternion spineRest;
     private float flightPoseBlend;
     private Vector3 visualRestPosition;
+    private Quaternion visualRestRotation;
+    private float damageReactionStartedAt = -1f;
+    private float damageReactionStrength;
     private float verticalVelocity;
     private float locomotionAnimationSpeed = 1f;
     private bool isFlying;
@@ -74,6 +77,7 @@ public sealed class Player : MonoBehaviour
 
         visualRoot = root;
         visualRestPosition = visualRoot.localPosition;
+        visualRestRotation = visualRoot.localRotation;
         CacheWalkAnimation();
     }
 
@@ -85,6 +89,12 @@ public sealed class Player : MonoBehaviour
             isFlying = false;
             verticalVelocity = -2f;
         }
+    }
+
+    public void ReactToDamage(float amount)
+    {
+        damageReactionStartedAt = Time.unscaledTime;
+        damageReactionStrength = Mathf.Clamp(amount / 25f, 0.4f, 1f);
     }
 
     private void Awake()
@@ -101,6 +111,7 @@ public sealed class Player : MonoBehaviour
         if (visualRoot != null)
         {
             visualRestPosition = visualRoot.localPosition;
+            visualRestRotation = visualRoot.localRotation;
             if (visualRoot.GetComponentInChildren<SkinnedMeshRenderer>(true) == null)
             {
                 ApplyFairyMaterial();
@@ -365,6 +376,8 @@ public sealed class Player : MonoBehaviour
             heroine.SetWindIntensity(isFlying ? flightWingMotion : 0f, Time.time);
         }
 
+        UpdateDamageReaction();
+
         if (isFlying || !isJogging || walkAnimation == null || !walkAnimation.isPlaying)
         {
             return;
@@ -387,6 +400,30 @@ public sealed class Player : MonoBehaviour
         AddRunRotationOffset(leftForeArm, 4f + leftKneeBend * 0.18f, 0f, 0f);
         AddRunRotationOffset(rightForeArm, 4f + rightKneeBend * 0.18f, 0f, 0f);
         AddRunRotationOffset(spine, 2f, 0f, 0f);
+    }
+
+    private void UpdateDamageReaction()
+    {
+        if (visualRoot == null || damageReactionStartedAt < 0f)
+        {
+            return;
+        }
+
+        const float reactionDuration = 0.24f;
+        float progress = Mathf.Clamp01((Time.unscaledTime - damageReactionStartedAt) / reactionDuration);
+        float recoil = Mathf.Sin(progress * Mathf.PI) * damageReactionStrength;
+        Quaternion reactionRotation = visualRestRotation * Quaternion.Euler(-8f * recoil, 0f, 6f * recoil);
+        visualRoot.localRotation = Quaternion.Slerp(
+            visualRoot.localRotation,
+            reactionRotation,
+            Mathf.Clamp01(Time.unscaledDeltaTime * 16f));
+
+        if (progress >= 1f)
+        {
+            visualRoot.localRotation = visualRestRotation;
+            damageReactionStartedAt = -1f;
+            damageReactionStrength = 0f;
+        }
     }
 
     private void CacheFlightPoseRest()

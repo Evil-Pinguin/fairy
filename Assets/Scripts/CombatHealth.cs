@@ -16,6 +16,7 @@ public sealed class CombatHealth : MonoBehaviour
     public float NormalizedHealth => maxHealth > 0f ? Mathf.Clamp01(currentHealth / maxHealth) : 0f;
     public bool IsAlive => currentHealth > 0f;
 
+    public event Action<CombatHealth, float> Damaged;
     public event Action<CombatHealth> Depleted;
 
     private void Awake()
@@ -46,7 +47,15 @@ public sealed class CombatHealth : MonoBehaviour
             return false;
         }
 
-        currentHealth = Mathf.Max(0f, currentHealth - amount);
+        float appliedDamage = Mathf.Min(amount, currentHealth);
+        currentHealth = Mathf.Max(0f, currentHealth - appliedDamage);
+
+        Action<CombatHealth, float> damaged = Damaged;
+        if (damaged != null)
+        {
+            damaged(this, appliedDamage);
+        }
+
         if (currentHealth <= 0f)
         {
             Action<CombatHealth> depleted = Depleted;

@@ -49,6 +49,7 @@ public sealed class FairyMagic : MonoBehaviour
     private Camera mainCamera;
     private Player player;
     private ProceduralHeroine heroine;
+    private TargetLockOn targetLockOn;
     private Transform handAnchor;
     private Transform fallbackHandAnchor;
     private GameObject orbObject;
@@ -86,6 +87,7 @@ public sealed class FairyMagic : MonoBehaviour
         mainCamera = Camera.main;
         player = GetComponent<Player>();
         heroine = GetComponent<ProceduralHeroine>();
+        targetLockOn = GetComponent<TargetLockOn>();
 
         GameObject anchorObject = new GameObject("Fairy Orb Hand Anchor");
         fallbackHandAnchor = anchorObject.transform;
@@ -269,7 +271,7 @@ public sealed class FairyMagic : MonoBehaviour
             ? handAnchor.position
             : orbObject.transform.position;
         orbObject.transform.SetParent(null, true);
-        orbDirection = GetAimDirection();
+        orbDirection = GetAimDirection(launchOrigin);
         orbTravelled = 0f;
         orbMode = OrbMode.Flying;
         orbObject.transform.position = launchOrigin + orbDirection * 0.28f;
@@ -412,16 +414,17 @@ public sealed class FairyMagic : MonoBehaviour
 
         charge = Mathf.Clamp01(charge);
         nextImpulseTime = Time.time + ImpulseCooldown;
-        Vector3 direction = Vector3.ProjectOnPlane(GetAimDirection(), Vector3.up);
+        Vector3 launchOrigin = launchFromHand && handAnchor != null
+            ? handAnchor.position
+            : transform.position + Vector3.up * 0.98f;
+        Vector3 direction = Vector3.ProjectOnPlane(GetAimDirection(launchOrigin), Vector3.up);
         if (direction.sqrMagnitude < 0.001f)
         {
             direction = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
         }
         direction.Normalize();
 
-        Vector3 startPosition = launchFromHand && handAnchor != null
-            ? handAnchor.position + direction * 0.24f
-            : transform.position + Vector3.up * 0.98f + direction * 0.68f;
+        Vector3 startPosition = launchOrigin + direction * (launchFromHand ? 0.24f : 0.68f);
         float initialWidth = Mathf.Lerp(0.68f, 1.4f, charge);
         float thickness = Mathf.Lerp(0.12f, 0.22f, charge);
 
@@ -539,12 +542,26 @@ public sealed class FairyMagic : MonoBehaviour
         }
     }
 
-    private Vector3 GetAimDirection()
+    private Vector3 GetAimDirection(Vector3 origin)
     {
+        if (mainCamera == null)
+        {
+            mainCamera = Camera.main;
+        }
+
         Vector3 direction = mainCamera != null ? mainCamera.transform.forward : transform.forward;
         if (direction.sqrMagnitude < 0.001f)
         {
             direction = transform.forward;
+        }
+
+        if (targetLockOn == null)
+        {
+            targetLockOn = GetComponent<TargetLockOn>();
+        }
+        if (targetLockOn != null)
+        {
+            direction = targetLockOn.GetAssistedAimDirection(origin, direction);
         }
 
         return direction.normalized;

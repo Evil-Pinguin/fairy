@@ -2,6 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Smooth orbit camera. Hold the right mouse button to look around and use the wheel to zoom.
+/// During a soft lock it subtly frames both combatants; hits can add a brief unscaled shake.
 /// </summary>
 public sealed class ThirdPersonCamera : MonoBehaviour
 {
@@ -25,6 +26,11 @@ public sealed class ThirdPersonCamera : MonoBehaviour
     private Vector3 scriptedShotPosition;
     private Vector3 scriptedLookAt;
     private Vector3 positionVelocity;
+    private Transform lockOnTarget;
+    private float shakeRemaining;
+    private float shakeDuration;
+    private float shakeMagnitude;
+    private float shakeSeed;
 
     public float Yaw => yaw;
     public float Pitch => pitch;
@@ -89,6 +95,24 @@ public sealed class ThirdPersonCamera : MonoBehaviour
         cinematicOrbit = false;
     }
 
+    public void SetLockOnTarget(Transform combatTarget)
+    {
+        lockOnTarget = combatTarget;
+    }
+
+    public void AddCameraShake(float magnitude, float duration)
+    {
+        if (magnitude <= 0f || duration <= 0f)
+        {
+            return;
+        }
+
+        shakeRemaining = Mathf.Max(shakeRemaining, duration);
+        shakeDuration = Mathf.Max(shakeDuration, duration);
+        shakeMagnitude = Mathf.Max(shakeMagnitude, magnitude);
+        shakeSeed = Random.Range(0f, 1000f);
+    }
+
     private void LateUpdate()
     {
         if (scriptedShotActive)
@@ -98,6 +122,7 @@ public sealed class ThirdPersonCamera : MonoBehaviour
                 scriptedShotPosition,
                 ref positionVelocity,
                 followSmoothTime);
+            ApplyCameraShake();
 
             Vector3 scriptedLookDirection = scriptedLookAt - transform.position;
             if (scriptedLookDirection.sqrMagnitude > 0.001f)
@@ -109,6 +134,7 @@ public sealed class ThirdPersonCamera : MonoBehaviour
 
         if (target == null)
         {
+            ApplyCameraShake();
             return;
         }
 
@@ -127,20 +153,58 @@ public sealed class ThirdPersonCamera : MonoBehaviour
                 maxDistance);
         }
 
-        Vector3 focusPoint = target.position + pivotOffset;
+        Vector3 playerFocusPoint = target.position + pivotOffset;
+        Vector3 focusPoint = playerFocusPoint;
+        float cameraDistance = distance;
+        if (lockOnTarget != null)
+        {
+            EnemyAgent enemyAgent = lockOnTarget.GetComponent<EnemyAgent>();
+            Vector3 targetFocusPoint = enemyAgent != null
+                ? enemyAgent.FocusPoint
+                : lockOnTarget.position + Vector3.up * 1.2f;
+            float separation = Vector3.Distance(playerFocusPoint, targetFocusPoint);
+
+            // Bias the pivot toward the enemy without losing the player from the frame.
+            focusPoint = Vector3.Lerp(playerFocusPoint, targetFocusPoint, 0.34f);
+            float framingDistance = Mathf.Clamp(minDistance + 1.4f + separation * 0.62f, minDistance, maxDistance);
+            cameraDistance = Mathf.Max(distance, framingDistance);
+        }
+
         Quaternion orbitRotation = Quaternion.Euler(pitch, yaw, 0f);
-        Vector3 desiredPosition = focusPoint + orbitRotation * new Vector3(0f, 0f, -distance);
+        Vector3 desiredPosition = focusPoint + orbitRotation * new Vector3(0f, 0f, -cameraDistance);
 
         transform.position = Vector3.SmoothDamp(
             transform.position,
             desiredPosition,
             ref positionVelocity,
             followSmoothTime);
+        ApplyCameraShake();
 
         Vector3 lookDirection = focusPoint - transform.position;
         if (lookDirection.sqrMagnitude > 0.001f)
         {
             transform.rotation = Quaternion.LookRotation(lookDirection, Vector3.up);
+        }
+    }
+
+    private void ApplyCameraShake()
+    {
+        if (shakeRemaining <= 0f)
+        {
+            return;
+        }
+
+        float normalizedRemaining = Mathf.Clamp01(shakeRemaining / Mathf.Max(0.01f, shakeDuration));
+        float sampleTime = Time.unscaledTime * 31f;
+        float x = (Mathf.PerlinNoise(shakeSeed, sampleTime) - 0.5f) * 2f;
+        float y = (Mathf.PerlinNoise(shakeSeed + 19.7f, sampleTime + 5.3f) - 0.5f) * 2f;
+        transform.position += (transform.right * x + transform.up * y) * (shakeMagnitude * normalizedRemaining);
+
+        shakeRemaining = Mathf.Max(0f, shakeRemaining - Time.unscaledDeltaTime);
+        if (shakeRemaining <= 0f)
+        {
+            shakeDuration = 0f;
+            shakeMagnitude = 0f;
         }
     }
 }
