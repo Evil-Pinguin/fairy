@@ -20,6 +20,12 @@ public sealed class Player : MonoBehaviour
     [Header("Visual")]
     [SerializeField] private Transform visualRoot;
 
+    [Header("Flight Pose")]
+    [SerializeField, Range(0.5f, 8f)] private float flightPoseBlendSpeed = 3.5f;
+    [SerializeField, Range(0f, 50f)] private float hoverArmSpread = 28f;
+    [SerializeField, Range(0f, 35f)] private float hoverKneeBend = 17f;
+    [SerializeField, Range(0f, 25f)] private float hoverForwardLean = 8f;
+
     private CharacterController controller;
     private Camera mainCamera;
     private Material runtimeMaterial;
@@ -34,6 +40,17 @@ public sealed class Player : MonoBehaviour
     private Transform leftForeArm;
     private Transform rightForeArm;
     private Transform spine;
+
+    private Quaternion leftUpperLegRest;
+    private Quaternion rightUpperLegRest;
+    private Quaternion leftLowerLegRest;
+    private Quaternion rightLowerLegRest;
+    private Quaternion leftArmRest;
+    private Quaternion rightArmRest;
+    private Quaternion leftForeArmRest;
+    private Quaternion rightForeArmRest;
+    private Quaternion spineRest;
+    private float flightPoseBlend;
     private Vector3 visualRestPosition;
     private float verticalVelocity;
     private float locomotionAnimationSpeed = 1f;
@@ -288,6 +305,7 @@ public sealed class Player : MonoBehaviour
                 case "Spine": spine = bone; break;
             }
         }
+        CacheFlightPoseRest();
     }
 
     private void UpdateLocomotionAnimation()
@@ -328,7 +346,18 @@ public sealed class Player : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!isJogging || walkAnimation == null || !walkAnimation.isPlaying)
+        flightPoseBlend = Mathf.MoveTowards(
+            flightPoseBlend,
+            isFlying ? 1f : 0f,
+            Time.deltaTime * flightPoseBlendSpeed);
+
+        bool hasLocomotionClip = walkAnimation != null && walkAnimation.isPlaying;
+        if (isFlying || flightPoseBlend > 0.001f || !hasLocomotionClip)
+        {
+            ApplyFlightPose(flightPoseBlend);
+        }
+
+        if (isFlying || !isJogging || walkAnimation == null || !walkAnimation.isPlaying)
         {
             return;
         }
@@ -339,7 +368,8 @@ public sealed class Player : MonoBehaviour
         float leftKneeBend = Mathf.Max(0f, -legSwing) * 16f;
         float rightKneeBend = Mathf.Max(0f, legSwing) * 16f;
 
-        // Add a small opposite arm swing and extra knee lift over the imported walk cycle.
+        // The legacy Animation component evaluates its clip before LateUpdate, so these offsets
+        // are applied to the freshly evaluated pose rather than accumulating from the previous frame.
         AddRunRotationOffset(leftUpperLeg, legSwing * 11f, 0f, 0f);
         AddRunRotationOffset(rightUpperLeg, -legSwing * 11f, 0f, 0f);
         AddRunRotationOffset(leftLowerLeg, leftKneeBend, 0f, 0f);
@@ -349,6 +379,58 @@ public sealed class Player : MonoBehaviour
         AddRunRotationOffset(leftForeArm, 4f + leftKneeBend * 0.18f, 0f, 0f);
         AddRunRotationOffset(rightForeArm, 4f + rightKneeBend * 0.18f, 0f, 0f);
         AddRunRotationOffset(spine, 2f, 0f, 0f);
+    }
+
+    private void CacheFlightPoseRest()
+    {
+        leftUpperLegRest = GetRestRotation(leftUpperLeg);
+        rightUpperLegRest = GetRestRotation(rightUpperLeg);
+        leftLowerLegRest = GetRestRotation(leftLowerLeg);
+        rightLowerLegRest = GetRestRotation(rightLowerLeg);
+        leftArmRest = GetRestRotation(leftArm);
+        rightArmRest = GetRestRotation(rightArm);
+        leftForeArmRest = GetRestRotation(leftForeArm);
+        rightForeArmRest = GetRestRotation(rightForeArm);
+        spineRest = GetRestRotation(spine);
+    }
+
+    private static Quaternion GetRestRotation(Transform bone)
+    {
+        return bone != null ? bone.localRotation : Quaternion.identity;
+    }
+
+    private void ApplyFlightPose(float blend)
+    {
+        float sway = Mathf.Sin(Time.time * 2.1f);
+        float breathing = Mathf.Sin(Time.time * 1.65f);
+        Vector3 horizontalVelocity = controller != null ? controller.velocity : Vector3.zero;
+        horizontalVelocity.y = 0f;
+        float forwardMotion = Mathf.Clamp01(horizontalVelocity.magnitude / Mathf.Max(0.01f, flightSpeed));
+        float lean = hoverForwardLean + forwardMotion * 5f;
+
+        // Open the arms into a relaxed, weightless pose. Small offsets keep the silhouette alive.
+        SetFlightBone(leftArm, leftArmRest, new Vector3(-10f + sway * 2f, 0f, -hoverArmSpread), blend);
+        SetFlightBone(rightArm, rightArmRest, new Vector3(-10f - sway * 2f, 0f, hoverArmSpread), blend);
+        SetFlightBone(leftForeArm, leftForeArmRest, new Vector3(-16f + breathing * 3f, 0f, -7f), blend);
+        SetFlightBone(rightForeArm, rightForeArmRest, new Vector3(-16f + breathing * 3f, 0f, 7f), blend);
+
+        // Legs trail gently behind the body instead of continuing the walk cycle in mid-air.
+        SetFlightBone(leftUpperLeg, leftUpperLegRest, new Vector3(-10f + sway * 1.5f, 0f, -2f), blend);
+        SetFlightBone(rightUpperLeg, rightUpperLegRest, new Vector3(-10f - sway * 1.5f, 0f, 2f), blend);
+        SetFlightBone(leftLowerLeg, leftLowerLegRest, new Vector3(hoverKneeBend, 0f, 0f), blend);
+        SetFlightBone(rightLowerLeg, rightLowerLegRest, new Vector3(hoverKneeBend + 2f, 0f, 0f), blend);
+        SetFlightBone(spine, spineRest, new Vector3(-lean + breathing * 1.5f, 0f, sway * 1.2f), blend);
+    }
+
+    private static void SetFlightBone(Transform bone, Quaternion rest, Vector3 offsetEuler, float blend)
+    {
+        if (bone == null)
+        {
+            return;
+        }
+
+        Quaternion target = rest * Quaternion.Euler(offsetEuler);
+        bone.localRotation = Quaternion.Slerp(rest, target, blend);
     }
 
     private static void AddRunRotationOffset(Transform bone, float x, float y, float z)
