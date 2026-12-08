@@ -264,11 +264,11 @@ public sealed class EnemyAgent : MonoBehaviour
 
         animator.applyRootMotion = false;
         animator.enabled = true;
+        importedWalkClip.wrapMode = WrapMode.Loop;
         walkGraph = PlayableGraph.Create("Miss Galaxy Walk Cycle");
         walkGraph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
         AnimationPlayableOutput output = AnimationPlayableOutput.Create(walkGraph, "Miss Galaxy", animator);
         AnimationClipPlayable clipPlayable = AnimationClipPlayable.Create(walkGraph, importedWalkClip);
-        clipPlayable.SetLoopTime(true);
         output.SetSourcePlayable(clipPlayable);
         walkGraph.Play();
     }
