@@ -238,7 +238,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
             }
         }
 
-        GameObject anchorObject = new GameObject("Right palm orb anchor");
+        GameObject anchorObject = new GameObject("Right palm magic anchor");
         Transform anchor = anchorObject.transform;
         anchor.SetParent(hand != null ? hand : transform, false);
         anchor.localPosition = hand != null ? new Vector3(0f, 0.015f, 0.025f) : new Vector3(0.26f, 1.05f, 0.08f);
@@ -373,7 +373,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         if (side > 0)
         {
-            GameObject anchor = new GameObject("Right palm orb anchor");
+            GameObject anchor = new GameObject("Right palm magic anchor");
             rightPalmAnchor = anchor.transform;
             rightPalmAnchor.SetParent(arm.transform, false);
             rightPalmAnchor.localPosition = new Vector3(0f, -0.465f, 0.135f);

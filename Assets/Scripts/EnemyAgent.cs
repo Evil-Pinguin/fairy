@@ -70,6 +70,7 @@ public sealed class EnemyAgent : MonoBehaviour
     private Animator animator;
     private AnimationClip importedWalkClip;
     private PlayableGraph walkGraph;
+    private AnimationClipPlayable walkClipPlayable;
     private CapsuleCollider bodyCollider;
     private Transform headBone;
     private Transform poseRoot;
@@ -207,7 +208,7 @@ public sealed class EnemyAgent : MonoBehaviour
 
         Vector3 direction = target.transform.position - transform.position;
         direction.y = 0f;
-        if (direction.sqrMagnitude > 0.001f)
+        if (IsUsableDirection(direction))
         {
             transform.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
         }
@@ -227,6 +228,7 @@ public sealed class EnemyAgent : MonoBehaviour
     private void Update()
     {
         float deltaTime = Time.deltaTime;
+        LoopWalkClipIfNeeded();
         UpdateMagicProjectile(deltaTime);
         if (!combatActive || target == null || targetHealth == null || !targetHealth.IsAlive || health == null || !health.IsAlive)
         {
@@ -270,9 +272,9 @@ public sealed class EnemyAgent : MonoBehaviour
         toTarget.y = 0f;
         float distance = toTarget.magnitude;
 
-        if (distance > 0.001f)
+        if (IsUsableDirection(toTarget))
         {
-            Vector3 direction = toTarget / distance;
+            Vector3 direction = toTarget.normalized;
             float aggression = phaseTwo ? phaseTwoSpeedMultiplier : 1f;
             RotateToward(direction, turnSpeed * (phaseTwo ? 1.25f : 1f) * deltaTime);
 
@@ -394,9 +396,9 @@ public sealed class EnemyAgent : MonoBehaviour
         Vector3 toTarget = target.transform.position - transform.position;
         toTarget.y = 0f;
         float distance = toTarget.magnitude;
-        if (distance > 0.001f && attackPhase != AttackPhase.TeleportHidden)
+        if (IsUsableDirection(toTarget) && attackPhase != AttackPhase.TeleportHidden)
         {
-            RotateToward(toTarget / distance, turnSpeed * 1.8f * deltaTime);
+            RotateToward(toTarget.normalized, turnSpeed * 1.8f * deltaTime);
         }
 
         float elapsed = Time.time - attackPhaseStartedAt;
@@ -532,11 +534,11 @@ public sealed class EnemyAgent : MonoBehaviour
         }
 
         Vector3 behind = Vector3.ProjectOnPlane(-target.transform.forward, Vector3.up);
-        if (behind.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(behind))
         {
             behind = Vector3.ProjectOnPlane(-transform.forward, Vector3.up);
         }
-        if (behind.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(behind))
         {
             behind = Vector3.back;
         }
@@ -572,11 +574,11 @@ public sealed class EnemyAgent : MonoBehaviour
         Vector3 origin = FocusPoint + transform.forward * 0.48f;
         Vector3 aimPoint = target.transform.position + Vector3.up * 0.88f;
         Vector3 direction = aimPoint - origin;
-        if (direction.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(direction))
         {
             direction = transform.forward;
         }
-        if (direction.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(direction))
         {
             direction = Vector3.forward;
         }
@@ -958,7 +960,11 @@ public sealed class EnemyAgent : MonoBehaviour
         Vector3 toTarget = target.transform.position - transform.position;
         toTarget.y = 0f;
         float currentDistance = toTarget.magnitude;
-        Vector3 direction = currentDistance > 0.001f ? toTarget / currentDistance : transform.forward;
+        Vector3 direction = IsUsableDirection(toTarget) ? toTarget.normalized : transform.forward;
+        if (!IsUsableDirection(direction))
+        {
+            direction = Vector3.forward;
+        }
         RotateToward(direction, turnSpeed * 2.5f * deltaTime);
 
         float progress = Mathf.Clamp01(elapsed / lungeDuration);
@@ -1007,9 +1013,16 @@ public sealed class EnemyAgent : MonoBehaviour
         PlayWalkAnimation();
     }
 
+    private static bool IsUsableDirection(Vector3 direction)
+    {
+        float magnitudeSquared = direction.sqrMagnitude;
+        return magnitudeSquared > 0.000001f &&
+            !float.IsNaN(magnitudeSquared) && !float.IsInfinity(magnitudeSquared);
+    }
+
     private void RotateToward(Vector3 direction, float maxDegrees)
     {
-        if (direction.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(direction))
         {
             return;
         }
@@ -1227,14 +1240,14 @@ public sealed class EnemyAgent : MonoBehaviour
 
     private void PlayWalkAnimation()
     {
-        if (importedWalkClip != null && !importedWalkClip.legacy)
+        if (importedWalkClip != null && !importedWalkClip.legacy && animator != null)
         {
             PlayGenericWalkClip();
             if (walkGraph.IsValid())
             {
                 walkGraph.Play();
+                return;
             }
-            return;
         }
 
         if (legacyAnimation != null)
@@ -1299,6 +1312,29 @@ public sealed class EnemyAgent : MonoBehaviour
         }
     }
 
+    private void LoopWalkClipIfNeeded()
+    {
+        if (!walkGraph.IsValid() || importedWalkClip == null || importedWalkClip.legacy)
+        {
+            return;
+        }
+
+        double clipLength = importedWalkClip.length;
+        if (clipLength <= 0.0001d || double.IsNaN(clipLength) || double.IsInfinity(clipLength))
+        {
+            return;
+        }
+
+        double clipTime = walkClipPlayable.GetTime();
+        if (double.IsNaN(clipTime) || double.IsInfinity(clipTime) || clipTime < clipLength)
+        {
+            return;
+        }
+
+        // Wrap the imported clip directly so it keeps looping on Unity 2020.3's Playables API.
+        walkClipPlayable.SetTime(clipTime % clipLength);
+    }
+
     private void PlayGenericWalkClip()
     {
         if (animator == null || importedWalkClip == null)
@@ -1314,8 +1350,8 @@ public sealed class EnemyAgent : MonoBehaviour
             walkGraph = PlayableGraph.Create("Miss Galaxy Walk Cycle");
             walkGraph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             AnimationPlayableOutput output = AnimationPlayableOutput.Create(walkGraph, "Miss Galaxy", animator);
-            AnimationClipPlayable clipPlayable = AnimationClipPlayable.Create(walkGraph, importedWalkClip);
-            output.SetSourcePlayable(clipPlayable);
+            walkClipPlayable = AnimationClipPlayable.Create(walkGraph, importedWalkClip);
+            output.SetSourcePlayable(walkClipPlayable);
             walkGraph.Play();
         }
     }

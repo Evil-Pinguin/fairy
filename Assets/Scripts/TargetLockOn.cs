@@ -199,8 +199,13 @@ public sealed class TargetLockOn : MonoBehaviour
         }
 
         Vector3 toTarget = targetEnemy.FocusPoint - viewCamera.transform.position;
+        if (!IsUsableDirection(toTarget))
+        {
+            return false;
+        }
+
         float distance = toTarget.magnitude;
-        if (distance < 0.01f || distance > maxLockDistance ||
+        if (float.IsNaN(distance) || float.IsInfinity(distance) || distance < 0.01f || distance > maxLockDistance ||
             Vector3.Angle(viewCamera.transform.forward, toTarget) > releaseAngle)
         {
             return false;
@@ -208,7 +213,7 @@ public sealed class TargetLockOn : MonoBehaviour
 
         int hitCount = Physics.RaycastNonAlloc(
             viewCamera.transform.position,
-            toTarget / distance,
+            toTarget.normalized,
             hitBuffer,
             distance + 0.15f,
             Physics.DefaultRaycastLayers,

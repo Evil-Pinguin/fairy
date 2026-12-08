@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Small third-person controller for the fairy-world prototype.
-/// WASD moves, Shift sprints, and Q dodges in the chosen direction. Space jumps on the ground and climbs while flying; Tab toggles flight.
+/// WASD moves, Shift sprints, Space jumps or climbs while flying, and Tab toggles flight. Q is a short, unadorned human dodge or a faster fairy dash with a magical burst and trail.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public sealed class Player : MonoBehaviour
@@ -17,11 +17,17 @@ public sealed class Player : MonoBehaviour
     [SerializeField] private float turnSpeed = 720f;
     [Range(1f, 1.75f)] [SerializeField] private float sprintAnimationMultiplier = 1.35f;
 
-    [Header("Combat Movement")]
-    [SerializeField, Min(0.1f)] private float dodgeSpeed = 14f;
-    [SerializeField, Min(0.05f)] private float dodgeDuration = 0.26f;
-    [SerializeField, Min(0.05f)] private float dodgeInvulnerabilityDuration = 0.48f;
-    [SerializeField, Min(0f)] private float dodgeCooldown = 0.82f;
+    [Header("Human Dodge")]
+    [SerializeField, Min(0.1f)] private float humanDodgeSpeed = 8.5f;
+    [SerializeField, Min(0.05f)] private float humanDodgeDuration = 0.20f;
+    [SerializeField, Min(0f)] private float humanDodgeInvulnerabilityDuration = 0.16f;
+    [SerializeField, Min(0f)] private float humanDodgeCooldown = 1.10f;
+
+    [Header("Fairy Dodge")]
+    [SerializeField, Min(0.1f)] private float fairyDodgeSpeed = 19f;
+    [SerializeField, Min(0.05f)] private float fairyDodgeDuration = 0.30f;
+    [SerializeField, Min(0f)] private float fairyDodgeInvulnerabilityDuration = 0.48f;
+    [SerializeField, Min(0f)] private float fairyDodgeCooldown = 0.82f;
 
     [Header("Visual")]
     [SerializeField] private Transform visualRoot;
@@ -36,6 +42,7 @@ public sealed class Player : MonoBehaviour
     private CharacterController controller;
     private Camera mainCamera;
     private CombatHealth combatHealth;
+    private CombatFeedback combatFeedback;
     private TrailRenderer dodgeTrail;
     private Material dodgeTrailMaterial;
     private ProceduralHeroine heroine;
@@ -73,6 +80,7 @@ public sealed class Player : MonoBehaviour
     private bool isJogging;
     private bool isDodging;
     private Vector3 dodgeDirection;
+    private float activeDodgeSpeed;
     private float dodgeEndsAt;
     private float nextDodgeTime;
 
@@ -100,10 +108,18 @@ public sealed class Player : MonoBehaviour
     public void SetFairyFormActive(bool active)
     {
         isFairyFormActive = active;
-        if (!isFairyFormActive && isFlying)
+        if (!isFairyFormActive)
         {
-            isFlying = false;
-            verticalVelocity = -2f;
+            if (dodgeTrail != null)
+            {
+                dodgeTrail.emitting = false;
+                dodgeTrail.Clear();
+            }
+            if (isFlying)
+            {
+                isFlying = false;
+                verticalVelocity = -2f;
+            }
         }
     }
 
@@ -118,6 +134,7 @@ public sealed class Player : MonoBehaviour
         controller = GetComponent<CharacterController>();
         mainCamera = Camera.main;
         combatHealth = GetComponent<CombatHealth>();
+        combatFeedback = GetComponent<CombatFeedback>();
         heroine = GetComponent<ProceduralHeroine>();
 
         if (visualRoot == null && transform.childCount > 0)
@@ -148,7 +165,6 @@ public sealed class Player : MonoBehaviour
             combatHealth = gameObject.AddComponent<CombatHealth>();
         }
 
-        CreateDodgeTrail();
     }
 
     private void Update()
@@ -172,9 +188,9 @@ public sealed class Player : MonoBehaviour
             BeginDodge(moveDirection);
         }
 
-        if (moveDirection.sqrMagnitude > 0.001f && !isDodging)
+        if (IsUsableDirection(moveDirection) && !isDodging)
         {
-            Quaternion targetRotation = Quaternion.LookRotation(moveDirection, Vector3.up);
+            Quaternion targetRotation = Quaternion.LookRotation(moveDirection.normalized, Vector3.up);
             transform.rotation = Quaternion.RotateTowards(
                 transform.rotation,
                 targetRotation,
@@ -207,33 +223,59 @@ public sealed class Player : MonoBehaviour
         }
 
         dodgeDirection = Vector3.ProjectOnPlane(requestedDirection, Vector3.up);
-        if (dodgeDirection.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(dodgeDirection))
         {
             dodgeDirection = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
         }
-        if (dodgeDirection.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(dodgeDirection))
         {
             dodgeDirection = Vector3.forward;
         }
         dodgeDirection.Normalize();
 
+        bool fairyDodge = isFairyFormActive;
+        activeDodgeSpeed = fairyDodge ? fairyDodgeSpeed : humanDodgeSpeed;
+        float duration = fairyDodge ? fairyDodgeDuration : humanDodgeDuration;
+        float invulnerabilityDuration = fairyDodge
+            ? fairyDodgeInvulnerabilityDuration
+            : humanDodgeInvulnerabilityDuration;
+        float cooldown = fairyDodge ? fairyDodgeCooldown : humanDodgeCooldown;
+
         isDodging = true;
-        dodgeEndsAt = Time.time + dodgeDuration;
-        nextDodgeTime = Time.time + dodgeCooldown;
+        dodgeEndsAt = Time.time + duration;
+        nextDodgeTime = Time.time + cooldown;
         if (combatHealth == null)
         {
             combatHealth = GetComponent<CombatHealth>();
         }
-        if (combatHealth != null)
+        if (combatHealth != null && invulnerabilityDuration > 0f)
         {
-            combatHealth.GrantTemporaryInvulnerability(dodgeInvulnerabilityDuration);
+            combatHealth.GrantTemporaryInvulnerability(invulnerabilityDuration);
         }
 
         transform.rotation = Quaternion.LookRotation(dodgeDirection, Vector3.up);
-        if (dodgeTrail != null)
+        if (fairyDodge)
         {
+            CreateDodgeTrail();
+            if (dodgeTrail != null)
+            {
+                dodgeTrail.Clear();
+                dodgeTrail.emitting = true;
+            }
+
+            if (combatFeedback == null)
+            {
+                combatFeedback = GetComponent<CombatFeedback>();
+            }
+            if (combatFeedback != null)
+            {
+                combatFeedback.PlayMagicBurst(14, true);
+            }
+        }
+        else if (dodgeTrail != null)
+        {
+            dodgeTrail.emitting = false;
             dodgeTrail.Clear();
-            dodgeTrail.emitting = true;
         }
     }
 
@@ -248,7 +290,7 @@ public sealed class Player : MonoBehaviour
         float deltaTime = Time.deltaTime;
         if (isFlying)
         {
-            controller.Move(dodgeDirection * dodgeSpeed * deltaTime);
+            controller.Move(dodgeDirection * activeDodgeSpeed * deltaTime);
             verticalVelocity = 0f;
         }
         else
@@ -258,7 +300,7 @@ public sealed class Player : MonoBehaviour
                 verticalVelocity = -2f;
             }
             verticalVelocity -= gravity * deltaTime;
-            Vector3 velocity = dodgeDirection * dodgeSpeed + Vector3.up * verticalVelocity;
+            Vector3 velocity = dodgeDirection * activeDodgeSpeed + Vector3.up * verticalVelocity;
             controller.Move(velocity * deltaTime);
         }
 
@@ -277,18 +319,33 @@ public sealed class Player : MonoBehaviour
         }
     }
 
+    private static bool IsUsableDirection(Vector3 direction)
+    {
+        float magnitudeSquared = direction.sqrMagnitude;
+        return magnitudeSquared > 0.000001f &&
+            !float.IsNaN(magnitudeSquared) && !float.IsInfinity(magnitudeSquared);
+    }
+
     private Vector3 GetCameraRelativeDirection(Vector2 input)
     {
         Vector3 forward = mainCamera != null ? mainCamera.transform.forward : transform.forward;
         forward = Vector3.ProjectOnPlane(forward, Vector3.up);
 
-        if (forward.sqrMagnitude < 0.001f)
+        if (!IsUsableDirection(forward))
         {
             forward = Vector3.forward;
         }
 
         forward.Normalize();
-        Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        if (!IsUsableDirection(right))
+        {
+            right = Vector3.right;
+        }
+        else
+        {
+            right.Normalize();
+        }
         return Vector3.ClampMagnitude(forward * input.y + right * input.x, 1f);
     }
 
@@ -622,12 +679,12 @@ public sealed class Player : MonoBehaviour
         trailObject.transform.localPosition = new Vector3(0f, 0.95f, 0f);
 
         dodgeTrail = trailObject.AddComponent<TrailRenderer>();
-        dodgeTrail.time = 0.38f;
+        dodgeTrail.time = 0.44f;
         dodgeTrail.minVertexDistance = 0.045f;
-        dodgeTrail.startWidth = 0.42f;
+        dodgeTrail.startWidth = 0.54f;
         dodgeTrail.endWidth = 0.015f;
-        dodgeTrail.startColor = new Color(0.32f, 1f, 0.88f, 0.92f);
-        dodgeTrail.endColor = new Color(0.36f, 0.62f, 1f, 0f);
+        dodgeTrail.startColor = new Color(0.24f, 1f, 0.92f, 0.98f);
+        dodgeTrail.endColor = new Color(0.54f, 0.42f, 1f, 0f);
         dodgeTrail.alignment = LineAlignment.View;
         dodgeTrail.textureMode = LineTextureMode.Stretch;
         dodgeTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

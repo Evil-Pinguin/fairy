@@ -3,15 +3,10 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Fairy spells and combat abilities: an orb, combo-linked impulses, a chargeable strike, and a temporary barrier.
+/// Fairy combat abilities: combo-linked impulses, a chargeable strike, and a temporary barrier.
 /// </summary>
 public sealed class FairyMagic : MonoBehaviour
 {
-    private const float OrbRadius = 0.18f;
-    private const float OrbThrowSpeed = 13f;
-    private const float OrbMaxTravelDistance = 18f;
-    private const float OrbReturnSpeed = 10f;
-    private const float OrbHitDamage = 22f;
     private const float ImpulseSpeed = 14f;
     private const float ImpulseMaxDistance = 9f;
     private const float ImpulseCooldown = 0.65f;
@@ -25,18 +20,8 @@ public sealed class FairyMagic : MonoBehaviour
 
     private enum AttackType
     {
-        MagicBall,
         Impulse,
         EmpoweredStrike
-    }
-
-    private enum OrbMode
-    {
-        Hidden,
-        FollowingHand,
-        Flying,
-        Hovering,
-        Returning
     }
 
     private sealed class ImpulseEffect
@@ -67,14 +52,6 @@ public sealed class FairyMagic : MonoBehaviour
     private TargetLockOn targetLockOn;
     private Transform handAnchor;
     private Transform fallbackHandAnchor;
-    private GameObject orbObject;
-    private Light orbLight;
-    private TrailRenderer orbTrail;
-    private OrbMode orbMode = OrbMode.Hidden;
-    private bool orbSummoned;
-    private Vector3 orbDirection;
-    private Vector3 orbHoverPosition;
-    private float orbTravelled;
     private float nextImpulseTime;
     private bool isChargingAttack;
     private bool isMouseAttackHeld;
@@ -115,21 +92,6 @@ public sealed class FairyMagic : MonoBehaviour
         }
     }
 
-    public string OrbStatus
-    {
-        get
-        {
-            switch (orbMode)
-            {
-                case OrbMode.FollowingHand: return "у ладони";
-                case OrbMode.Flying: return "летит";
-                case OrbMode.Hovering: return "парит";
-                case OrbMode.Returning: return "возвращается";
-                default: return "не призван";
-            }
-        }
-    }
-
     private void Awake()
     {
         mainCamera = Camera.main;
@@ -138,13 +100,11 @@ public sealed class FairyMagic : MonoBehaviour
         heroine = GetComponent<ProceduralHeroine>();
         targetLockOn = GetComponent<TargetLockOn>();
 
-        GameObject anchorObject = new GameObject("Fairy Orb Hand Anchor");
+        GameObject anchorObject = new GameObject("Fairy Magic Hand Anchor");
         fallbackHandAnchor = anchorObject.transform;
         fallbackHandAnchor.SetParent(transform, false);
         fallbackHandAnchor.localPosition = new Vector3(0.72f, 1.08f, 0.08f);
         handAnchor = fallbackHandAnchor;
-
-        CreateOrb();
     }
 
     public void SetHandAnchor(Transform anchor)
@@ -159,30 +119,6 @@ public sealed class FairyMagic : MonoBehaviour
         {
             Destroy(fallbackHandAnchor.gameObject);
             fallbackHandAnchor = null;
-        }
-    }
-
-    public void SummonOrb()
-    {
-        if (!orbSummoned && orbObject != null)
-        {
-            ToggleOrb();
-        }
-    }
-
-    public void HideOrb()
-    {
-        orbSummoned = false;
-        orbMode = OrbMode.Hidden;
-        if (orbTrail != null)
-        {
-            orbTrail.emitting = false;
-            orbTrail.Clear();
-        }
-        if (orbObject != null)
-        {
-            orbObject.transform.SetParent(transform, true);
-            orbObject.SetActive(false);
         }
     }
 
@@ -210,11 +146,6 @@ public sealed class FairyMagic : MonoBehaviour
             ActivateShield();
         }
 
-        if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
-        {
-            ToggleOrb();
-        }
-
         UpdatePrimaryAttack(Time.deltaTime);
 
         if (!isChargingAttack && (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4)))
@@ -222,7 +153,6 @@ public sealed class FairyMagic : MonoBehaviour
             CastImpulse(0f, false);
         }
 
-        UpdateOrb(Time.deltaTime);
         UpdateImpulseEffects(Time.deltaTime);
     }
 
@@ -311,14 +241,7 @@ public sealed class FairyMagic : MonoBehaviour
             }
             else if (!mouseAttackChargeCancelled)
             {
-                if (orbSummoned)
-                {
-                    LaunchOrRedirectOrb();
-                }
-                else
-                {
-                    CastImpulse(0f, false);
-                }
+                CastImpulse(0f, false);
             }
 
             isMouseAttackHeld = false;
@@ -357,132 +280,6 @@ public sealed class FairyMagic : MonoBehaviour
         {
             heroine.SetAttackCharge(0f, Time.time);
             heroine.SetAttackPose(0f, 0f);
-        }
-    }
-
-    private void ToggleOrb()
-    {
-        if (!orbSummoned)
-        {
-            orbSummoned = true;
-            orbMode = OrbMode.FollowingHand;
-            orbObject.transform.SetParent(transform, true);
-            orbObject.SetActive(true);
-            orbObject.transform.position = handAnchor.position;
-            return;
-        }
-
-        orbSummoned = false;
-        orbMode = OrbMode.Returning;
-        if (orbTrail != null)
-        {
-            orbTrail.emitting = false;
-        }
-    }
-
-    private void LaunchOrRedirectOrb()
-    {
-        Vector3 launchOrigin = orbMode == OrbMode.FollowingHand
-            ? handAnchor.position
-            : orbObject.transform.position;
-        orbObject.transform.SetParent(null, true);
-        orbDirection = GetAimDirection(launchOrigin);
-        orbTravelled = 0f;
-        orbMode = OrbMode.Flying;
-        orbObject.transform.position = launchOrigin + orbDirection * 0.28f;
-
-        if (orbTrail != null)
-        {
-            orbTrail.Clear();
-            orbTrail.emitting = true;
-        }
-    }
-
-    private void UpdateOrb(float deltaTime)
-    {
-        if (orbMode == OrbMode.Hidden || orbObject == null)
-        {
-            return;
-        }
-
-        switch (orbMode)
-        {
-            case OrbMode.FollowingHand:
-                orbObject.transform.position = handAnchor.position
-                    + Vector3.up * (Mathf.Sin(Time.time * 4f) * 0.055f);
-                break;
-
-            case OrbMode.Flying:
-                MoveOrbForward(deltaTime);
-                break;
-
-            case OrbMode.Hovering:
-                orbObject.transform.position = orbHoverPosition
-                    + Vector3.up * (Mathf.Sin(Time.time * 2.5f) * 0.07f);
-                break;
-
-            case OrbMode.Returning:
-                orbObject.transform.position = Vector3.MoveTowards(
-                    orbObject.transform.position,
-                    handAnchor.position,
-                    OrbReturnSpeed * deltaTime);
-
-                if ((orbObject.transform.position - handAnchor.position).sqrMagnitude < 0.04f)
-                {
-                    orbObject.transform.SetParent(transform, true);
-                    orbMode = OrbMode.Hidden;
-                    orbObject.SetActive(false);
-                }
-                break;
-        }
-
-        if (orbMode != OrbMode.Hidden)
-        {
-            orbObject.transform.Rotate(0f, 65f * deltaTime, 0f, Space.Self);
-        }
-    }
-
-    private void MoveOrbForward(float deltaTime)
-    {
-        if (TryDamageInSphere(orbObject.transform.position, OrbRadius, OrbHitDamage, AttackType.MagicBall))
-        {
-            StopOrbAtCurrentPosition();
-            return;
-        }
-
-        float stepDistance = OrbThrowSpeed * deltaTime;
-        RaycastHit hit;
-        if (Physics.Raycast(
-            orbObject.transform.position,
-            orbDirection,
-            out hit,
-            stepDistance + OrbRadius,
-            Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore)
-            && hit.collider.transform != transform
-            && !hit.collider.transform.IsChildOf(transform))
-        {
-            ApplyDamage(hit.collider, OrbHitDamage, AttackType.MagicBall);
-            orbObject.transform.position = hit.point + hit.normal * (OrbRadius + 0.025f);
-            StopOrbAtCurrentPosition();
-            return;
-        }
-
-        orbObject.transform.position += orbDirection * stepDistance;
-        orbTravelled += stepDistance;
-        if (orbTravelled >= OrbMaxTravelDistance)
-        {
-            StopOrbAtCurrentPosition();
-        }
-    }
-
-    private void StopOrbAtCurrentPosition()
-    {
-        orbHoverPosition = orbObject.transform.position;
-        orbMode = OrbMode.Hovering;
-        if (orbTrail != null)
-        {
-            orbTrail.emitting = false;
         }
     }
 
@@ -555,11 +352,8 @@ public sealed class FairyMagic : MonoBehaviour
 
         switch (attackType)
         {
-            case AttackType.MagicBall:
-                comboStep = 1;
-                break;
             case AttackType.Impulse:
-                comboStep = comboStep == 1 ? 2 : 0;
+                comboStep = Mathf.Min(comboStep + 1, 2);
                 break;
             case AttackType.EmpoweredStrike:
                 comboStep = 0;
@@ -764,62 +558,6 @@ public sealed class FairyMagic : MonoBehaviour
             !float.IsNaN(magnitudeSquared) && !float.IsInfinity(magnitudeSquared);
     }
 
-    private void CreateOrb()
-    {
-        orbObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        orbObject.name = "Fairy Magic Orb";
-        orbObject.transform.SetParent(transform, false);
-        orbObject.transform.localScale = Vector3.one * (OrbRadius * 2f);
-
-        Collider orbCollider = orbObject.GetComponent<Collider>();
-        if (orbCollider != null)
-        {
-            orbCollider.enabled = false;
-        }
-
-        Renderer orbRenderer = orbObject.GetComponent<Renderer>();
-        Material orbMaterial = CreateStandardMaterial(
-            "Fairy Orb Material",
-            new Color(0.38f, 0.86f, 1f, 1f),
-            new Color(0.08f, 0.72f, 1.35f, 1f),
-            0.08f,
-            0.82f);
-        if (orbRenderer != null && orbMaterial != null)
-        {
-            orbRenderer.sharedMaterial = orbMaterial;
-        }
-
-        orbLight = orbObject.AddComponent<Light>();
-        orbLight.type = LightType.Point;
-        orbLight.color = new Color(0.30f, 0.82f, 1f, 1f);
-        orbLight.intensity = 2.1f;
-        orbLight.range = 7.5f;
-        orbLight.shadows = LightShadows.None;
-
-        orbTrail = orbObject.AddComponent<TrailRenderer>();
-        orbTrail.time = 0.34f;
-        orbTrail.minVertexDistance = 0.035f;
-        orbTrail.startWidth = 0.14f;
-        orbTrail.endWidth = 0f;
-        orbTrail.startColor = new Color(0.45f, 0.9f, 1f, 0.85f);
-        orbTrail.endColor = new Color(0.35f, 0.7f, 1f, 0f);
-        orbTrail.emitting = false;
-
-        Shader trailShader = Shader.Find("Sprites/Default");
-        if (trailShader != null)
-        {
-            Material trailMaterial = new Material(trailShader)
-            {
-                name = "Fairy Orb Trail Material",
-                color = new Color(0.35f, 0.82f, 1f, 0.8f)
-            };
-            ownedMaterials.Add(trailMaterial);
-            orbTrail.sharedMaterial = trailMaterial;
-        }
-
-        orbObject.SetActive(false);
-    }
-
     private Material CreatePulseMaterial(float charge)
     {
         float brightness = 1f + Mathf.Clamp01(charge) * 1.8f;
@@ -912,11 +650,6 @@ public sealed class FairyMagic : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (orbObject != null)
-        {
-            Destroy(orbObject);
-        }
-
         for (int i = 0; i < impulseEffects.Count; i++)
         {
             if (impulseEffects[i].Transform != null)

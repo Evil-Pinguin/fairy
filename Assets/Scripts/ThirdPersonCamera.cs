@@ -125,9 +125,10 @@ public sealed class ThirdPersonCamera : MonoBehaviour
             ApplyCameraShake();
 
             Vector3 scriptedLookDirection = scriptedLookAt - transform.position;
-            if (scriptedLookDirection.sqrMagnitude > 0.001f)
+            Vector3 normalizedScriptedDirection;
+            if (TryNormalizeDirection(scriptedLookDirection, out normalizedScriptedDirection))
             {
-                transform.rotation = Quaternion.LookRotation(scriptedLookDirection, Vector3.up);
+                transform.rotation = Quaternion.LookRotation(normalizedScriptedDirection, Vector3.up);
             }
             return;
         }
@@ -181,10 +182,24 @@ public sealed class ThirdPersonCamera : MonoBehaviour
         ApplyCameraShake();
 
         Vector3 lookDirection = focusPoint - transform.position;
-        if (lookDirection.sqrMagnitude > 0.001f)
+        Vector3 normalizedLookDirection;
+        if (TryNormalizeDirection(lookDirection, out normalizedLookDirection))
         {
-            transform.rotation = Quaternion.LookRotation(lookDirection, Vector3.up);
+            transform.rotation = Quaternion.LookRotation(normalizedLookDirection, Vector3.up);
         }
+    }
+
+    private static bool TryNormalizeDirection(Vector3 direction, out Vector3 normalizedDirection)
+    {
+        float magnitudeSquared = direction.sqrMagnitude;
+        if (magnitudeSquared <= 0.000001f || float.IsNaN(magnitudeSquared) || float.IsInfinity(magnitudeSquared))
+        {
+            normalizedDirection = Vector3.zero;
+            return false;
+        }
+
+        normalizedDirection = direction / Mathf.Sqrt(magnitudeSquared);
+        return true;
     }
 
     private void ApplyCameraShake()

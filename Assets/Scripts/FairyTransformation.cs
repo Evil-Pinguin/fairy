@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 public sealed class FairyTransformation : MonoBehaviour
 {
     private const float SequenceDuration = 10f;
-    // Leave the camera slightly over the heroine's right shoulder so the palm-orb stays visible.
+    // Keep the heroine framed over her right shoulder during the magic strike.
     private const float EndingCameraOrbit = 0.22f;
 
     private readonly List<LineRenderer> circleLines = new List<LineRenderer>();
@@ -116,7 +116,6 @@ public sealed class FairyTransformation : MonoBehaviour
         if (player != null) player.enabled = false;
         if (fairyMagic != null)
         {
-            fairyMagic.HideOrb();
             fairyMagic.enabled = false;
         }
         if (hud != null) hud.enabled = false;
@@ -248,11 +247,6 @@ public sealed class FairyTransformation : MonoBehaviour
         if (fairyMagic != null) fairyMagic.enabled = magicWasEnabled;
         if (hud != null) hud.enabled = hudWasEnabled;
         Cursor.visible = cursorWasVisible;
-        if (fairyMagic != null && magicWasEnabled)
-        {
-            fairyMagic.SummonOrb();
-        }
-
         isPlaying = false;
     }
 

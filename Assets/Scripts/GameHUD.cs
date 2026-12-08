@@ -113,9 +113,9 @@ public sealed class GameHUD : MonoBehaviour
             : player.IsFairyFormActive ? "ФОРМА ФЕИ" : "ФОРМА ЧЕЛОВЕКА";
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 4f : 9f), statusRect.width - 42f, compactLayout ? 20f : 26f), formStatus, statusStyle);
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 29f : 39f), statusRect.width - 42f, compactLayout ? 16f : 20f),
-            "ШАР: " + (abilities != null ? abilities.OrbStatus : "—"), captionStyle);
+            abilities != null ? "ЩИТ [R]: " + abilities.ShieldStatus : "ЩИТ [R]", captionStyle);
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 48f : 64f), statusRect.width - 42f, compactLayout ? 16f : 20f),
-            abilities != null ? "ЩИТ " + abilities.ShieldStatus + "  ·  КОМБО " + abilities.ComboStatus : "УКЛОН Q  ·  ЩИТ R",
+            abilities != null ? "КОМБО " + abilities.ComboStatus + "  ·  УКЛОН Q" : "УКЛОН Q  ·  ЩИТ [R]",
             captionStyle);
 
         DrawEnemyHealthBar();
@@ -391,18 +391,19 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(leftPanel, rowStart + rowSpacing * 4f, "SPACE / CTRL", "держать: вверх / вниз в полёте");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 5f, "SPACE", "прыжок на земле");
         string dodgeStatus = player.IsDodging
-            ? "магический рывок"
-            : (player.IsDodgeReady ? "рывок / уклонение" : "готов через " + player.DodgeCooldownRemaining.ToString("0.0") + "с");
+            ? (player.IsFairyFormActive ? "рывок феи" : "короткий рывок")
+            : (!player.IsDodgeReady
+                ? "готов через " + player.DodgeCooldownRemaining.ToString("0.0") + "с"
+                : (player.IsFairyFormActive ? "быстрый + эффект" : "короткий, без эффекта"));
         DrawControlRow(leftPanel, rowStart + rowSpacing * 6f, "Q", dodgeStatus);
 
         DrawControlRow(rightPanel, rowStart, "T", "превращение в фею");
-        DrawControlRow(rightPanel, rowStart + rowSpacing, "2", "призвать / убрать шар");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "удар / бросить шар");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", "усиленный удар");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "шар → 4 → удержать ЛКМ");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "R", "щит: 1 сильный / 3 слабых");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "ПРИЦЕЛ", "захват и помощь в наведении");
+        DrawControlRow(rightPanel, rowStart + rowSpacing, "ЛКМ", "атака / быстрый импульс");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "4", "магический импульс");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "УДЕРЖАТЬ ЛКМ", "зарядить удар в форме феи");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "КОМБО", "2 импульса → заряд ЛКМ");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "R", "щит: 40 прочности, 8,5 с");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "ПРИЦЕЛ", "захват и помощь в наведении");
     }
 
     private void DrawPanel(Rect rect)

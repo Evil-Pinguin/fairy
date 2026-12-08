@@ -169,7 +169,6 @@ public sealed class BattleDirector : MonoBehaviour
         }
         if (fairyMagic != null)
         {
-            fairyMagic.HideOrb();
             fairyMagic.enabled = false;
         }
         if (fairyTransformation != null)
@@ -236,11 +235,15 @@ public sealed class BattleDirector : MonoBehaviour
             Vector3 focusPoint = GetFocusPoint(subject);
             Vector3 forward = subject != null ? subject.forward : Vector3.forward;
             forward.y = 0f;
-            if (forward.sqrMagnitude < 0.001f)
+            Vector3 normalizedForward;
+            if (TryNormalizeDirection(forward, out normalizedForward))
+            {
+                forward = normalizedForward;
+            }
+            else
             {
                 forward = Vector3.forward;
             }
-            forward.Normalize();
 
             float dollyDistance = Mathf.Lerp(distance + 0.55f, distance, progress);
             Vector3 cameraPosition = focusPoint + forward * dollyDistance + Vector3.up * 0.12f;
@@ -301,11 +304,25 @@ public sealed class BattleDirector : MonoBehaviour
             Transform cameraTransform = viewCamera.transform;
             cameraTransform.position = Vector3.Lerp(cameraTransform.position, position, Time.deltaTime * 8f);
             Vector3 lookDirection = lookAt - cameraTransform.position;
-            if (lookDirection.sqrMagnitude > 0.001f)
+            Vector3 normalizedLookDirection;
+            if (TryNormalizeDirection(lookDirection, out normalizedLookDirection))
             {
-                cameraTransform.rotation = Quaternion.LookRotation(lookDirection, Vector3.up);
+                cameraTransform.rotation = Quaternion.LookRotation(normalizedLookDirection, Vector3.up);
             }
         }
+    }
+
+    private static bool TryNormalizeDirection(Vector3 direction, out Vector3 normalizedDirection)
+    {
+        float magnitudeSquared = direction.sqrMagnitude;
+        if (magnitudeSquared <= 0.000001f || float.IsNaN(magnitudeSquared) || float.IsInfinity(magnitudeSquared))
+        {
+            normalizedDirection = Vector3.zero;
+            return false;
+        }
+
+        normalizedDirection = direction / Mathf.Sqrt(magnitudeSquared);
+        return true;
     }
 
     private void HandlePlayerDefeated(CombatHealth depletedHealth)
