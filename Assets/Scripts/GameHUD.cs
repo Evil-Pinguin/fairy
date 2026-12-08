@@ -63,7 +63,7 @@ public sealed class GameHUD : MonoBehaviour
             "ШАР: " + (abilities != null ? abilities.OrbStatus : "—"), captionStyle);
 
         const float controlsWidth = 390f;
-        const float controlsHeight = 226f;
+        const float controlsHeight = 245f;
         Rect controlsRect = new Rect(margin, Screen.height - controlsHeight - margin, controlsWidth, controlsHeight);
         DrawPanel(controlsRect);
         GUI.Label(new Rect(controlsRect.x + 17f, controlsRect.y + 9f, 350f, 24f), "УПРАВЛЕНИЕ И МАГИЯ", panelTitleStyle);
@@ -77,6 +77,7 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(controlsRect, 154f, "2", "призвать / убрать шар");
         DrawControlRow(controlsRect, 173f, "ЛКМ", "бросить / направить шар");
         DrawControlRow(controlsRect, 192f, "4", "магический импульс");
+        DrawControlRow(controlsRect, 211f, "T", "превращение в фею");
     }
 
     private void DrawPanel(Rect rect)

@@ -20,7 +20,12 @@ public sealed class ThirdPersonCamera : MonoBehaviour
 
     private float yaw;
     private float pitch;
+    private bool cinematicOrbit;
     private Vector3 positionVelocity;
+
+    public float Yaw => yaw;
+    public float Pitch => pitch;
+    public float Distance => distance;
 
     private void Awake()
     {
@@ -37,6 +42,27 @@ public sealed class ThirdPersonCamera : MonoBehaviour
         pitch = initialPitch;
     }
 
+    public void BeginCinematicOrbit()
+    {
+        cinematicOrbit = true;
+    }
+
+    public void SetCinematicOrbit(float targetYaw, float targetPitch, float targetDistance)
+    {
+        cinematicOrbit = true;
+        yaw = targetYaw;
+        pitch = Mathf.Clamp(targetPitch, minPitch, maxPitch);
+        distance = Mathf.Clamp(targetDistance, minDistance, maxDistance);
+    }
+
+    public void EndCinematicOrbit(float restoredYaw, float restoredPitch, float restoredDistance)
+    {
+        yaw = restoredYaw;
+        pitch = Mathf.Clamp(restoredPitch, minPitch, maxPitch);
+        distance = Mathf.Clamp(restoredDistance, minDistance, maxDistance);
+        cinematicOrbit = false;
+    }
+
     private void LateUpdate()
     {
         if (target == null)
@@ -44,17 +70,20 @@ public sealed class ThirdPersonCamera : MonoBehaviour
             return;
         }
 
-        if (Input.GetMouseButton(1))
+        if (!cinematicOrbit)
         {
-            yaw += Input.GetAxis("Mouse X") * rotationSensitivity;
-            pitch -= Input.GetAxis("Mouse Y") * rotationSensitivity;
-            pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
-        }
+            if (Input.GetMouseButton(1))
+            {
+                yaw += Input.GetAxis("Mouse X") * rotationSensitivity;
+                pitch -= Input.GetAxis("Mouse Y") * rotationSensitivity;
+                pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+            }
 
-        distance = Mathf.Clamp(
-            distance - Input.GetAxis("Mouse ScrollWheel") * zoomSensitivity,
-            minDistance,
-            maxDistance);
+            distance = Mathf.Clamp(
+                distance - Input.GetAxis("Mouse ScrollWheel") * zoomSensitivity,
+                minDistance,
+                maxDistance);
+        }
 
         Vector3 focusPoint = target.position + pivotOffset;
         Quaternion orbitRotation = Quaternion.Euler(pitch, yaw, 0f);

@@ -28,6 +28,18 @@ public sealed class Player : MonoBehaviour
 
     public bool IsFlying => isFlying;
     public bool IsGrounded => controller != null && controller.isGrounded;
+    public Transform VisualRoot => visualRoot;
+
+    public void SetVisualRoot(Transform root)
+    {
+        if (root == null)
+        {
+            return;
+        }
+
+        visualRoot = root;
+        visualRestPosition = visualRoot.localPosition;
+    }
 
     private void Awake()
     {

@@ -40,6 +40,7 @@ public sealed class FairyMagic : MonoBehaviour
 
     private Camera mainCamera;
     private Transform handAnchor;
+    private Transform fallbackHandAnchor;
     private GameObject orbObject;
     private Light orbLight;
     private TrailRenderer orbTrail;
@@ -70,12 +71,51 @@ public sealed class FairyMagic : MonoBehaviour
         mainCamera = Camera.main;
 
         GameObject anchorObject = new GameObject("Fairy Orb Hand Anchor");
-        handAnchor = anchorObject.transform;
-        handAnchor.SetParent(transform, false);
-        // The current prototype avatar is a cube, so the orb hovers beside its upper-right corner.
-        handAnchor.localPosition = new Vector3(0.72f, 1.08f, 0.08f);
+        fallbackHandAnchor = anchorObject.transform;
+        fallbackHandAnchor.SetParent(transform, false);
+        fallbackHandAnchor.localPosition = new Vector3(0.72f, 1.08f, 0.08f);
+        handAnchor = fallbackHandAnchor;
 
         CreateOrb();
+    }
+
+    public void SetHandAnchor(Transform anchor)
+    {
+        if (anchor == null)
+        {
+            return;
+        }
+
+        handAnchor = anchor;
+        if (fallbackHandAnchor != null && fallbackHandAnchor != anchor)
+        {
+            Destroy(fallbackHandAnchor.gameObject);
+            fallbackHandAnchor = null;
+        }
+    }
+
+    public void SummonOrb()
+    {
+        if (!orbSummoned && orbObject != null)
+        {
+            ToggleOrb();
+        }
+    }
+
+    public void HideOrb()
+    {
+        orbSummoned = false;
+        orbMode = OrbMode.Hidden;
+        if (orbTrail != null)
+        {
+            orbTrail.emitting = false;
+            orbTrail.Clear();
+        }
+        if (orbObject != null)
+        {
+            orbObject.transform.SetParent(transform, true);
+            orbObject.SetActive(false);
+        }
     }
 
     private void Update()

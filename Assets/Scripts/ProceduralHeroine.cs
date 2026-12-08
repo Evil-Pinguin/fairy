@@ -1,0 +1,646 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// Runtime-generated stand-in heroine for the prototype scene. It keeps one face and body through
+/// the transformation; outfit materials and energy layers change without swapping the character.
+/// Replace this component's generated model with the final rigged heroine asset when available.
+/// </summary>
+public sealed class ProceduralHeroine : MonoBehaviour
+{
+    private readonly List<Renderer> bodyRenderers = new List<Renderer>();
+    private readonly List<Material> runtimeMaterials = new List<Material>();
+    private readonly List<Mesh> runtimeMeshes = new List<Mesh>();
+    private readonly List<LineRenderer> wingVeins = new List<LineRenderer>();
+    private readonly List<LineRenderer> armPatterns = new List<LineRenderer>();
+
+    private Transform visualRoot;
+    private Transform hairRoot;
+    private Transform leftArmPivot;
+    private Transform rightArmPivot;
+    private Transform leftWingRoot;
+    private Transform rightWingRoot;
+    private Transform fairySkirtRoot;
+    private Transform rightPalmAnchor;
+
+    private Material outfitMaterial;
+    private Material hairMaterial;
+    private Material hairHighlightMaterial;
+    private Material fairyLayerMaterial;
+    private Material trimMaterial;
+    private Material chestGemMaterial;
+    private Material wingMaterial;
+    private Material wingLineMaterial;
+    private Material armPatternMaterial;
+
+    private readonly Color humanOutfitColor = new Color(0.12f, 0.15f, 0.21f, 1f);
+    private readonly Color fairyOutfitColor = new Color(0.10f, 0.35f, 0.43f, 1f);
+    private readonly Color humanOutfitEmission = new Color(0f, 0f, 0f, 1f);
+    private readonly Color fairyOutfitEmission = new Color(0.035f, 0.22f, 0.31f, 1f);
+
+    public Transform VisualRoot => visualRoot;
+    public Transform RightPalmAnchor => rightPalmAnchor;
+
+    private void Awake()
+    {
+        HideOriginalCube();
+        CreatePalette();
+        BuildModel();
+    }
+
+    private void Start()
+    {
+        Player player = GetComponent<Player>();
+        if (player != null)
+        {
+            player.SetVisualRoot(visualRoot);
+        }
+
+        FairyMagic magic = GetComponent<FairyMagic>();
+        if (magic != null)
+        {
+            magic.SetHandAnchor(rightPalmAnchor);
+        }
+    }
+
+    private void HideOriginalCube()
+    {
+        Player player = GetComponent<Player>();
+        if (player == null || player.VisualRoot == null)
+        {
+            return;
+        }
+
+        Renderer[] oldRenderers = player.VisualRoot.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < oldRenderers.Length; i++)
+        {
+            oldRenderers[i].enabled = false;
+        }
+    }
+
+    private void CreatePalette()
+    {
+        Material skin = CreateMaterial("Heroine - porcelain skin", new Color(0.78f, 0.61f, 0.54f, 1f), Color.black, 0f, 0.42f);
+        Material eyeWhite = CreateMaterial("Heroine - eye whites", new Color(0.88f, 0.91f, 0.96f, 1f), Color.black, 0f, 0.5f);
+        Material iris = CreateMaterial("Heroine - deep teal irises", new Color(0.08f, 0.31f, 0.39f, 1f), new Color(0.01f, 0.05f, 0.08f, 1f), 0.05f, 0.65f);
+        Material pupil = CreateMaterial("Heroine - pupils", new Color(0.018f, 0.025f, 0.046f, 1f), Color.black, 0f, 0.5f);
+        Material glint = CreateMaterial("Heroine - eye glints", new Color(0.92f, 0.98f, 1f, 1f), new Color(0.25f, 0.38f, 0.48f, 1f), 0f, 0.8f);
+        Material boots = CreateMaterial("Heroine - dark boots", new Color(0.055f, 0.069f, 0.105f, 1f), Color.black, 0.12f, 0.4f);
+        trimMaterial = CreateMaterial("Heroine - antique silver trim", new Color(0.30f, 0.39f, 0.47f, 1f), new Color(0.018f, 0.07f, 0.12f, 1f), 0.48f, 0.72f);
+        outfitMaterial = CreateMaterial("Heroine - travelling dress", humanOutfitColor, humanOutfitEmission, 0.08f, 0.55f);
+        hairMaterial = CreateMaterial("Heroine - midnight hair", new Color(0.045f, 0.052f, 0.12f, 1f), new Color(0.008f, 0.016f, 0.045f, 1f), 0.06f, 0.7f);
+        hairHighlightMaterial = CreateMaterial("Heroine - hair highlights", new Color(0.18f, 0.25f, 0.42f, 1f), new Color(0.015f, 0.035f, 0.11f, 1f), 0.05f, 0.75f);
+        fairyLayerMaterial = CreateMaterial("Heroine - fairy organza", new Color(0.34f, 0.77f, 0.86f, 0f), new Color(0.12f, 0.62f, 0.82f, 1f), 0f, 0.75f);
+        MakeTransparent(fairyLayerMaterial);
+        chestGemMaterial = CreateMaterial("Heroine - heartstone", new Color(0.12f, 0.56f, 0.67f, 1f), Color.black, 0.12f, 0.84f);
+        wingMaterial = CreateMaterial("Heroine - ether wings", new Color(0.22f, 0.78f, 0.90f, 0f), new Color(0.08f, 0.44f, 0.72f, 1f), 0f, 0.6f);
+        MakeTransparent(wingMaterial);
+        wingLineMaterial = CreateLineMaterial("Heroine - wing filaments");
+        armPatternMaterial = CreateLineMaterial("Heroine - awakening sigils");
+
+        // Keep local references alive through shared materials on the generated meshes.
+        if (skin == null || eyeWhite == null || iris == null || pupil == null || glint == null || boots == null)
+        {
+            Debug.LogWarning("Some procedural heroine materials could not be created; Unity will use defaults.", this);
+        }
+    }
+
+    private void BuildModel()
+    {
+        GameObject model = new GameObject("FAYA - Procedural Heroine Preview");
+        visualRoot = model.transform;
+        visualRoot.SetParent(transform, false);
+        visualRoot.localPosition = Vector3.zero;
+        visualRoot.localRotation = Quaternion.identity;
+
+        Material skin = FindMaterial("Heroine - porcelain skin");
+        Material eyeWhite = FindMaterial("Heroine - eye whites");
+        Material iris = FindMaterial("Heroine - deep teal irises");
+        Material pupil = FindMaterial("Heroine - pupils");
+        Material glint = FindMaterial("Heroine - eye glints");
+        Material boots = FindMaterial("Heroine - dark boots");
+
+        CreatePrimitive(PrimitiveType.Capsule, "Dress bodice", visualRoot, new Vector3(0f, 1.08f, 0f), new Vector3(0.30f, 0.39f, 0.19f), outfitMaterial);
+        CreatePrimitive(PrimitiveType.Cylinder, "High collar", visualRoot, new Vector3(0f, 1.38f, 0f), new Vector3(0.12f, 0.075f, 0.105f), trimMaterial);
+        CreateFrustum("Travelling skirt", visualRoot, new Vector3(0f, 0.75f, 0f), 0.54f, 0.16f, 0.35f, outfitMaterial);
+
+        GameObject fairySkirt = CreateFrustum("Awakened organza overskirt", visualRoot, new Vector3(0f, 0.76f, -0.012f), 0.62f, 0.17f, 0.43f, fairyLayerMaterial);
+        fairySkirtRoot = fairySkirt.transform;
+        fairySkirtRoot.localScale = Vector3.one * 0.002f;
+
+        CreatePrimitive(PrimitiveType.Cylinder, "Waist cinch", visualRoot, new Vector3(0f, 0.94f, 0f), new Vector3(0.19f, 0.035f, 0.145f), trimMaterial);
+        CreatePrimitive(PrimitiveType.Sphere, "Heartstone setting", visualRoot, new Vector3(0f, 1.18f, 0.176f), new Vector3(0.12f, 0.15f, 0.06f), chestGemMaterial);
+        CreatePrimitive(PrimitiveType.Sphere, "Heartstone glint", visualRoot, new Vector3(-0.018f, 1.205f, 0.211f), new Vector3(0.025f, 0.038f, 0.012f), glint);
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = side * 0.105f;
+            CreatePrimitive(PrimitiveType.Capsule, side < 0 ? "Left leg" : "Right leg", visualRoot,
+                new Vector3(x, 0.34f, 0f), new Vector3(0.105f, 0.34f, 0.105f), skin);
+            CreatePrimitive(PrimitiveType.Cube, side < 0 ? "Left travelling boot" : "Right travelling boot", visualRoot,
+                new Vector3(x, 0.085f, 0.045f), new Vector3(0.15f, 0.13f, 0.245f), boots);
+        }
+
+        CreatePrimitive(PrimitiveType.Cylinder, "Neck", visualRoot, new Vector3(0f, 1.405f, 0f), new Vector3(0.09f, 0.105f, 0.085f), skin);
+        CreatePrimitive(PrimitiveType.Sphere, "Face", visualRoot, new Vector3(0f, 1.625f, 0.025f), new Vector3(0.295f, 0.35f, 0.255f), skin);
+        CreatePrimitive(PrimitiveType.Sphere, "Left ear", visualRoot, new Vector3(-0.148f, 1.61f, 0.015f), new Vector3(0.065f, 0.09f, 0.07f), skin);
+        CreatePrimitive(PrimitiveType.Sphere, "Right ear", visualRoot, new Vector3(0.148f, 1.61f, 0.015f), new Vector3(0.065f, 0.09f, 0.07f), skin);
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = side * 0.074f;
+            CreatePrimitive(PrimitiveType.Sphere, side < 0 ? "Left eye" : "Right eye", visualRoot,
+                new Vector3(x, 1.652f, 0.145f), new Vector3(0.062f, 0.078f, 0.031f), eyeWhite);
+            CreatePrimitive(PrimitiveType.Sphere, side < 0 ? "Left iris" : "Right iris", visualRoot,
+                new Vector3(x, 1.65f, 0.167f), new Vector3(0.035f, 0.052f, 0.018f), iris);
+            CreatePrimitive(PrimitiveType.Sphere, side < 0 ? "Left pupil" : "Right pupil", visualRoot,
+                new Vector3(x, 1.651f, 0.181f), new Vector3(0.017f, 0.035f, 0.011f), pupil);
+            CreatePrimitive(PrimitiveType.Sphere, side < 0 ? "Left eye shine" : "Right eye shine", visualRoot,
+                new Vector3(x - 0.009f, 1.672f, 0.191f), new Vector3(0.012f, 0.016f, 0.008f), glint);
+        }
+        CreatePrimitive(PrimitiveType.Sphere, "Soft nose", visualRoot, new Vector3(0f, 1.60f, 0.15f), new Vector3(0.025f, 0.032f, 0.022f), skin);
+        CreatePrimitive(PrimitiveType.Sphere, "Small mouth", visualRoot, new Vector3(0f, 1.545f, 0.157f), new Vector3(0.045f, 0.012f, 0.009f), trimMaterial);
+
+        hairRoot = new GameObject("Midnight hair silhouette").transform;
+        hairRoot.SetParent(visualRoot, false);
+        CreatePrimitive(PrimitiveType.Sphere, "Hair crown", hairRoot, new Vector3(0f, 1.77f, -0.012f), new Vector3(0.32f, 0.245f, 0.285f), hairMaterial);
+        CreatePrimitive(PrimitiveType.Sphere, "Long back hair", hairRoot, new Vector3(0f, 1.36f, -0.105f), new Vector3(0.285f, 0.54f, 0.205f), hairMaterial);
+        CreatePrimitive(PrimitiveType.Capsule, "Left long lock", hairRoot, new Vector3(-0.22f, 1.33f, -0.01f), new Vector3(0.115f, 0.48f, 0.12f), hairMaterial);
+        CreatePrimitive(PrimitiveType.Capsule, "Right long lock", hairRoot, new Vector3(0.22f, 1.33f, -0.01f), new Vector3(0.115f, 0.48f, 0.12f), hairMaterial);
+        CreatePrimitive(PrimitiveType.Capsule, "Left swept fringe", hairRoot, new Vector3(-0.112f, 1.742f, 0.111f), new Vector3(0.105f, 0.18f, 0.082f), hairHighlightMaterial,
+            new Vector3(0f, 0f, -14f));
+        CreatePrimitive(PrimitiveType.Capsule, "Center swept fringe", hairRoot, new Vector3(0f, 1.72f, 0.14f), new Vector3(0.10f, 0.17f, 0.08f), hairMaterial,
+            new Vector3(0f, 0f, 4f));
+        CreatePrimitive(PrimitiveType.Capsule, "Right swept fringe", hairRoot, new Vector3(0.12f, 1.742f, 0.111f), new Vector3(0.105f, 0.18f, 0.082f), hairHighlightMaterial,
+            new Vector3(0f, 0f, 14f));
+        CreatePrimitive(PrimitiveType.Cube, "Old silver hair clasp", hairRoot, new Vector3(0.13f, 1.825f, 0.115f), new Vector3(0.08f, 0.035f, 0.025f), trimMaterial,
+            new Vector3(0f, 0f, 24f));
+
+        leftArmPivot = CreateArm(-1, skin, glint).transform;
+        rightArmPivot = CreateArm(1, skin, glint).transform;
+        CreateArmPattern(leftArmPivot, -1);
+        CreateArmPattern(rightArmPivot, 1);
+        CreateWings();
+        SetArmPose(0f);
+        SetFairyBlend(0f);
+        SetWingReveal(0f);
+    }
+
+    private GameObject CreateArm(int side, Material skin, Material cuff)
+    {
+        GameObject arm = new GameObject(side < 0 ? "Left arm rig" : "Right arm rig");
+        arm.transform.SetParent(visualRoot, false);
+        arm.transform.localPosition = new Vector3(side * 0.215f, 1.285f, 0f);
+
+        CreatePrimitive(PrimitiveType.Capsule, side < 0 ? "Left sleeve" : "Right sleeve", arm.transform,
+            new Vector3(0f, -0.17f, 0f), new Vector3(0.105f, 0.20f, 0.105f), outfitMaterial);
+        CreatePrimitive(PrimitiveType.Capsule, side < 0 ? "Left forearm" : "Right forearm", arm.transform,
+            new Vector3(0f, -0.42f, 0.015f), new Vector3(0.083f, 0.16f, 0.083f), skin);
+        CreatePrimitive(PrimitiveType.Cylinder, side < 0 ? "Left wrist sigil" : "Right wrist sigil", arm.transform,
+            new Vector3(0f, -0.505f, 0.015f), new Vector3(0.093f, 0.018f, 0.093f), cuff);
+        GameObject hand = CreatePrimitive(PrimitiveType.Sphere, side < 0 ? "Left hand" : "Right hand", arm.transform,
+            new Vector3(0f, -0.585f, 0.035f), new Vector3(0.105f, 0.105f, 0.085f), skin);
+
+        if (side > 0)
+        {
+            GameObject anchor = new GameObject("Right palm orb anchor");
+            rightPalmAnchor = anchor.transform;
+            rightPalmAnchor.SetParent(arm.transform, false);
+            rightPalmAnchor.localPosition = new Vector3(0f, -0.465f, 0.135f);
+        }
+
+        return arm;
+    }
+
+    private void CreateArmPattern(Transform arm, int side)
+    {
+        if (armPatternMaterial == null) return;
+        for (int patternIndex = 0; patternIndex < 3; patternIndex++)
+        {
+            GameObject patternObject = new GameObject("Awakening pattern line");
+            patternObject.transform.SetParent(arm, false);
+            LineRenderer pattern = patternObject.AddComponent<LineRenderer>();
+            pattern.useWorldSpace = false;
+            pattern.positionCount = 7;
+            pattern.startWidth = 0.012f;
+            pattern.endWidth = 0.006f;
+            pattern.sharedMaterial = armPatternMaterial;
+            pattern.startColor = new Color(0.45f, 0.95f, 1f, 0f);
+            pattern.endColor = new Color(0.70f, 0.62f, 1f, 0f);
+            pattern.shadowCastingMode = ShadowCastingMode.Off;
+            pattern.receiveShadows = false;
+
+            float yCenter = -0.28f - patternIndex * 0.055f;
+            for (int point = 0; point < pattern.positionCount; point++)
+            {
+                float p = point / (float)(pattern.positionCount - 1);
+                float x = side * (Mathf.Sin(p * Mathf.PI * 2f) * 0.028f);
+                float y = yCenter + Mathf.Lerp(-0.045f, 0.045f, p);
+                pattern.SetPosition(point, new Vector3(x, y, 0.06f));
+            }
+            armPatterns.Add(pattern);
+            bodyRenderers.Add(pattern);
+        }
+    }
+
+    private void CreateWings()
+    {
+        wingMaterial = SetTransparent(wingMaterial);
+        leftWingRoot = CreateWing("Left ether wing", -1);
+        rightWingRoot = CreateWing("Right ether wing", 1);
+    }
+
+    private Transform CreateWing(string objectName, int side)
+    {
+        GameObject wing = new GameObject(objectName);
+        Transform wingTransform = wing.transform;
+        wingTransform.SetParent(visualRoot, false);
+        wingTransform.localPosition = new Vector3(side * 0.19f, 1.31f, -0.17f);
+        wingTransform.localScale = Vector3.one * 0.002f;
+
+        Mesh mesh = BuildWingMesh(side);
+        runtimeMeshes.Add(mesh);
+        MeshFilter filter = wing.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        MeshRenderer renderer = wing.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = wingMaterial;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        bodyRenderers.Add(renderer);
+
+        CreateWingVein(wingTransform, side, new Vector3(side * 0.18f, 0.27f, -0.01f), new Vector3(side * 0.88f, 0.98f, -0.01f));
+        CreateWingVein(wingTransform, side, new Vector3(side * 0.2f, 0.15f, -0.012f), new Vector3(side * 1.25f, 0.78f, -0.012f));
+        CreateWingVein(wingTransform, side, new Vector3(side * 0.12f, 0.04f, -0.014f), new Vector3(side * 0.82f, 0.12f, -0.014f));
+        return wingTransform;
+    }
+
+    private Mesh BuildWingMesh(int side)
+    {
+        Vector3[] outline =
+        {
+            new Vector3(0f, 0f, 0f),
+            new Vector3(side * 0.16f, 0.36f, 0f),
+            new Vector3(side * 0.40f, 0.76f, 0f),
+            new Vector3(side * 0.88f, 1.08f, 0f),
+            new Vector3(side * 1.30f, 1.01f, 0f),
+            new Vector3(side * 1.20f, 0.67f, 0f),
+            new Vector3(side * 0.94f, 0.32f, 0f),
+            new Vector3(side * 0.48f, -0.12f, 0f)
+        };
+
+        Vector3 center = new Vector3(side * 0.55f, 0.48f, -0.018f);
+        Vector3[] vertices = new Vector3[outline.Length + 1];
+        vertices[0] = center;
+        for (int i = 0; i < outline.Length; i++)
+        {
+            vertices[i + 1] = outline[i];
+        }
+
+        List<int> triangles = new List<int>();
+        for (int i = 0; i < outline.Length; i++)
+        {
+            int current = i + 1;
+            int next = ((i + 1) % outline.Length) + 1;
+            // Add both faces so the energy membrane remains visible from a moving third-person camera.
+            triangles.Add(0); triangles.Add(current); triangles.Add(next);
+            triangles.Add(0); triangles.Add(next); triangles.Add(current);
+        }
+
+        Mesh mesh = new Mesh { name = "Ether wing membrane" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles.ToArray();
+        Vector3[] normals = new Vector3[vertices.Length];
+        for (int i = 0; i < normals.Length; i++)
+        {
+            normals[i] = Vector3.forward;
+        }
+        mesh.normals = normals;
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private void CreateWingVein(Transform parent, int side, Vector3 start, Vector3 end)
+    {
+        GameObject veinObject = new GameObject("Wing light vein");
+        veinObject.transform.SetParent(parent, false);
+        LineRenderer vein = veinObject.AddComponent<LineRenderer>();
+        vein.useWorldSpace = false;
+        vein.positionCount = 4;
+        vein.startWidth = 0.022f;
+        vein.endWidth = 0.008f;
+        vein.sharedMaterial = wingLineMaterial;
+        vein.startColor = new Color(0.45f, 0.95f, 1f, 0f);
+        vein.endColor = new Color(0.58f, 0.72f, 1f, 0f);
+        vein.shadowCastingMode = ShadowCastingMode.Off;
+        vein.receiveShadows = false;
+        wingVeins.Add(vein);
+        bodyRenderers.Add(vein);
+
+        Vector3 bend = new Vector3(side * 0.34f, (start.y + end.y) * 0.52f, -0.025f);
+        vein.SetPosition(0, start);
+        vein.SetPosition(1, bend);
+        vein.SetPosition(2, Vector3.Lerp(bend, end, 0.68f));
+        vein.SetPosition(3, end);
+    }
+
+    private GameObject CreatePrimitive(PrimitiveType type, string objectName, Transform parent, Vector3 localPosition,
+        Vector3 localScale, Material material, Vector3 localEulerAngles = default(Vector3))
+    {
+        GameObject part = GameObject.CreatePrimitive(type);
+        part.name = objectName;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = localPosition;
+        part.transform.localRotation = Quaternion.Euler(localEulerAngles);
+        part.transform.localScale = localScale;
+
+        Collider collider = part.GetComponent<Collider>();
+        if (collider != null)
+        {
+            collider.enabled = false;
+        }
+
+        Renderer renderer = part.GetComponent<Renderer>();
+        if (renderer != null)
+        {
+            if (material != null)
+            {
+                renderer.sharedMaterial = material;
+            }
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+            bodyRenderers.Add(renderer);
+        }
+
+        return part;
+    }
+
+    private GameObject CreateFrustum(string objectName, Transform parent, Vector3 localPosition, float height,
+        float topRadius, float bottomRadius, Material material)
+    {
+        GameObject part = new GameObject(objectName);
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = localPosition;
+
+        const int segments = 24;
+        Vector3[] vertices = new Vector3[segments * 2];
+        Vector2[] uv = new Vector2[vertices.Length];
+        int[] triangles = new int[segments * 6];
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = i * Mathf.PI * 2f / segments;
+            float x = Mathf.Cos(angle);
+            float z = Mathf.Sin(angle);
+            vertices[i] = new Vector3(x * bottomRadius, -height * 0.5f, z * bottomRadius);
+            vertices[i + segments] = new Vector3(x * topRadius, height * 0.5f, z * topRadius);
+            uv[i] = new Vector2((float)i / segments, 0f);
+            uv[i + segments] = new Vector2((float)i / segments, 1f);
+
+            int next = (i + 1) % segments;
+            int index = i * 6;
+            triangles[index] = i;
+            triangles[index + 1] = next + segments;
+            triangles[index + 2] = next;
+            triangles[index + 3] = i;
+            triangles[index + 4] = i + segments;
+            triangles[index + 5] = next + segments;
+        }
+
+        Mesh mesh = new Mesh { name = objectName + " mesh" };
+        mesh.vertices = vertices;
+        mesh.uv = uv;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        runtimeMeshes.Add(mesh);
+
+        MeshFilter filter = part.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        MeshRenderer renderer = part.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = ShadowCastingMode.On;
+        bodyRenderers.Add(renderer);
+        return part;
+    }
+
+    public void SetArmPose(float openAmount)
+    {
+        float pose = Mathf.Clamp01(openAmount);
+        if (leftArmPivot != null)
+        {
+            float leftAngle = Mathf.Lerp(-7f, -134f, pose);
+            leftArmPivot.localRotation = Quaternion.Euler(0f, 0f, leftAngle);
+        }
+
+        if (rightArmPivot != null)
+        {
+            float rightAngle = Mathf.Lerp(7f, 125f, pose);
+            rightArmPivot.localRotation = Quaternion.Euler(0f, 0f, rightAngle);
+        }
+    }
+
+    public void SetFairyBlend(float amount)
+    {
+        float blend = Mathf.Clamp01(amount);
+        if (outfitMaterial != null)
+        {
+            outfitMaterial.color = Color.Lerp(humanOutfitColor, fairyOutfitColor, blend);
+            outfitMaterial.SetColor("_EmissionColor", Color.Lerp(humanOutfitEmission, fairyOutfitEmission, blend));
+        }
+
+        if (fairyLayerMaterial != null)
+        {
+            fairyLayerMaterial.color = new Color(0.34f, 0.77f, 0.86f, 0.42f * blend);
+            fairyLayerMaterial.SetColor("_EmissionColor", new Color(0.12f, 0.62f, 0.82f, blend));
+        }
+
+        if (fairySkirtRoot != null)
+        {
+            float reveal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f, 0.82f, blend));
+            fairySkirtRoot.localScale = Vector3.one * Mathf.Lerp(0.002f, 1f, reveal);
+        }
+
+        if (hairMaterial != null)
+        {
+            hairMaterial.SetColor("_EmissionColor", Color.Lerp(new Color(0.008f, 0.016f, 0.045f, 1f), new Color(0.04f, 0.10f, 0.24f, 1f), blend));
+        }
+
+        if (hairHighlightMaterial != null)
+        {
+            hairHighlightMaterial.SetColor("_EmissionColor", Color.Lerp(new Color(0.015f, 0.035f, 0.11f, 1f), new Color(0.10f, 0.28f, 0.52f, 1f), blend));
+        }
+
+        if (chestGemMaterial != null)
+        {
+            chestGemMaterial.SetColor("_EmissionColor", new Color(0.05f, 0.52f, 0.76f, Mathf.Lerp(0.05f, 1f, blend)));
+        }
+
+        if (trimMaterial != null)
+        {
+            trimMaterial.SetColor("_EmissionColor", new Color(0.06f, 0.20f, 0.30f, blend));
+        }
+        for (int i = 0; i < armPatterns.Count; i++)
+        {
+            LineRenderer pattern = armPatterns[i];
+            if (pattern == null) continue;
+            pattern.enabled = blend > 0.008f;
+            Color baseColor = (i % 2 == 0) ? new Color(0.46f, 0.94f, 1f) : new Color(0.72f, 0.63f, 1f);
+            pattern.startColor = new Color(baseColor.r, baseColor.g, baseColor.b, blend);
+            pattern.endColor = new Color(baseColor.r, baseColor.g, baseColor.b, blend * 0.48f);
+        }
+    }
+
+    public void SetWingReveal(float amount)
+    {
+        float reveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(amount));
+        Vector3 scale = Vector3.one * Mathf.Lerp(0.002f, 1f, reveal);
+        if (leftWingRoot != null) leftWingRoot.localScale = scale;
+        if (rightWingRoot != null) rightWingRoot.localScale = scale;
+
+        if (wingMaterial != null)
+        {
+            wingMaterial.color = new Color(0.22f, 0.78f, 0.90f, 0.38f * reveal);
+            wingMaterial.SetColor("_EmissionColor", new Color(0.08f, 0.44f, 0.72f, reveal));
+        }
+
+        if (wingLineMaterial != null)
+        {
+            wingLineMaterial.color = new Color(0.48f, 0.90f, 1f, reveal);
+        }
+        for (int i = 0; i < wingVeins.Count; i++)
+        {
+            if (wingVeins[i] != null)
+            {
+                wingVeins[i].enabled = reveal > 0.008f;
+                wingVeins[i].startColor = new Color(0.45f, 0.95f, 1f, 0.95f * reveal);
+                wingVeins[i].endColor = new Color(0.58f, 0.72f, 1f, 0.2f * reveal);
+            }
+        }
+    }
+
+    public void SetWindIntensity(float intensity, float time)
+    {
+        float wind = Mathf.Clamp01(intensity);
+        if (hairRoot != null)
+        {
+            hairRoot.localRotation = Quaternion.Euler(
+                Mathf.Sin(time * 1.6f) * 3f * wind,
+                Mathf.Sin(time * 1.1f) * 4f * wind,
+                Mathf.Sin(time * 2.2f) * 8f * wind);
+        }
+        if (fairySkirtRoot != null)
+        {
+            fairySkirtRoot.localRotation = Quaternion.Euler(
+                Mathf.Sin(time * 2.0f) * 2.5f * wind,
+                Mathf.Sin(time * 1.3f) * 4f * wind,
+                Mathf.Sin(time * 2.4f) * 6f * wind);
+        }
+
+        if (leftWingRoot != null)
+        {
+            leftWingRoot.localRotation = Quaternion.Euler(0f, Mathf.Sin(time * 2f) * 7f * wind, -4f - 8f * wind);
+        }
+        if (rightWingRoot != null)
+        {
+            rightWingRoot.localRotation = Quaternion.Euler(0f, Mathf.Sin(time * 2f + 0.7f) * 7f * wind, 4f + 8f * wind);
+        }
+    }
+
+    public void SetCharacterVisible(bool visible)
+    {
+        for (int i = 0; i < bodyRenderers.Count; i++)
+        {
+            if (bodyRenderers[i] != null)
+            {
+                bodyRenderers[i].enabled = visible;
+            }
+        }
+    }
+
+    private Material CreateMaterial(string name, Color color, Color emission, float metallic, float smoothness)
+    {
+        Shader shader = Shader.Find("Standard");
+        if (shader == null)
+        {
+            shader = Shader.Find("Diffuse");
+        }
+        if (shader == null)
+        {
+            return null;
+        }
+
+        Material material = new Material(shader)
+        {
+            name = name,
+            color = color
+        };
+        if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+        if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
+        if (material.HasProperty("_EmissionColor"))
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", emission);
+        }
+        runtimeMaterials.Add(material);
+        return material;
+    }
+
+    private Material CreateLineMaterial(string name)
+    {
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+        if (shader == null) return null;
+
+        Material material = new Material(shader) { name = name, color = Color.white };
+        runtimeMaterials.Add(material);
+        return material;
+    }
+
+    private Material SetTransparent(Material material)
+    {
+        if (material == null || !material.HasProperty("_Mode")) return material;
+        material.SetFloat("_Mode", 3f);
+        material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+        material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        material.SetInt("_ZWrite", 0);
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.renderQueue = 3000;
+        return material;
+    }
+
+    private void MakeTransparent(Material material)
+    {
+        SetTransparent(material);
+    }
+
+    private Material FindMaterial(string materialName)
+    {
+        for (int i = 0; i < runtimeMaterials.Count; i++)
+        {
+            if (runtimeMaterials[i] != null && runtimeMaterials[i].name == materialName)
+            {
+                return runtimeMaterials[i];
+            }
+        }
+        return null;
+    }
+
+    private void OnDestroy()
+    {
+        for (int i = 0; i < runtimeMaterials.Count; i++)
+        {
+            if (runtimeMaterials[i] != null)
+            {
+                Destroy(runtimeMaterials[i]);
+            }
+        }
+        for (int i = 0; i < runtimeMeshes.Count; i++)
+        {
+            if (runtimeMeshes[i] != null)
+            {
+                Destroy(runtimeMeshes[i]);
+            }
+        }
+    }
+}
