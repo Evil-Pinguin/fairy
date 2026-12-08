@@ -25,9 +25,11 @@ public sealed class Player : MonoBehaviour
     [SerializeField, Range(0f, 50f)] private float hoverArmSpread = 28f;
     [SerializeField, Range(0f, 35f)] private float hoverKneeBend = 17f;
     [SerializeField, Range(0f, 25f)] private float hoverForwardLean = 8f;
+    [SerializeField, Range(0f, 1f)] private float flightWingMotion = 0.72f;
 
     private CharacterController controller;
     private Camera mainCamera;
+    private ProceduralHeroine heroine;
     private Material runtimeMaterial;
     private Animation walkAnimation;
     private AnimationState locomotionState;
@@ -89,6 +91,7 @@ public sealed class Player : MonoBehaviour
     {
         controller = GetComponent<CharacterController>();
         mainCamera = Camera.main;
+        heroine = GetComponent<ProceduralHeroine>();
 
         if (visualRoot == null && transform.childCount > 0)
         {
@@ -355,6 +358,11 @@ public sealed class Player : MonoBehaviour
         if (isFlying || flightPoseBlend > 0.001f || !hasLocomotionClip)
         {
             ApplyFlightPose(flightPoseBlend);
+        }
+
+        if (heroine != null)
+        {
+            heroine.SetWindIntensity(isFlying ? flightWingMotion : 0f, Time.time);
         }
 
         if (isFlying || !isJogging || walkAnimation == null || !walkAnimation.isPlaying)
