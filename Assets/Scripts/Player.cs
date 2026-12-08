@@ -25,11 +25,21 @@ public sealed class Player : MonoBehaviour
     private Material runtimeMaterial;
     private Animation walkAnimation;
     private AnimationState locomotionState;
+    private Transform leftUpperLeg;
+    private Transform rightUpperLeg;
+    private Transform leftLowerLeg;
+    private Transform rightLowerLeg;
+    private Transform leftArm;
+    private Transform rightArm;
+    private Transform leftForeArm;
+    private Transform rightForeArm;
+    private Transform spine;
     private Vector3 visualRestPosition;
     private float verticalVelocity;
     private float locomotionAnimationSpeed = 1f;
     private bool isFlying;
     private bool isFairyFormActive;
+    private bool isJogging;
 
     public bool IsFlying => isFlying;
     public bool IsFairyFormActive => isFairyFormActive;
@@ -113,8 +123,8 @@ public sealed class Player : MonoBehaviour
             MoveOnGround(moveDirection);
         }
 
-        AnimateVisual();
         UpdateLocomotionAnimation();
+        AnimateVisual();
     }
 
     private Vector3 GetCameraRelativeDirection(Vector2 input)
@@ -192,7 +202,6 @@ public sealed class Player : MonoBehaviour
             return;
         }
 
-        bool isJogging = IsSprintingOnGround();
         float bobAmount = isFlying ? 0.09f : (isJogging ? 0.045f : 0.025f);
         float bobFrequency = isFlying ? 4.2f : (isJogging ? 3.5f : 2.1f);
         float bob = Mathf.Sin(Time.time * bobFrequency) * bobAmount;
@@ -213,6 +222,7 @@ public sealed class Player : MonoBehaviour
         walkAnimation = candidate;
         locomotionState = null;
         locomotionAnimationSpeed = 1f;
+        CacheRunRig();
         if (walkAnimation == null)
         {
             return;
@@ -244,12 +254,49 @@ public sealed class Player : MonoBehaviour
         walkAnimation.Stop();
     }
 
+    private void CacheRunRig()
+    {
+        leftUpperLeg = null;
+        rightUpperLeg = null;
+        leftLowerLeg = null;
+        rightLowerLeg = null;
+        leftArm = null;
+        rightArm = null;
+        leftForeArm = null;
+        rightForeArm = null;
+        spine = null;
+
+        if (visualRoot == null)
+        {
+            return;
+        }
+
+        Transform[] rigTransforms = visualRoot.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < rigTransforms.Length; i++)
+        {
+            Transform bone = rigTransforms[i];
+            switch (bone.name)
+            {
+                case "LeftUpLeg": leftUpperLeg = bone; break;
+                case "RightUpLeg": rightUpperLeg = bone; break;
+                case "LeftLeg": leftLowerLeg = bone; break;
+                case "RightLeg": rightLowerLeg = bone; break;
+                case "LeftArm": leftArm = bone; break;
+                case "RightArm": rightArm = bone; break;
+                case "LeftForeArm": leftForeArm = bone; break;
+                case "RightForeArm": rightForeArm = bone; break;
+                case "Spine": spine = bone; break;
+            }
+        }
+    }
+
     private void UpdateLocomotionAnimation()
     {
         Vector3 horizontalVelocity = controller.velocity;
         horizontalVelocity.y = 0f;
         bool shouldWalk = !isFlying && controller.isGrounded && horizontalVelocity.sqrMagnitude > 0.04f;
         bool shouldJog = shouldWalk && IsSprintKeyHeld();
+        isJogging = shouldJog;
         float targetAnimationSpeed = shouldJog ? sprintAnimationMultiplier : 1f;
         locomotionAnimationSpeed = Mathf.MoveTowards(
             locomotionAnimationSpeed,
@@ -279,16 +326,37 @@ public sealed class Player : MonoBehaviour
         }
     }
 
-    private bool IsSprintingOnGround()
+    private void LateUpdate()
     {
-        if (isFlying || controller == null || !controller.isGrounded || !IsSprintKeyHeld())
+        if (!isJogging || walkAnimation == null || !walkAnimation.isPlaying)
         {
-            return false;
+            return;
         }
 
-        Vector3 horizontalVelocity = controller.velocity;
-        horizontalVelocity.y = 0f;
-        return horizontalVelocity.sqrMagnitude > 0.04f;
+        float normalizedCycle = locomotionState != null ? locomotionState.normalizedTime : Time.time;
+        float phase = normalizedCycle * Mathf.PI * 2f;
+        float legSwing = Mathf.Sin(phase);
+        float leftKneeBend = Mathf.Max(0f, -legSwing) * 16f;
+        float rightKneeBend = Mathf.Max(0f, legSwing) * 16f;
+
+        // Add a small opposite arm swing and extra knee lift over the imported walk cycle.
+        AddRunRotationOffset(leftUpperLeg, legSwing * 11f, 0f, 0f);
+        AddRunRotationOffset(rightUpperLeg, -legSwing * 11f, 0f, 0f);
+        AddRunRotationOffset(leftLowerLeg, leftKneeBend, 0f, 0f);
+        AddRunRotationOffset(rightLowerLeg, rightKneeBend, 0f, 0f);
+        AddRunRotationOffset(leftArm, -legSwing * 7f, 0f, 0f);
+        AddRunRotationOffset(rightArm, legSwing * 7f, 0f, 0f);
+        AddRunRotationOffset(leftForeArm, 4f + leftKneeBend * 0.18f, 0f, 0f);
+        AddRunRotationOffset(rightForeArm, 4f + rightKneeBend * 0.18f, 0f, 0f);
+        AddRunRotationOffset(spine, 2f, 0f, 0f);
+    }
+
+    private static void AddRunRotationOffset(Transform bone, float x, float y, float z)
+    {
+        if (bone != null)
+        {
+            bone.localRotation *= Quaternion.Euler(x, y, z);
+        }
     }
 
     private bool IsSprintKeyHeld()
@@ -335,6 +403,7 @@ public sealed class Player : MonoBehaviour
         }
 
         locomotionAnimationSpeed = 1f;
+        isJogging = false;
         if (locomotionState != null)
         {
             locomotionState.speed = 1f;
