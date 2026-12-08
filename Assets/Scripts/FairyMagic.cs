@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Prototype fairy spells: a hand-orb, a forward magic impulse, and a chargeable fairy strike.
+/// Fairy spells and combat abilities: an orb, combo-linked impulses, a chargeable strike, and a temporary barrier.
 /// </summary>
 public sealed class FairyMagic : MonoBehaviour
 {
@@ -17,6 +17,17 @@ public sealed class FairyMagic : MonoBehaviour
     private const float ImpulseCooldown = 0.65f;
     private const float ChargedAttackHoldDuration = 1.8f;
     private const float AttackPoseRecoveryDuration = 0.28f;
+    private const float ComboWindowSeconds = 3.5f;
+    private const float ShieldCapacity = 40f;
+    private const float ShieldDuration = 8.5f;
+    private const float ShieldCooldown = 10f;
+
+    private enum AttackType
+    {
+        MagicBall,
+        Impulse,
+        EmpoweredStrike
+    }
 
     private enum OrbMode
     {
@@ -40,6 +51,8 @@ public sealed class FairyMagic : MonoBehaviour
         public float Speed;
         public float MaxDistance;
         public float Damage;
+        public AttackType AttackType;
+        public bool ComboFinisher;
         public bool HitSurface;
     }
 
@@ -48,6 +61,7 @@ public sealed class FairyMagic : MonoBehaviour
 
     private Camera mainCamera;
     private Player player;
+    private CombatHealth combatHealth;
     private ProceduralHeroine heroine;
     private TargetLockOn targetLockOn;
     private Transform handAnchor;
@@ -66,6 +80,36 @@ public sealed class FairyMagic : MonoBehaviour
     private float chargeVisualAmount;
     private float attackPoseCharge;
     private float attackReleasedAt = -1f;
+    private int comboStep;
+    private float comboLastHitAt = -ComboWindowSeconds;
+    private float shieldExpiresAt;
+    private float nextShieldReadyTime;
+
+    public string ComboStatus
+    {
+        get
+        {
+            if (comboStep == 0 || Time.time - comboLastHitAt >= ComboWindowSeconds)
+            {
+                return "—";
+            }
+            return comboStep + "/3";
+        }
+    }
+
+    public string ShieldStatus
+    {
+        get
+        {
+            if (combatHealth != null && combatHealth.HasShield)
+            {
+                return Mathf.CeilToInt(combatHealth.ShieldIntegrity) + "/" + Mathf.CeilToInt(combatHealth.ShieldCapacity);
+            }
+
+            float remaining = Mathf.Max(0f, nextShieldReadyTime - Time.time);
+            return remaining > 0f ? remaining.ToString("0.0") + "с" : "ГОТОВ";
+        }
+    }
 
     public string OrbStatus
     {
@@ -86,6 +130,7 @@ public sealed class FairyMagic : MonoBehaviour
     {
         mainCamera = Camera.main;
         player = GetComponent<Player>();
+        combatHealth = GetComponent<CombatHealth>();
         heroine = GetComponent<ProceduralHeroine>();
         targetLockOn = GetComponent<TargetLockOn>();
 
@@ -143,6 +188,23 @@ public sealed class FairyMagic : MonoBehaviour
         {
             mainCamera = Camera.main;
         }
+        if (combatHealth == null)
+        {
+            combatHealth = GetComponent<CombatHealth>();
+        }
+        if (shieldExpiresAt > 0f && Time.time >= shieldExpiresAt)
+        {
+            if (combatHealth != null)
+            {
+                combatHealth.ClearShield();
+            }
+            shieldExpiresAt = 0f;
+        }
+
+        if (Input.GetKeyDown(KeyCode.R))
+        {
+            ActivateShield();
+        }
 
         if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
         {
@@ -170,6 +232,26 @@ public sealed class FairyMagic : MonoBehaviour
 
         UpdateOrb(Time.deltaTime);
         UpdateImpulseEffects(Time.deltaTime);
+    }
+
+    private void ActivateShield()
+    {
+        if (Time.time < nextShieldReadyTime)
+        {
+            return;
+        }
+        if (combatHealth == null)
+        {
+            combatHealth = GetComponent<CombatHealth>();
+        }
+        if (combatHealth == null || !combatHealth.IsAlive || combatHealth.HasShield)
+        {
+            return;
+        }
+
+        combatHealth.GrantShield(ShieldCapacity);
+        shieldExpiresAt = Time.time + ShieldDuration;
+        nextShieldReadyTime = Time.time + ShieldCooldown;
     }
 
     private void UpdateChargedAttack(float deltaTime)
@@ -329,7 +411,7 @@ public sealed class FairyMagic : MonoBehaviour
 
     private void MoveOrbForward(float deltaTime)
     {
-        if (TryDamageInSphere(orbObject.transform.position, OrbRadius, OrbHitDamage))
+        if (TryDamageInSphere(orbObject.transform.position, OrbRadius, OrbHitDamage, AttackType.MagicBall))
         {
             StopOrbAtCurrentPosition();
             return;
@@ -347,7 +429,7 @@ public sealed class FairyMagic : MonoBehaviour
             && hit.collider.transform != transform
             && !hit.collider.transform.IsChildOf(transform))
         {
-            ApplyDamage(hit.collider, OrbHitDamage);
+            ApplyDamage(hit.collider, OrbHitDamage, AttackType.MagicBall);
             orbObject.transform.position = hit.point + hit.normal * (OrbRadius + 0.025f);
             StopOrbAtCurrentPosition();
             return;
@@ -371,7 +453,7 @@ public sealed class FairyMagic : MonoBehaviour
         }
     }
 
-    private bool TryDamageInSphere(Vector3 center, float radius, float damage)
+    private bool TryDamageInSphere(Vector3 center, float radius, float damage, AttackType attackType, bool comboFinisher = false)
     {
         Collider[] overlaps = Physics.OverlapSphere(
             center,
@@ -381,7 +463,7 @@ public sealed class FairyMagic : MonoBehaviour
         CombatHealth ownerHealth = GetComponent<CombatHealth>();
         for (int i = 0; i < overlaps.Length; i++)
         {
-            if (ApplyDamage(overlaps[i], damage, ownerHealth))
+            if (ApplyDamage(overlaps[i], damage, ownerHealth, attackType, comboFinisher))
             {
                 return true;
             }
@@ -389,12 +471,12 @@ public sealed class FairyMagic : MonoBehaviour
         return false;
     }
 
-    private bool ApplyDamage(Collider hitCollider, float damage)
+    private bool ApplyDamage(Collider hitCollider, float damage, AttackType attackType, bool comboFinisher = false)
     {
-        return ApplyDamage(hitCollider, damage, GetComponent<CombatHealth>());
+        return ApplyDamage(hitCollider, damage, GetComponent<CombatHealth>(), attackType, comboFinisher);
     }
 
-    private bool ApplyDamage(Collider hitCollider, float damage, CombatHealth ownerHealth)
+    private bool ApplyDamage(Collider hitCollider, float damage, CombatHealth ownerHealth, AttackType attackType, bool comboFinisher = false)
     {
         if (hitCollider == null)
         {
@@ -402,7 +484,56 @@ public sealed class FairyMagic : MonoBehaviour
         }
 
         CombatHealth targetHealth = hitCollider.GetComponentInParent<CombatHealth>();
-        return targetHealth != null && targetHealth != ownerHealth && targetHealth.TakeDamage(damage);
+        if (targetHealth == null || targetHealth == ownerHealth)
+        {
+            return false;
+        }
+
+        bool hit = targetHealth.TakeDamage(damage);
+        if (hit)
+        {
+            RegisterComboHit(attackType);
+            if (comboFinisher)
+            {
+                CombatFeedback targetFeedback = targetHealth.GetComponent<CombatFeedback>();
+                if (targetFeedback != null)
+                {
+                    targetFeedback.PlayMagicBurst(22, true);
+                }
+            }
+        }
+        return hit;
+    }
+
+    private bool IsComboFinisherReady
+    {
+        get
+        {
+            return comboStep == 2 && Time.time - comboLastHitAt < ComboWindowSeconds;
+        }
+    }
+
+    private void RegisterComboHit(AttackType attackType)
+    {
+        if (Time.time - comboLastHitAt >= ComboWindowSeconds)
+        {
+            comboStep = 0;
+        }
+
+        switch (attackType)
+        {
+            case AttackType.MagicBall:
+                comboStep = 1;
+                break;
+            case AttackType.Impulse:
+                comboStep = comboStep == 1 ? 2 : 0;
+                break;
+            case AttackType.EmpoweredStrike:
+                comboStep = 0;
+                break;
+        }
+
+        comboLastHitAt = Time.time;
     }
 
     private void CastImpulse(float charge, bool launchFromHand)
@@ -429,11 +560,21 @@ public sealed class FairyMagic : MonoBehaviour
         direction.Normalize();
 
         Vector3 startPosition = launchOrigin + direction * (launchFromHand ? 0.24f : 0.68f);
-        float initialWidth = Mathf.Lerp(0.68f, 1.4f, charge);
-        float thickness = Mathf.Lerp(0.12f, 0.22f, charge);
+        bool comboFinisher = launchFromHand && IsComboFinisherReady;
+        float visualCharge = comboFinisher ? Mathf.Max(charge, 0.65f) : charge;
+        float initialWidth = Mathf.Lerp(0.68f, 1.4f, visualCharge);
+        float thickness = Mathf.Lerp(0.12f, 0.22f, visualCharge);
+        float damage = Mathf.Lerp(18f, 45f, charge);
+        float maxDistance = Mathf.Lerp(ImpulseMaxDistance, 15f, charge);
+        if (comboFinisher)
+        {
+            damage *= 1.45f;
+            maxDistance = Mathf.Max(maxDistance, 18f);
+        }
+        AttackType attackType = launchFromHand ? AttackType.EmpoweredStrike : AttackType.Impulse;
 
         GameObject pulse = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        pulse.name = charge > 0.35f ? "Charged Fairy Strike" : "Fairy Magic Impulse";
+        pulse.name = comboFinisher ? "Fairy Combo Finisher" : (launchFromHand ? "Charged Fairy Strike" : "Fairy Magic Impulse");
         pulse.transform.position = startPosition;
         pulse.transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
         pulse.transform.localScale = new Vector3(initialWidth, initialWidth, thickness);
@@ -444,7 +585,7 @@ public sealed class FairyMagic : MonoBehaviour
             pulseCollider.enabled = false;
         }
 
-        Material pulseMaterial = CreatePulseMaterial(charge);
+        Material pulseMaterial = CreatePulseMaterial(visualCharge);
         Renderer pulseRenderer = pulse.GetComponent<Renderer>();
         if (pulseRenderer != null && pulseMaterial != null)
         {
@@ -454,8 +595,8 @@ public sealed class FairyMagic : MonoBehaviour
         Light pulseLight = pulse.AddComponent<Light>();
         pulseLight.type = LightType.Point;
         pulseLight.color = new Color(0.30f, 0.78f, 1f, 1f);
-        pulseLight.intensity = 1.2f + charge * 4.5f;
-        pulseLight.range = 2.2f + charge * 4.8f;
+        pulseLight.intensity = 1.2f + visualCharge * 4.5f + (comboFinisher ? 2f : 0f);
+        pulseLight.range = 2.2f + visualCharge * 4.8f + (comboFinisher ? 2f : 0f);
         pulseLight.shadows = LightShadows.None;
 
         impulseEffects.Add(new ImpulseEffect
@@ -464,11 +605,13 @@ public sealed class FairyMagic : MonoBehaviour
             Material = pulseMaterial,
             Light = pulseLight,
             Direction = direction,
-            Charge = charge,
+            Charge = visualCharge,
             InitialWidth = initialWidth,
-            Damage = Mathf.Lerp(18f, 45f, charge),
-            Speed = Mathf.Lerp(ImpulseSpeed, 22f, charge),
-            MaxDistance = Mathf.Lerp(ImpulseMaxDistance, 15f, charge)
+            Damage = damage,
+            AttackType = attackType,
+            ComboFinisher = comboFinisher,
+            Speed = Mathf.Lerp(ImpulseSpeed, 22f, charge) + (comboFinisher ? 2f : 0f),
+            MaxDistance = maxDistance
         });
     }
 
@@ -491,7 +634,9 @@ public sealed class FairyMagic : MonoBehaviour
                 bool hitTarget = TryDamageInSphere(
                     effect.Transform.position,
                     Mathf.Max(0.24f, effect.InitialWidth * 0.5f),
-                    effect.Damage);
+                    effect.Damage,
+                    effect.AttackType,
+                    effect.ComboFinisher);
                 if (hitTarget)
                 {
                     effect.HitSurface = true;
@@ -509,7 +654,7 @@ public sealed class FairyMagic : MonoBehaviour
                         && hit.collider.transform != transform
                         && !hit.collider.transform.IsChildOf(transform))
                     {
-                        ApplyDamage(hit.collider, effect.Damage);
+                        ApplyDamage(hit.collider, effect.Damage, effect.AttackType, effect.ComboFinisher);
                         effect.Transform.position = hit.point - effect.Direction * 0.04f;
                         effect.HitSurface = true;
                     }

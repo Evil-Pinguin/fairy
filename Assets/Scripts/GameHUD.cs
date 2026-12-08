@@ -84,7 +84,7 @@ public sealed class GameHUD : MonoBehaviour
         float identityHeight = compactLayout ? 56f : 72f;
         float healthOffset = compactLayout ? 64f : 82f;
         float healthHeight = compactLayout ? 46f : 58f;
-        float statusHeight = compactLayout ? 58f : 74f;
+        float statusHeight = compactLayout ? 76f : 94f;
         float availableSideWidth = Mathf.Max(1f, (Screen.width - 3f * margin - 16f) * 0.5f);
         float sideCardWidth = Mathf.Min(250f, availableSideWidth);
         bool narrowTopCards = sideCardWidth < 190f;
@@ -99,7 +99,7 @@ public sealed class GameHUD : MonoBehaviour
         GUI.Label(new Rect(identityRect.x + 17f, identityRect.y + (compactLayout ? 31f : 39f), identityRect.width - 30f, 20f), identityCaption, captionStyle);
         DrawPlayerHealthPanel(margin, margin + healthOffset, sideCardWidth, healthHeight);
 
-        float statusWidth = Mathf.Min(220f, Mathf.Max(1f, Screen.width - 3f * margin - 16f - sideCardWidth));
+        float statusWidth = Mathf.Min(270f, Mathf.Max(1f, Screen.width - 3f * margin - 16f - sideCardWidth));
         Rect statusRect = new Rect(Screen.width - margin - statusWidth, margin, statusWidth, statusHeight);
         DrawPanel(statusRect);
         Color stateColor = player.IsFlying || player.IsFairyFormActive
@@ -112,11 +112,15 @@ public sealed class GameHUD : MonoBehaviour
             ? "В ПОЛЁТЕ"
             : player.IsFairyFormActive ? "ФОРМА ФЕИ" : "ФОРМА ЧЕЛОВЕКА";
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 4f : 9f), statusRect.width - 42f, compactLayout ? 20f : 26f), formStatus, statusStyle);
-        GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 31f : 40f), statusRect.width - 42f, compactLayout ? 16f : 20f),
+        GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 29f : 39f), statusRect.width - 42f, compactLayout ? 16f : 20f),
             "ШАР: " + (abilities != null ? abilities.OrbStatus : "—"), captionStyle);
+        GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 48f : 64f), statusRect.width - 42f, compactLayout ? 16f : 20f),
+            abilities != null ? "ЩИТ " + abilities.ShieldStatus + "  ·  КОМБО " + abilities.ComboStatus : "УКЛОН Q  ·  ЩИТ R",
+            captionStyle);
 
         DrawEnemyHealthBar();
         DrawTargetLockMarker();
+        DrawCombatWarning();
         bool outcomeVisible = battleOutcomeTimerStarted && Time.unscaledTime < battleOutcomeVisibleUntil;
         bool cutscenePlaying = battleDirector != null && battleDirector.IsCutscenePlaying;
         if (cutscenePlaying)
@@ -183,7 +187,8 @@ public sealed class GameHUD : MonoBehaviour
         float panelY = Mathf.Clamp(Screen.height - screenPoint.y - 38f, 8f, Mathf.Max(8f, Screen.height - 44f));
         Rect panel = new Rect(panelX, panelY, panelWidth, 36f);
         DrawPanel(panel);
-        GUI.Label(new Rect(panel.x + 7f, panel.y + 1f, Mathf.Max(0f, panel.width - 14f), 17f), "MISS GALAXY", enemyNameStyle);
+        string enemyTitle = battleDirector.Enemy.IsPhaseTwo ? "MISS GALAXY  ·  ФАЗА II" : "MISS GALAXY";
+        GUI.Label(new Rect(panel.x + 7f, panel.y + 1f, Mathf.Max(0f, panel.width - 14f), 17f), enemyTitle, enemyNameStyle);
         DrawHealthTrack(new Rect(panel.x + 10f, panel.y + 22f, Mathf.Max(0f, panel.width - 20f), 8f),
             battleDirector.EnemyHealth.NormalizedHealth, new Color(0.97f, 0.40f, 0.61f, 1f));
     }
@@ -240,6 +245,31 @@ public sealed class GameHUD : MonoBehaviour
         targetLockStyle.fontSize = Screen.height < 420f ? 8 : 10;
         GUI.Label(new Rect(x - 76f, y + inset + segmentLength + 2f, 152f, 18f), "ЦЕЛЬ ЗАХВАЧЕНА", targetLockStyle);
         GUI.color = previousColor;
+    }
+
+    private void DrawCombatWarning()
+    {
+        EnemyAgent enemy = battleDirector != null ? battleDirector.Enemy : null;
+        if (enemy == null || !enemy.IsAreaAttackWarning)
+        {
+            return;
+        }
+
+        float width = Mathf.Min(460f, Screen.width - 24f);
+        float height = 42f;
+        float y = Mathf.Clamp(Screen.height * 0.20f, 88f, Mathf.Max(88f, Screen.height - height - 16f));
+        Rect panel = new Rect((Screen.width - width) * 0.5f, y, width, height);
+        DrawPanel(panel);
+        cinematicTitleStyle.fontSize = width < 340f ? 10 : 14;
+        Color previousTextColor = cinematicTitleStyle.normal.textColor;
+        cinematicTitleStyle.normal.textColor = new Color(1f, 0.52f, 0.48f, 1f);
+        float pulse = 0.82f + 0.18f * Mathf.Sin(Time.unscaledTime * 12f);
+        Color previousColor = GUI.color;
+        GUI.color = new Color(1f, 0.78f, 0.74f, pulse);
+        string warning = "МОЩНЫЙ УДАР — ВЫЙДИТЕ ИЗ КРАСНОЙ ЗОНЫ  " + enemy.AreaAttackWarningRemaining.ToString("0.0") + "с";
+        GUI.Label(new Rect(panel.x + 10f, panel.y + 4f, panel.width - 20f, panel.height - 8f), warning, cinematicTitleStyle);
+        GUI.color = previousColor;
+        cinematicTitleStyle.normal.textColor = previousTextColor;
     }
 
     private void DrawAimCrosshair(bool locked)
@@ -316,24 +346,24 @@ public sealed class GameHUD : MonoBehaviour
         if (stackVertically)
         {
             panelWidth = Screen.width - 2f * margin;
-            panelHeight = Mathf.Min(164f, (availableBottomHeight - 8f) * 0.5f);
+            panelHeight = Mathf.Min(204f, (availableBottomHeight - 8f) * 0.5f);
             leftPanelY = Screen.height - margin - panelHeight * 2f - 8f;
             rightPanelY = leftPanelY + panelHeight + 8f;
         }
         else
         {
             panelWidth = Mathf.Min(maxPanelWidth, (Screen.width - 2f * margin - gap) * 0.5f);
-            panelHeight = Mathf.Min(164f, availableBottomHeight);
+            panelHeight = Mathf.Min(204f, availableBottomHeight);
             leftPanelY = Screen.height - panelHeight - margin;
             rightPanelY = leftPanelY;
         }
 
-        if (panelHeight < 128f || panelWidth <= 0f)
+        if (panelHeight < 154f || panelWidth <= 0f)
         {
             return;
         }
 
-        bool compactRows = panelHeight < 160f;
+        bool compactRows = panelHeight < 194f;
         float rowStart = compactRows ? 24f : 34f;
         float rowSpacing = compactRows ? 16f : 20f;
 
@@ -360,16 +390,19 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(leftPanel, rowStart + rowSpacing * 3f, "TAB", "полёт феи");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 4f, "E / CTRL", "вверх / вниз в полёте");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 5f, "SPACE", "прыжок человека");
+        string dodgeStatus = player.IsDodging
+            ? "магический рывок"
+            : (player.IsDodgeReady ? "рывок / уклонение" : "готов через " + player.DodgeCooldownRemaining.ToString("0.0") + "с");
+        DrawControlRow(leftPanel, rowStart + rowSpacing * 6f, "Q", dodgeStatus);
 
         DrawControlRow(rightPanel, rowStart, "T", "превращение в фею");
         DrawControlRow(rightPanel, rowStart + rowSpacing, "2", "призвать / убрать шар");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "бросить / направить");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "бросить / направить шар");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "SPACE", "удержать — удар феи");
-        if (!compactRows)
-        {
-            DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "ПРИЦЕЛ", "наведение — захват цели");
-        }
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "SPACE", "удержать — усиленный удар");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "шар (ЛКМ) → 4 → SPACE");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "R", "щит: 1 сильный / 3 слабых");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "ПРИЦЕЛ", "захват и помощь в наведении");
     }
 
     private void DrawPanel(Rect rect)

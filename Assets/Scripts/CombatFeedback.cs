@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// Runtime hit flashes, magic impact particles, camera shake, and the enemy's death dissolve.
@@ -23,9 +24,18 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private readonly List<RendererTintState> rendererStates = new List<RendererTintState>();
     private readonly List<Renderer> bodyRenderers = new List<Renderer>();
+    private readonly List<LineRenderer> shieldCrackLines = new List<LineRenderer>();
     private MaterialPropertyBlock propertyBlock;
 
     private CombatHealth health;
+    private GameObject shieldObject;
+    private Renderer shieldRenderer;
+    private Material shieldMaterial;
+    private Material shieldCrackMaterial;
+    private float shieldVisualIntegrity;
+    private float shieldVisualCapacity;
+    private float shieldBreakEndsAt;
+    private int shieldCrackCount;
     private ThirdPersonCamera cameraRig;
     private ParticleSystem impactParticles;
     private ParticleSystemRenderer impactParticleRenderer;
@@ -81,6 +91,8 @@ public sealed class CombatFeedback : MonoBehaviour
         {
             ApplyTint(warningStrength, warningGlowColor);
         }
+
+        UpdateShieldVisual();
     }
 
     public void ConfigureDeathEffect(bool shouldDissolve)
@@ -94,6 +106,19 @@ public sealed class CombatFeedback : MonoBehaviour
         warningGlowColor = color;
     }
 
+    public void PlayMagicBurst(int particleCount, bool stronger, float shakeMagnitude = 0f, float shakeDuration = 0f)
+    {
+        EmitImpactBurst(particleCount, stronger);
+        if (cameraRig == null)
+        {
+            cameraRig = FindObjectOfType<ThirdPersonCamera>();
+        }
+        if (cameraRig != null && shakeMagnitude > 0f && shakeDuration > 0f)
+        {
+            cameraRig.AddCameraShake(shakeMagnitude, shakeDuration);
+        }
+    }
+
     private void BindHealth()
     {
         CombatHealth currentHealth = GetComponent<CombatHealth>();
@@ -102,6 +127,8 @@ public sealed class CombatFeedback : MonoBehaviour
             if (health != null)
             {
                 health.Damaged -= HandleDamaged;
+                health.Shielded -= HandleShielded;
+                health.ShieldChanged -= HandleShieldChanged;
                 health.Depleted -= HandleDepleted;
             }
 
@@ -112,6 +139,10 @@ public sealed class CombatFeedback : MonoBehaviour
         {
             health.Damaged -= HandleDamaged;
             health.Damaged += HandleDamaged;
+            health.Shielded -= HandleShielded;
+            health.Shielded += HandleShielded;
+            health.ShieldChanged -= HandleShieldChanged;
+            health.ShieldChanged += HandleShieldChanged;
             health.Depleted -= HandleDepleted;
             health.Depleted += HandleDepleted;
         }
@@ -255,6 +286,268 @@ public sealed class CombatFeedback : MonoBehaviour
         }
     }
 
+    private void HandleShielded(CombatHealth shieldedHealth, float amount, float remainingIntegrity)
+    {
+        if (deathStarted)
+        {
+            return;
+        }
+
+        shieldVisualIntegrity = remainingIntegrity;
+        shieldVisualCapacity = shieldedHealth != null ? shieldedHealth.ShieldCapacity : 0f;
+        shieldBreakEndsAt = Time.unscaledTime + 0.72f;
+        if (shieldVisualCapacity > 0f)
+        {
+            float damageFraction = 1f - Mathf.Clamp01(remainingIntegrity / shieldVisualCapacity);
+            shieldCrackCount = Mathf.Max(shieldCrackCount,
+                Mathf.Clamp(Mathf.CeilToInt(damageFraction * 8f), 1, 8));
+        }
+        EnsureShieldVisual();
+        UpdateShieldCrackLines();
+        EmitImpactBurst(10, false);
+        if (cameraRig == null)
+        {
+            cameraRig = FindObjectOfType<ThirdPersonCamera>();
+        }
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.08f, 0.11f);
+        }
+    }
+
+    private void HandleShieldChanged(CombatHealth changedHealth, float integrity, float capacity)
+    {
+        shieldVisualIntegrity = integrity;
+        shieldVisualCapacity = capacity;
+        if (capacity > 0f && integrity >= capacity - 0.001f)
+        {
+            shieldCrackCount = 0;
+            shieldBreakEndsAt = 0f;
+            UpdateShieldCrackLines();
+        }
+        else if (capacity <= 0f)
+        {
+            shieldBreakEndsAt = 0f;
+            shieldCrackCount = 0;
+            UpdateShieldCrackLines();
+        }
+
+        UpdateShieldVisual();
+    }
+
+    private void EnsureShieldVisual()
+    {
+        if (shieldObject != null)
+        {
+            return;
+        }
+
+        CharacterController characterController = GetComponent<CharacterController>();
+        CapsuleCollider capsule = GetComponent<CapsuleCollider>();
+        float height = characterController != null
+            ? characterController.height
+            : (capsule != null ? capsule.height : 1.8f);
+        float radius = characterController != null
+            ? characterController.radius
+            : (capsule != null ? capsule.radius : 0.42f);
+        Vector3 center = characterController != null
+            ? characterController.center
+            : (capsule != null ? capsule.center : Vector3.up * height * 0.5f);
+
+        shieldObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        shieldObject.name = "Arcane Shield Barrier";
+        shieldObject.transform.SetParent(transform, false);
+        shieldObject.transform.localPosition = center;
+        float diameter = Mathf.Max(1.25f, radius * 3.8f);
+        shieldObject.transform.localScale = new Vector3(diameter, height * 1.12f, diameter);
+
+        Collider shieldCollider = shieldObject.GetComponent<Collider>();
+        if (shieldCollider != null)
+        {
+            shieldCollider.enabled = false;
+        }
+
+        shieldRenderer = shieldObject.GetComponent<Renderer>();
+        Shader shieldShader = Shader.Find("Standard");
+        if (shieldShader == null)
+        {
+            shieldShader = Shader.Find("Legacy Shaders/Transparent/Diffuse");
+        }
+        if (shieldRenderer != null && shieldShader != null)
+        {
+            shieldMaterial = new Material(shieldShader)
+            {
+                name = "Arcane Shield Bubble Material",
+                color = new Color(0.24f, 0.88f, 1f, 0.15f)
+            };
+            ConfigureTransparentMaterial(shieldMaterial);
+            if (shieldMaterial.HasProperty("_EmissionColor"))
+            {
+                shieldMaterial.EnableKeyword("_EMISSION");
+                shieldMaterial.SetColor("_EmissionColor", new Color(0.08f, 0.66f, 1f, 1f));
+            }
+            shieldRenderer.sharedMaterial = shieldMaterial;
+        }
+        else if (shieldRenderer != null)
+        {
+            shieldRenderer.enabled = false;
+        }
+
+        Shader crackShader = Shader.Find("Sprites/Default");
+        if (crackShader != null)
+        {
+            shieldCrackMaterial = new Material(crackShader)
+            {
+                name = "Arcane Shield Crack Material",
+                color = new Color(0.82f, 1f, 1f, 0.98f)
+            };
+        }
+
+        for (int i = 0; i < 8; i++)
+        {
+            GameObject crackObject = new GameObject("Shield Crack " + (i + 1));
+            crackObject.transform.SetParent(shieldObject.transform, false);
+            LineRenderer crack = crackObject.AddComponent<LineRenderer>();
+            crack.useWorldSpace = false;
+            crack.positionCount = 5;
+            crack.startWidth = 0.018f;
+            crack.endWidth = 0.008f;
+            crack.numCapVertices = 2;
+            crack.numCornerVertices = 2;
+            crack.shadowCastingMode = ShadowCastingMode.Off;
+            crack.receiveShadows = false;
+            if (shieldCrackMaterial != null)
+            {
+                crack.sharedMaterial = shieldCrackMaterial;
+            }
+            crack.startColor = new Color(0.88f, 1f, 1f, 1f);
+            crack.endColor = new Color(0.35f, 0.85f, 1f, 0.75f);
+            crack.enabled = false;
+            shieldCrackLines.Add(crack);
+        }
+
+        BuildShieldCrackPatterns();
+        shieldObject.SetActive(false);
+    }
+
+    private void BuildShieldCrackPatterns()
+    {
+        if (shieldObject == null || shieldCrackLines.Count == 0)
+        {
+            return;
+        }
+
+        Camera viewCamera = Camera.main;
+        Vector3 facing = viewCamera != null
+            ? shieldObject.transform.InverseTransformDirection(viewCamera.transform.position - transform.position)
+            : Vector3.forward;
+        if (facing.sqrMagnitude < 0.001f)
+        {
+            facing = Vector3.forward;
+        }
+        facing.Normalize();
+
+        Vector3 tangent = Vector3.Cross(facing, Vector3.up);
+        if (tangent.sqrMagnitude < 0.001f)
+        {
+            tangent = Vector3.Cross(facing, Vector3.right);
+        }
+        tangent.Normalize();
+        Vector3 bitangent = Vector3.Cross(facing, tangent).normalized;
+
+        for (int i = 0; i < shieldCrackLines.Count; i++)
+        {
+            float angle = (i / (float)shieldCrackLines.Count) * Mathf.PI * 2f;
+            Vector3 radial = tangent * Mathf.Cos(angle) + bitangent * Mathf.Sin(angle);
+            LineRenderer crack = shieldCrackLines[i];
+            for (int point = 0; point < crack.positionCount; point++)
+            {
+                float progress = point / (float)(crack.positionCount - 1);
+                float jag = (point % 2 == 0 ? -1f : 1f) * 0.025f;
+                Vector3 surfaceDirection = facing * (0.98f - progress * 0.13f)
+                    + radial * (0.10f + progress * 0.50f)
+                    + tangent * jag;
+                crack.SetPosition(point, surfaceDirection.normalized * 0.505f);
+            }
+        }
+    }
+
+    private void UpdateShieldCrackLines()
+    {
+        for (int i = 0; i < shieldCrackLines.Count; i++)
+        {
+            if (shieldCrackLines[i] != null)
+            {
+                shieldCrackLines[i].enabled = shieldObject != null && shieldObject.activeSelf && i < shieldCrackCount;
+            }
+        }
+    }
+
+    private void UpdateShieldVisual()
+    {
+        bool stillBreaking = shieldVisualIntegrity <= 0f && shieldBreakEndsAt > Time.unscaledTime;
+        bool shouldShow = shieldVisualIntegrity > 0f || stillBreaking;
+        if (shieldObject == null)
+        {
+            if (!shouldShow)
+            {
+                return;
+            }
+            EnsureShieldVisual();
+        }
+
+        if (shieldObject == null)
+        {
+            return;
+        }
+
+        shieldObject.SetActive(shouldShow);
+        if (!shouldShow)
+        {
+            shieldCrackCount = 0;
+            UpdateShieldCrackLines();
+            return;
+        }
+
+        if (shieldMaterial != null)
+        {
+            float integrityRatio = shieldVisualCapacity > 0f
+                ? Mathf.Clamp01(shieldVisualIntegrity / shieldVisualCapacity)
+                : 0f;
+            Color shieldColor = Color.Lerp(
+                new Color(1f, 0.38f, 0.58f, 1f),
+                new Color(0.24f, 0.90f, 1f, 1f),
+                integrityRatio);
+            float alpha = stillBreaking
+                ? 0.20f * Mathf.Clamp01((shieldBreakEndsAt - Time.unscaledTime) / 0.72f)
+                : Mathf.Lerp(0.085f, 0.17f, integrityRatio);
+            shieldMaterial.color = new Color(shieldColor.r, shieldColor.g, shieldColor.b, alpha);
+            if (shieldMaterial.HasProperty("_EmissionColor"))
+            {
+                shieldMaterial.SetColor("_EmissionColor", shieldColor * (0.42f + integrityRatio * 0.85f));
+            }
+        }
+
+        UpdateShieldCrackLines();
+    }
+
+    private static void ConfigureTransparentMaterial(Material material)
+    {
+        if (material == null || !material.HasProperty("_Mode"))
+        {
+            return;
+        }
+
+        material.SetFloat("_Mode", 3f);
+        material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+        material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        material.SetInt("_ZWrite", 0);
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.renderQueue = 3000;
+    }
+
     private void HandleDepleted(CombatHealth depletedHealth)
     {
         if (deathStarted)
@@ -264,6 +557,9 @@ public sealed class CombatFeedback : MonoBehaviour
 
         deathStarted = true;
         warningGlow = 0f;
+        shieldVisualIntegrity = 0f;
+        shieldBreakEndsAt = 0f;
+        UpdateShieldVisual();
         hitFlashEndsAt = Time.unscaledTime + 0.35f;
 
         if (cameraRig != null)
@@ -550,6 +846,8 @@ public sealed class CombatFeedback : MonoBehaviour
         if (health != null)
         {
             health.Damaged -= HandleDamaged;
+            health.Shielded -= HandleShielded;
+            health.ShieldChanged -= HandleShieldChanged;
             health.Depleted -= HandleDepleted;
         }
 
@@ -566,6 +864,18 @@ public sealed class CombatFeedback : MonoBehaviour
         if (particleMaterial != null)
         {
             Destroy(particleMaterial);
+        }
+        if (shieldObject != null)
+        {
+            Destroy(shieldObject);
+        }
+        if (shieldMaterial != null)
+        {
+            Destroy(shieldMaterial);
+        }
+        if (shieldCrackMaterial != null)
+        {
+            Destroy(shieldCrackMaterial);
         }
     }
 }

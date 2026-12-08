@@ -2,21 +2,30 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Small shared health component for the player and combat targets.
+/// Shared health, temporary invulnerability, and durability-based shielding for combat actors.
 /// </summary>
 public sealed class CombatHealth : MonoBehaviour
 {
     [SerializeField, Min(1f)] private float maxHealth = 100f;
 
     private float currentHealth;
+    private float invulnerableUntil;
+    private float shieldIntegrity;
+    private float shieldCapacity;
     private bool initialized;
 
     public float MaxHealth => maxHealth;
     public float CurrentHealth => currentHealth;
     public float NormalizedHealth => maxHealth > 0f ? Mathf.Clamp01(currentHealth / maxHealth) : 0f;
     public bool IsAlive => currentHealth > 0f;
+    public bool IsInvulnerable => Time.time < invulnerableUntil;
+    public bool HasShield => shieldIntegrity > 0f;
+    public float ShieldIntegrity => shieldIntegrity;
+    public float ShieldCapacity => shieldCapacity;
 
     public event Action<CombatHealth, float> Damaged;
+    public event Action<CombatHealth, float, float> Shielded;
+    public event Action<CombatHealth, float, float> ShieldChanged;
     public event Action<CombatHealth> Depleted;
 
     private void Awake()
@@ -40,11 +49,72 @@ public sealed class CombatHealth : MonoBehaviour
         }
     }
 
+    public void GrantTemporaryInvulnerability(float duration)
+    {
+        if (duration > 0f)
+        {
+            invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + duration);
+        }
+    }
+
+    /// <summary>
+    /// Grants a barrier whose integrity is reduced by incoming attack damage. Each hit is
+    /// completely absorbed, so one heavy hit or several lighter hits can break it.
+    /// </summary>
+    public void GrantShield(float capacity)
+    {
+        if (!IsAlive || capacity <= 0f)
+        {
+            return;
+        }
+
+        shieldCapacity = capacity;
+        shieldIntegrity = capacity;
+        Action<CombatHealth, float, float> changed = ShieldChanged;
+        if (changed != null)
+        {
+            changed(this, shieldIntegrity, shieldCapacity);
+        }
+    }
+
+    public void ClearShield()
+    {
+        if (shieldCapacity <= 0f && shieldIntegrity <= 0f)
+        {
+            return;
+        }
+
+        shieldIntegrity = 0f;
+        shieldCapacity = 0f;
+        Action<CombatHealth, float, float> changed = ShieldChanged;
+        if (changed != null)
+        {
+            changed(this, shieldIntegrity, shieldCapacity);
+        }
+    }
+
     public bool TakeDamage(float amount)
     {
-        if (!IsAlive || amount <= 0f)
+        if (!IsAlive || amount <= 0f || IsInvulnerable)
         {
             return false;
+        }
+
+        if (shieldIntegrity > 0f)
+        {
+            shieldIntegrity = Mathf.Max(0f, shieldIntegrity - amount);
+            Action<CombatHealth, float, float> shielded = Shielded;
+            if (shielded != null)
+            {
+                shielded(this, amount, shieldIntegrity);
+            }
+
+            Action<CombatHealth, float, float> changed = ShieldChanged;
+            if (changed != null)
+            {
+                changed(this, shieldIntegrity, shieldCapacity);
+            }
+            return true;
         }
 
         float appliedDamage = Mathf.Min(amount, currentHealth);
