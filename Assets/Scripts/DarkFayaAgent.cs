@@ -556,7 +556,11 @@ public sealed class DarkFayaAgent : MonoBehaviour
         toPlayer.y = 0f;
         if (!IsUsableDirection(toPlayer))
         {
-            toPlayer = transform.forward;
+            toPlayer = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        }
+        if (!IsUsableDirection(toPlayer))
+        {
+            toPlayer = Vector3.forward;
         }
         toPlayer.Normalize();
 
@@ -1949,6 +1953,11 @@ public sealed class DarkFayaAgent : MonoBehaviour
         warningLight.intensity = Mathf.Lerp(warningLight.intensity, targetIntensity, Time.deltaTime * 3.5f);
         warningLight.color = warningColor;
         warningLight.range = storyStage == StoryStage.Observing ? 3.8f : 4.7f;
+    }
+
+    private void SetWarningGlow(float strength)
+    {
+        SetWarningGlow(strength, warningColor);
     }
 
     private void SetWarningGlow(float strength, Color color)
