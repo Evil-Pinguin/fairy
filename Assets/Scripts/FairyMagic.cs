@@ -3,15 +3,15 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Prototype magic abilities: a controllable light orb (2) and a forward energy pulse (4).
-/// Left-click launches or redirects the summoned orb toward the center of the camera view.
+/// Prototype fairy spells: a light orb that can be summoned, thrown, redirected, and recalled,
+/// plus a simple forward-moving magic impulse.
 /// </summary>
-public sealed class FairyAbilities : MonoBehaviour
+public sealed class FairyMagic : MonoBehaviour
 {
+    private const float OrbRadius = 0.18f;
     private const float OrbThrowSpeed = 13f;
     private const float OrbMaxTravelDistance = 18f;
     private const float OrbReturnSpeed = 10f;
-    private const float OrbRadius = 0.18f;
     private const float ImpulseSpeed = 14f;
     private const float ImpulseMaxDistance = 9f;
     private const float ImpulseCooldown = 0.65f;
@@ -258,16 +258,12 @@ public sealed class FairyAbilities : MonoBehaviour
             pulseRenderer.sharedMaterial = pulseMaterial;
         }
 
-        ImpulseEffect effect = new ImpulseEffect
+        impulseEffects.Add(new ImpulseEffect
         {
             Transform = pulse.transform,
             Material = pulseMaterial,
-            Direction = direction,
-            Travelled = 0f,
-            Age = 0f,
-            HitSurface = false
-        };
-        impulseEffects.Add(effect);
+            Direction = direction
+        });
     }
 
     private void UpdateImpulseEffects(float deltaTime)
@@ -314,8 +310,7 @@ public sealed class FairyAbilities : MonoBehaviour
 
             if (effect.Material != null)
             {
-                Color tint = new Color(0.32f, 0.78f, 1f, 0.72f * fade);
-                effect.Material.color = tint;
+                effect.Material.color = new Color(0.32f, 0.78f, 1f, 0.72f * fade);
                 effect.Material.SetColor("_EmissionColor", new Color(0.04f, 0.42f, 1f, fade));
             }
 
@@ -406,14 +401,18 @@ public sealed class FairyAbilities : MonoBehaviour
             return null;
         }
 
-        material.SetFloat("_Mode", 3f);
-        material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-        material.SetInt("_ZWrite", 0);
-        material.DisableKeyword("_ALPHATEST_ON");
-        material.EnableKeyword("_ALPHABLEND_ON");
-        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        material.renderQueue = 3000;
+        if (material.HasProperty("_Mode"))
+        {
+            material.SetFloat("_Mode", 3f);
+            material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            material.SetInt("_ZWrite", 0);
+            material.DisableKeyword("_ALPHATEST_ON");
+            material.EnableKeyword("_ALPHABLEND_ON");
+            material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            material.renderQueue = 3000;
+        }
+
         return material;
     }
 

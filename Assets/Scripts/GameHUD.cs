@@ -7,7 +7,7 @@ public sealed class GameHUD : MonoBehaviour
 {
     [SerializeField] private Player player;
 
-    private FairyAbilities abilities;
+    private FairyMagic abilities;
     private Texture2D panelTexture;
     private Texture2D accentTexture;
     private GUIStyle titleStyle;
@@ -26,7 +26,7 @@ public sealed class GameHUD : MonoBehaviour
 
         if (player != null)
         {
-            abilities = player.GetComponent<FairyAbilities>();
+            abilities = player.GetComponent<FairyMagic>();
         }
 
         panelTexture = MakeTexture(new Color(0.035f, 0.065f, 0.085f, 0.88f));
