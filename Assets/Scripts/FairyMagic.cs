@@ -3,8 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Prototype fairy spells: a light orb that can be summoned, thrown, redirected, and recalled,
-/// plus a simple forward-moving magic impulse.
+/// Prototype fairy spells: a hand-orb, a forward magic impulse, and a chargeable fairy strike.
 /// </summary>
 public sealed class FairyMagic : MonoBehaviour
 {
@@ -15,6 +14,8 @@ public sealed class FairyMagic : MonoBehaviour
     private const float ImpulseSpeed = 14f;
     private const float ImpulseMaxDistance = 9f;
     private const float ImpulseCooldown = 0.65f;
+    private const float ChargedAttackHoldDuration = 1.8f;
+    private const float AttackPoseRecoveryDuration = 0.28f;
 
     private enum OrbMode
     {
@@ -29,9 +30,14 @@ public sealed class FairyMagic : MonoBehaviour
     {
         public Transform Transform;
         public Material Material;
+        public Light Light;
         public Vector3 Direction;
         public float Travelled;
         public float Age;
+        public float Charge;
+        public float InitialWidth;
+        public float Speed;
+        public float MaxDistance;
         public bool HitSurface;
     }
 
@@ -39,6 +45,8 @@ public sealed class FairyMagic : MonoBehaviour
     private readonly List<Material> ownedMaterials = new List<Material>();
 
     private Camera mainCamera;
+    private Player player;
+    private ProceduralHeroine heroine;
     private Transform handAnchor;
     private Transform fallbackHandAnchor;
     private GameObject orbObject;
@@ -50,6 +58,11 @@ public sealed class FairyMagic : MonoBehaviour
     private Vector3 orbHoverPosition;
     private float orbTravelled;
     private float nextImpulseTime;
+    private bool isChargingAttack;
+    private float attackChargeStartedAt;
+    private float chargeVisualAmount;
+    private float attackPoseCharge;
+    private float attackReleasedAt = -1f;
 
     public string OrbStatus
     {
@@ -69,6 +82,8 @@ public sealed class FairyMagic : MonoBehaviour
     private void Awake()
     {
         mainCamera = Camera.main;
+        player = GetComponent<Player>();
+        heroine = GetComponent<ProceduralHeroine>();
 
         GameObject anchorObject = new GameObject("Fairy Orb Hand Anchor");
         fallbackHandAnchor = anchorObject.transform;
@@ -130,9 +145,18 @@ public sealed class FairyMagic : MonoBehaviour
             ToggleOrb();
         }
 
-        if (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4))
+        if (player != null && player.IsFairyFormActive)
         {
-            CastImpulse();
+            UpdateChargedAttack(Time.deltaTime);
+        }
+        else if (isChargingAttack || chargeVisualAmount > 0f || attackReleasedAt >= 0f)
+        {
+            CancelChargedAttack();
+        }
+
+        if (!isChargingAttack && (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4)))
+        {
+            CastImpulse(0f, false);
         }
 
         if (orbSummoned && Input.GetMouseButtonDown(0))
@@ -142,6 +166,79 @@ public sealed class FairyMagic : MonoBehaviour
 
         UpdateOrb(Time.deltaTime);
         UpdateImpulseEffects(Time.deltaTime);
+    }
+
+    private void UpdateChargedAttack(float deltaTime)
+    {
+        if (Input.GetKeyDown(KeyCode.Space) && !isChargingAttack && Time.time >= nextImpulseTime)
+        {
+            isChargingAttack = true;
+            attackChargeStartedAt = Time.time;
+            chargeVisualAmount = 0f;
+            attackReleasedAt = -1f;
+        }
+
+        if (isChargingAttack)
+        {
+            float charge = Mathf.Clamp01((Time.time - attackChargeStartedAt) / ChargedAttackHoldDuration);
+            chargeVisualAmount = Mathf.Lerp(0.12f, 1f, charge);
+            if (heroine != null)
+            {
+                heroine.SetAttackCharge(chargeVisualAmount, Time.time);
+                heroine.SetAttackPose(charge, 0f);
+            }
+
+            if (Input.GetKeyUp(KeyCode.Space))
+            {
+                isChargingAttack = false;
+                attackPoseCharge = charge;
+                attackReleasedAt = Time.time;
+                if (heroine != null) heroine.SetAttackPose(charge, 1f);
+                CastImpulse(Mathf.Lerp(0.25f, 1f, charge), true);
+            }
+        }
+        else if (chargeVisualAmount > 0f)
+        {
+            chargeVisualAmount = Mathf.MoveTowards(chargeVisualAmount, 0f, deltaTime * 4.5f);
+            if (heroine != null)
+            {
+                heroine.SetAttackCharge(chargeVisualAmount, Time.time);
+            }
+        }
+
+        if (heroine != null && !isChargingAttack)
+        {
+            if (attackReleasedAt >= 0f)
+            {
+                float progress = Mathf.Clamp01((Time.time - attackReleasedAt) / AttackPoseRecoveryDuration);
+                float returningCharge = Mathf.Lerp(attackPoseCharge, 0f, progress);
+                float strike = 1f - Mathf.SmoothStep(0f, 1f, progress);
+                heroine.SetAttackPose(returningCharge, strike);
+                if (progress >= 1f)
+                {
+                    attackReleasedAt = -1f;
+                    attackPoseCharge = 0f;
+                    heroine.SetAttackPose(0f, 0f);
+                }
+            }
+            else
+            {
+                heroine.SetAttackPose(0f, 0f);
+            }
+        }
+    }
+
+    private void CancelChargedAttack()
+    {
+        isChargingAttack = false;
+        chargeVisualAmount = 0f;
+        attackPoseCharge = 0f;
+        attackReleasedAt = -1f;
+        if (heroine != null)
+        {
+            heroine.SetAttackCharge(0f, Time.time);
+            heroine.SetAttackPose(0f, 0f);
+        }
     }
 
     private void ToggleOrb()
@@ -263,13 +360,14 @@ public sealed class FairyMagic : MonoBehaviour
         }
     }
 
-    private void CastImpulse()
+    private void CastImpulse(float charge, bool launchFromHand)
     {
         if (Time.time < nextImpulseTime)
         {
             return;
         }
 
+        charge = Mathf.Clamp01(charge);
         nextImpulseTime = Time.time + ImpulseCooldown;
         Vector3 direction = Vector3.ProjectOnPlane(GetAimDirection(), Vector3.up);
         if (direction.sqrMagnitude < 0.001f)
@@ -277,13 +375,18 @@ public sealed class FairyMagic : MonoBehaviour
             direction = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
         }
         direction.Normalize();
-        Vector3 startPosition = transform.position + Vector3.up * 0.98f + direction * 0.68f;
+
+        Vector3 startPosition = launchFromHand && handAnchor != null
+            ? handAnchor.position + direction * 0.24f
+            : transform.position + Vector3.up * 0.98f + direction * 0.68f;
+        float initialWidth = Mathf.Lerp(0.68f, 1.4f, charge);
+        float thickness = Mathf.Lerp(0.12f, 0.22f, charge);
 
         GameObject pulse = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        pulse.name = "Fairy Magic Impulse";
+        pulse.name = charge > 0.35f ? "Charged Fairy Strike" : "Fairy Magic Impulse";
         pulse.transform.position = startPosition;
         pulse.transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
-        pulse.transform.localScale = new Vector3(0.68f, 0.68f, 0.12f);
+        pulse.transform.localScale = new Vector3(initialWidth, initialWidth, thickness);
 
         Collider pulseCollider = pulse.GetComponent<Collider>();
         if (pulseCollider != null)
@@ -291,18 +394,30 @@ public sealed class FairyMagic : MonoBehaviour
             pulseCollider.enabled = false;
         }
 
-        Material pulseMaterial = CreatePulseMaterial();
+        Material pulseMaterial = CreatePulseMaterial(charge);
         Renderer pulseRenderer = pulse.GetComponent<Renderer>();
         if (pulseRenderer != null && pulseMaterial != null)
         {
             pulseRenderer.sharedMaterial = pulseMaterial;
         }
 
+        Light pulseLight = pulse.AddComponent<Light>();
+        pulseLight.type = LightType.Point;
+        pulseLight.color = new Color(0.30f, 0.78f, 1f, 1f);
+        pulseLight.intensity = 1.2f + charge * 4.5f;
+        pulseLight.range = 2.2f + charge * 4.8f;
+        pulseLight.shadows = LightShadows.None;
+
         impulseEffects.Add(new ImpulseEffect
         {
             Transform = pulse.transform,
             Material = pulseMaterial,
-            Direction = direction
+            Light = pulseLight,
+            Direction = direction,
+            Charge = charge,
+            InitialWidth = initialWidth,
+            Speed = Mathf.Lerp(ImpulseSpeed, 22f, charge),
+            MaxDistance = Mathf.Lerp(ImpulseMaxDistance, 15f, charge)
         });
     }
 
@@ -318,7 +433,7 @@ public sealed class FairyMagic : MonoBehaviour
             }
 
             effect.Age += deltaTime;
-            float stepDistance = ImpulseSpeed * deltaTime;
+            float stepDistance = effect.Speed * deltaTime;
 
             if (!effect.HitSurface)
             {
@@ -343,18 +458,25 @@ public sealed class FairyMagic : MonoBehaviour
                 }
             }
 
-            float progress = Mathf.Clamp01(effect.Travelled / ImpulseMaxDistance);
+            float progress = Mathf.Clamp01(effect.Travelled / effect.MaxDistance);
             float fade = 1f - progress;
-            float width = Mathf.Lerp(0.68f, 1.45f, progress);
-            effect.Transform.localScale = new Vector3(width, width, 0.12f);
+            float width = Mathf.Lerp(effect.InitialWidth, 1.45f + effect.Charge * 0.9f, progress);
+            float thickness = Mathf.Lerp(0.12f, 0.22f, effect.Charge);
+            effect.Transform.localScale = new Vector3(width, width, thickness);
 
+            float brightness = 1f + effect.Charge * 1.8f;
             if (effect.Material != null)
             {
-                effect.Material.color = new Color(0.32f, 0.78f, 1f, 0.72f * fade);
-                effect.Material.SetColor("_EmissionColor", new Color(0.04f, 0.42f, 1f, fade));
+                effect.Material.color = new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f * fade);
+                effect.Material.SetColor("_EmissionColor", new Color(0.04f * brightness, 0.42f * brightness, 1f * brightness, fade));
+            }
+            if (effect.Light != null)
+            {
+                effect.Light.intensity = (1.2f + effect.Charge * 4.5f) * fade;
+                effect.Light.range = 2.2f + effect.Charge * 4.8f;
             }
 
-            if (effect.Travelled >= ImpulseMaxDistance || effect.HitSurface || effect.Age >= 1.1f)
+            if (effect.Travelled >= effect.MaxDistance || effect.HitSurface || effect.Age >= 1.1f)
             {
                 ReleaseImpulseEffect(effect, i);
             }
@@ -428,12 +550,13 @@ public sealed class FairyMagic : MonoBehaviour
         orbObject.SetActive(false);
     }
 
-    private Material CreatePulseMaterial()
+    private Material CreatePulseMaterial(float charge)
     {
+        float brightness = 1f + Mathf.Clamp01(charge) * 1.8f;
         Material material = CreateStandardMaterial(
             "Fairy Impulse Material",
-            new Color(0.32f, 0.78f, 1f, 0.72f),
-            new Color(0.08f, 0.48f, 1f, 1f),
+            new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f),
+            new Color(0.08f * brightness, 0.48f * brightness, 1f * brightness, 1f),
             0f,
             0.6f);
         if (material == null)

@@ -14,6 +14,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private readonly List<Mesh> runtimeMeshes = new List<Mesh>();
     private readonly List<LineRenderer> wingVeins = new List<LineRenderer>();
     private readonly List<LineRenderer> armPatterns = new List<LineRenderer>();
+    private readonly List<LineRenderer> chargeAuraRings = new List<LineRenderer>();
 
     private Transform visualRoot;
     private Transform hairRoot;
@@ -33,6 +34,9 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private Material wingMaterial;
     private Material wingLineMaterial;
     private Material armPatternMaterial;
+    private Material chargeAuraMaterial;
+    private Light chargeAuraLight;
+    private float armPoseAmount;
 
     private readonly Color humanOutfitColor = new Color(0.12f, 0.15f, 0.21f, 1f);
     private readonly Color fairyOutfitColor = new Color(0.10f, 0.35f, 0.43f, 1f);
@@ -98,6 +102,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         MakeTransparent(wingMaterial);
         wingLineMaterial = CreateLineMaterial("Heroine - wing filaments");
         armPatternMaterial = CreateLineMaterial("Heroine - awakening sigils");
+        chargeAuraMaterial = CreateLineMaterial("Heroine - charged aura rings");
 
         // Keep local references alive through shared materials on the generated meshes.
         if (skin == null || eyeWhite == null || iris == null || pupil == null || glint == null || boots == null)
@@ -182,6 +187,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         CreateArmPattern(leftArmPivot, -1);
         CreateArmPattern(rightArmPivot, 1);
         CreateWings();
+        CreateChargeAura();
         SetArmPose(0f);
         SetFairyBlend(0f);
         SetWingReveal(0f);
@@ -242,6 +248,38 @@ public sealed class ProceduralHeroine : MonoBehaviour
             armPatterns.Add(pattern);
             bodyRenderers.Add(pattern);
         }
+    }
+
+    private void CreateChargeAura()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            GameObject ringObject = new GameObject("Charged aura orbit " + i);
+            ringObject.transform.SetParent(visualRoot, false);
+            LineRenderer ring = ringObject.AddComponent<LineRenderer>();
+            ring.useWorldSpace = false;
+            ring.loop = true;
+            ring.positionCount = 49;
+            ring.startWidth = 0.018f;
+            ring.endWidth = 0.012f;
+            ring.sharedMaterial = chargeAuraMaterial;
+            ring.startColor = new Color(0.42f, 0.88f, 1f, 0f);
+            ring.endColor = new Color(0.72f, 0.62f, 1f, 0f);
+            ring.shadowCastingMode = ShadowCastingMode.Off;
+            ring.receiveShadows = false;
+            ring.enabled = false;
+            chargeAuraRings.Add(ring);
+        }
+
+        GameObject lightObject = new GameObject("Charged aura light");
+        lightObject.transform.SetParent(visualRoot, false);
+        lightObject.transform.localPosition = new Vector3(0f, 1.05f, 0f);
+        chargeAuraLight = lightObject.AddComponent<Light>();
+        chargeAuraLight.type = LightType.Point;
+        chargeAuraLight.color = new Color(0.28f, 0.76f, 1f, 1f);
+        chargeAuraLight.range = 2.5f;
+        chargeAuraLight.intensity = 0f;
+        chargeAuraLight.shadows = LightShadows.None;
     }
 
     private void CreateWings()
@@ -425,6 +463,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     public void SetArmPose(float openAmount)
     {
         float pose = Mathf.Clamp01(openAmount);
+        armPoseAmount = pose;
         if (leftArmPivot != null)
         {
             float leftAngle = Mathf.Lerp(-7f, -134f, pose);
@@ -435,6 +474,104 @@ public sealed class ProceduralHeroine : MonoBehaviour
         {
             float rightAngle = Mathf.Lerp(7f, 125f, pose);
             rightArmPivot.localRotation = Quaternion.Euler(0f, 0f, rightAngle);
+        }
+    }
+
+    public void SetAttackPose(float chargeAmount, float strikeAmount)
+    {
+        if (rightArmPivot == null) return;
+
+        float charge = Mathf.Clamp01(chargeAmount);
+        float strike = Mathf.Clamp01(strikeAmount);
+        float baseAngle = Mathf.Lerp(7f, 125f, armPoseAmount);
+        float chargedAngle = baseAngle + 12f * charge;
+        float finalAngle = Mathf.Lerp(chargedAngle, 58f, strike);
+        rightArmPivot.localRotation = Quaternion.Euler(0f, 0f, finalAngle);
+    }
+
+    public void SetAttackCharge(float amount, float time)
+    {
+        float charge = Mathf.Clamp01(amount);
+        float pulse = 0.88f + 0.12f * Mathf.Sin(time * 10f);
+
+        for (int i = 0; i < chargeAuraRings.Count; i++)
+        {
+            LineRenderer ring = chargeAuraRings[i];
+            if (ring == null) continue;
+            ring.enabled = charge > 0.015f;
+            if (!ring.enabled) continue;
+
+            float alpha = charge * pulse;
+            ring.startWidth = 0.014f + 0.026f * charge;
+            ring.endWidth = 0.010f + 0.018f * charge;
+            ring.startColor = new Color(0.38f + 0.30f * charge, 0.82f + 0.16f * charge, 1f, alpha);
+            ring.endColor = new Color(0.62f + 0.22f * charge, 0.55f + 0.24f * charge, 1f, alpha * 0.42f);
+
+            float baseRadius = i == 1 ? 0.64f : (i == 0 ? 0.48f : 0.43f);
+            float centerY = i == 0 ? 0.36f : (i == 1 ? 1.02f : 1.66f);
+            float orbitDirection = i == 1 ? -1f : 1f;
+            for (int point = 0; point < ring.positionCount; point++)
+            {
+                float p = point / (float)(ring.positionCount - 1);
+                float angle = p * Mathf.PI * 2f + time * orbitDirection * (1.1f + charge * 1.7f) + i * 2.1f;
+                float wave = Mathf.Sin(angle * 2.5f + time * 2.8f) * charge;
+                float radius = baseRadius + 0.075f * wave;
+                float y = centerY + 0.055f * Mathf.Sin(angle * 1.8f - time * 3.2f) * charge;
+                ring.SetPosition(point, new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * (radius * 0.72f)));
+            }
+        }
+
+        if (chargeAuraLight != null)
+        {
+            chargeAuraLight.intensity = charge * (2.0f + pulse * 2.4f);
+            chargeAuraLight.range = 2.5f + charge * 4.5f;
+            chargeAuraLight.color = Color.Lerp(new Color(0.28f, 0.76f, 1f, 1f), new Color(0.78f, 0.91f, 1f, 1f), charge);
+        }
+
+        float brightness = 1f + charge * 2.6f;
+        if (chestGemMaterial != null)
+        {
+            chestGemMaterial.SetColor("_EmissionColor", new Color(0.05f * brightness, 0.52f * brightness, 0.76f * brightness, 1f));
+        }
+        if (outfitMaterial != null)
+        {
+            outfitMaterial.SetColor("_EmissionColor", new Color(0.035f + 0.025f * charge, 0.22f + 0.13f * charge, 0.31f + 0.19f * charge, 1f));
+        }
+        if (fairyLayerMaterial != null)
+        {
+            fairyLayerMaterial.SetColor("_EmissionColor", new Color(0.12f * brightness, 0.62f * brightness, 0.82f * brightness, 1f));
+        }
+        if (hairMaterial != null)
+        {
+            hairMaterial.SetColor("_EmissionColor", new Color(0.04f + 0.025f * charge, 0.10f + 0.10f * charge, 0.24f + 0.28f * charge, 1f));
+        }
+        if (hairHighlightMaterial != null)
+        {
+            hairHighlightMaterial.SetColor("_EmissionColor", new Color(0.10f + 0.06f * charge, 0.28f + 0.18f * charge, 0.52f + 0.34f * charge, 1f));
+        }
+        if (trimMaterial != null)
+        {
+            trimMaterial.SetColor("_EmissionColor", new Color(0.06f + 0.04f * charge, 0.20f + 0.16f * charge, 0.30f + 0.24f * charge, 1f));
+        }
+        if (wingMaterial != null)
+        {
+            wingMaterial.SetColor("_EmissionColor", new Color(0.08f * brightness, 0.44f * brightness, 0.72f * brightness, 1f));
+        }
+        for (int i = 0; i < wingVeins.Count; i++)
+        {
+            LineRenderer vein = wingVeins[i];
+            if (vein == null) continue;
+            float intensity = 1f + charge * 1.4f;
+            vein.startColor = new Color(0.45f * intensity, 0.95f * intensity, 1f, 0.95f);
+            vein.endColor = new Color(0.58f * intensity, 0.72f * intensity, 1f, 0.2f);
+        }
+        for (int i = 0; i < armPatterns.Count; i++)
+        {
+            LineRenderer pattern = armPatterns[i];
+            if (pattern == null) continue;
+            float intensity = 1f + charge * 1.4f;
+            pattern.startColor = new Color(0.46f * intensity, 0.94f * intensity, 1f, 1f);
+            pattern.endColor = new Color(0.72f * intensity, 0.63f * intensity, 1f, 0.48f);
         }
     }
 

@@ -51,18 +51,20 @@ public sealed class GameHUD : MonoBehaviour
 
         Rect statusRect = new Rect(Screen.width - 244f, margin, 220f, 74f);
         DrawPanel(statusRect);
-        Color stateColor = player.IsFlying
+        Color stateColor = player.IsFlying || player.IsFairyFormActive
             ? new Color(0.43f, 0.96f, 0.84f, 1f)
             : new Color(0.83f, 0.88f, 0.88f, 1f);
         GUI.color = stateColor;
         GUI.DrawTexture(new Rect(statusRect.x + 16f, statusRect.y + 17f, 9f, 9f), accentTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 9f, 170f, 26f),
-            player.IsFlying ? "В ПОЛЁТЕ" : "НА ЗЕМЛЕ", statusStyle);
+        string formStatus = player.IsFlying
+            ? "В ПОЛЁТЕ"
+            : player.IsFairyFormActive ? "ФОРМА ФЕИ" : "ФОРМА ЧЕЛОВЕКА";
+        GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 9f, 170f, 26f), formStatus, statusStyle);
         GUI.Label(new Rect(statusRect.x + 36f, statusRect.y + 40f, 172f, 20f),
             "ШАР: " + (abilities != null ? abilities.OrbStatus : "—"), captionStyle);
 
-        const float controlsWidth = 390f;
+        const float controlsWidth = 420f;
         const float controlsHeight = 245f;
         Rect controlsRect = new Rect(margin, Screen.height - controlsHeight - margin, controlsWidth, controlsHeight);
         DrawPanel(controlsRect);
@@ -70,9 +72,9 @@ public sealed class GameHUD : MonoBehaviour
 
         DrawControlRow(controlsRect, 40f, "W A S D", "передвижение");
         DrawControlRow(controlsRect, 59f, "SHIFT", "ускорение");
-        DrawControlRow(controlsRect, 78f, "TAB", "взлёт / посадка");
-        DrawControlRow(controlsRect, 97f, "SPACE", "прыжок / вверх в полёте");
-        DrawControlRow(controlsRect, 116f, "CTRL", "вниз в полёте");
+        DrawControlRow(controlsRect, 78f, "TAB", "полёт доступен только фее");
+        DrawControlRow(controlsRect, 97f, "E / CTRL", "вверх / вниз в полёте");
+        DrawControlRow(controlsRect, 116f, "SPACE", "прыжок / держать, отпустить — удар");
         DrawControlRow(controlsRect, 135f, "ПКМ + мышь", "обзор камеры");
         DrawControlRow(controlsRect, 154f, "2", "призвать / убрать шар");
         DrawControlRow(controlsRect, 173f, "ЛКМ", "бросить / направить шар");
@@ -89,7 +91,7 @@ public sealed class GameHUD : MonoBehaviour
     private void DrawControlRow(Rect panel, float y, string key, string description)
     {
         GUI.Label(new Rect(panel.x + 18f, panel.y + y, 115f, 20f), key, keyStyle);
-        GUI.Label(new Rect(panel.x + 133f, panel.y + y, 245f, 20f), description, valueStyle);
+        GUI.Label(new Rect(panel.x + 133f, panel.y + y, 275f, 20f), description, valueStyle);
     }
 
     private void EnsureStyles()

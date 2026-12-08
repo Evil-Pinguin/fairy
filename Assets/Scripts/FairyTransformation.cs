@@ -242,6 +242,7 @@ public sealed class FairyTransformation : MonoBehaviour
             ambientMotes.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
+        if (player != null) player.SetFairyFormActive(true);
         if (characterController != null) characterController.enabled = controllerWasEnabled;
         if (player != null) player.enabled = playerWasEnabled;
         if (fairyMagic != null) fairyMagic.enabled = magicWasEnabled;

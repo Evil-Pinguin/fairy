@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Small third-person controller for the fairy-world prototype.
-/// WASD moves, Shift sprints, Space jumps (or rises while flying), and Tab toggles flight.
+/// WASD moves and Shift sprints. Humans jump with Space; fairies charge attacks with Space and fly with Tab/E/Ctrl.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public sealed class Player : MonoBehaviour
@@ -25,8 +25,10 @@ public sealed class Player : MonoBehaviour
     private Vector3 visualRestPosition;
     private float verticalVelocity;
     private bool isFlying;
+    private bool isFairyFormActive;
 
     public bool IsFlying => isFlying;
+    public bool IsFairyFormActive => isFairyFormActive;
     public bool IsGrounded => controller != null && controller.isGrounded;
     public Transform VisualRoot => visualRoot;
 
@@ -39,6 +41,16 @@ public sealed class Player : MonoBehaviour
 
         visualRoot = root;
         visualRestPosition = visualRoot.localPosition;
+    }
+
+    public void SetFairyFormActive(bool active)
+    {
+        isFairyFormActive = active;
+        if (!isFairyFormActive && isFlying)
+        {
+            isFlying = false;
+            verticalVelocity = -2f;
+        }
     }
 
     private void Awake()
@@ -119,7 +131,7 @@ public sealed class Player : MonoBehaviour
             verticalVelocity = -2f;
         }
 
-        if (grounded && Input.GetKeyDown(KeyCode.Space))
+        if (!isFairyFormActive && grounded && Input.GetKeyDown(KeyCode.Space))
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * 2f * gravity);
         }
@@ -136,7 +148,7 @@ public sealed class Player : MonoBehaviour
     private void MoveInFlight(Vector3 moveDirection)
     {
         float verticalInput = 0f;
-        if (Input.GetKey(KeyCode.Space))
+        if (Input.GetKey(KeyCode.E))
         {
             verticalInput += 1f;
         }
@@ -153,6 +165,12 @@ public sealed class Player : MonoBehaviour
 
     private void ToggleFlight()
     {
+        if (!isFairyFormActive)
+        {
+            isFlying = false;
+            return;
+        }
+
         isFlying = !isFlying;
         verticalVelocity = isFlying ? 0f : -2f;
     }
