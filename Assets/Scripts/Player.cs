@@ -7,6 +7,25 @@ using UnityEngine;
 [RequireComponent(typeof(CharacterController))]
 public sealed class Player : MonoBehaviour
 {
+    public struct MotionSnapshot
+    {
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public Vector3 Velocity;
+        public Vector3 VisualLocalPosition;
+        public Quaternion VisualLocalRotation;
+        public bool IsFlying;
+        public bool IsFairyFormActive;
+        public bool IsGrounded;
+        public bool IsWalking;
+        public bool IsSprinting;
+        public bool IsJumping;
+        public bool IsDodging;
+        public float LocomotionCycle;
+        public float LocomotionSpeed;
+        public float FlightPoseBlend;
+    }
+
     [Header("Movement")]
     [SerializeField] private float walkSpeed = 4.8f;
     [SerializeField] private float sprintSpeed = 7.4f;
@@ -91,6 +110,37 @@ public sealed class Player : MonoBehaviour
     public bool IsFairyFormActive => isFairyFormActive;
     public bool IsGrounded => controller != null && controller.isGrounded;
     public Transform VisualRoot => visualRoot;
+
+    public MotionSnapshot CaptureMotionSnapshot()
+    {
+        Vector3 velocity = controller != null ? controller.velocity : Vector3.zero;
+        Vector3 planarVelocity = velocity;
+        planarVelocity.y = 0f;
+        bool grounded = controller != null && controller.isGrounded;
+        bool walking = !isFlying && grounded && planarVelocity.sqrMagnitude > 0.04f;
+        float animationCycle = locomotionState != null
+            ? Mathf.Repeat(locomotionState.normalizedTime, 1f)
+            : Mathf.Repeat(Time.time, 1f);
+
+        return new MotionSnapshot
+        {
+            Position = transform.position,
+            Rotation = transform.rotation,
+            Velocity = velocity,
+            VisualLocalPosition = visualRoot != null ? visualRoot.localPosition : Vector3.zero,
+            VisualLocalRotation = visualRoot != null ? visualRoot.localRotation : Quaternion.identity,
+            IsFlying = isFlying,
+            IsFairyFormActive = isFairyFormActive,
+            IsGrounded = grounded,
+            IsWalking = walking,
+            IsSprinting = walking && IsSprintKeyHeld(),
+            IsJumping = !isFlying && !grounded && velocity.y > 0.05f,
+            IsDodging = isDodging,
+            LocomotionCycle = animationCycle,
+            LocomotionSpeed = locomotionAnimationSpeed,
+            FlightPoseBlend = flightPoseBlend
+        };
+    }
 
     public void SetVisualRoot(Transform root)
     {

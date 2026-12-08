@@ -12,6 +12,7 @@ public sealed class CombatHealth : MonoBehaviour
     private float invulnerableUntil;
     private float shieldIntegrity;
     private float shieldCapacity;
+    private bool damageEnabled = true;
     private bool initialized;
 
     public float MaxHealth => maxHealth;
@@ -19,6 +20,7 @@ public sealed class CombatHealth : MonoBehaviour
     public float NormalizedHealth => maxHealth > 0f ? Mathf.Clamp01(currentHealth / maxHealth) : 0f;
     public bool IsAlive => currentHealth > 0f;
     public bool IsInvulnerable => Time.time < invulnerableUntil;
+    public bool IsDamageEnabled => damageEnabled;
     public bool HasShield => shieldIntegrity > 0f;
     public float ShieldIntegrity => shieldIntegrity;
     public float ShieldCapacity => shieldCapacity;
@@ -55,6 +57,11 @@ public sealed class CombatHealth : MonoBehaviour
         {
             invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + duration);
         }
+    }
+
+    public void SetDamageEnabled(bool enabled)
+    {
+        damageEnabled = enabled;
     }
 
     /// <summary>
@@ -95,7 +102,7 @@ public sealed class CombatHealth : MonoBehaviour
 
     public bool TakeDamage(float amount)
     {
-        if (!IsAlive || amount <= 0f || IsInvulnerable)
+        if (!damageEnabled || !IsAlive || amount <= 0f || IsInvulnerable)
         {
             return false;
         }

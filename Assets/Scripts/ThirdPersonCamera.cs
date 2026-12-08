@@ -160,9 +160,12 @@ public sealed class ThirdPersonCamera : MonoBehaviour
         if (lockOnTarget != null)
         {
             EnemyAgent enemyAgent = lockOnTarget.GetComponent<EnemyAgent>();
+            DarkFayaAgent darkFayaAgent = lockOnTarget.GetComponent<DarkFayaAgent>();
             Vector3 targetFocusPoint = enemyAgent != null
                 ? enemyAgent.FocusPoint
-                : lockOnTarget.position + Vector3.up * 1.2f;
+                : (darkFayaAgent != null
+                    ? darkFayaAgent.FocusPoint
+                    : lockOnTarget.position + Vector3.up * 1.2f);
             float separation = Vector3.Distance(playerFocusPoint, targetFocusPoint);
 
             // Bias the pivot toward the enemy without losing the player from the frame.

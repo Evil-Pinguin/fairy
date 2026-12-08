@@ -17,6 +17,9 @@ public sealed class FairyWorld : MonoBehaviour
     private readonly List<Vector3> moteStartPositions = new List<Vector3>();
     private Transform groveRoot;
     private Material moteMaterial;
+    private float darkFayaCorruption;
+    private readonly Color moteBaseColor = new Color(0.92f, 0.84f, 0.57f, 1f);
+    private readonly Color moteBaseEmission = new Color(0.72f, 0.40f, 0.08f, 1f);
 
     private void Awake()
     {
@@ -29,8 +32,14 @@ public sealed class FairyWorld : MonoBehaviour
         }
     }
 
+    public void SetDarkFayaCorruption(float strength)
+    {
+        darkFayaCorruption = Mathf.Clamp01(strength);
+    }
+
     private void Update()
     {
+        float corruption = Mathf.Clamp01(darkFayaCorruption);
         for (int i = 0; i < motes.Count; i++)
         {
             if (motes[i] == null)
@@ -40,8 +49,24 @@ public sealed class FairyWorld : MonoBehaviour
 
             float phase = i * 0.83f;
             Vector3 origin = moteStartPositions[i];
-            motes[i].position = origin + Vector3.up * (Mathf.Sin(Time.time * 1.4f + phase) * 0.22f);
-            motes[i].Rotate(0f, 34f * Time.deltaTime, 0f, Space.Self);
+            Vector3 erraticDrift = new Vector3(
+                Mathf.Sin(Time.time * (2.8f + i * 0.07f) + phase) * 0.38f,
+                Mathf.Sin(Time.time * 4.1f + phase * 1.7f) * 0.24f,
+                Mathf.Cos(Time.time * (3.1f + i * 0.05f) + phase) * 0.38f) * corruption;
+            float bob = Mathf.Sin(Time.time * Mathf.Lerp(1.4f, 3.6f, corruption) + phase) * Mathf.Lerp(0.22f, 0.38f, corruption);
+            motes[i].position = origin + Vector3.up * bob + erraticDrift;
+            motes[i].Rotate(0f, Mathf.Lerp(34f, 190f, corruption) * Time.deltaTime, 0f, Space.Self);
+        }
+
+        if (moteMaterial != null)
+        {
+            Color shadowColor = new Color(0.20f, 0.07f, 0.34f, 1f);
+            Color shadowEmission = new Color(0.31f, 0.015f, 0.62f, 1f);
+            moteMaterial.color = Color.Lerp(moteBaseColor, shadowColor, corruption);
+            if (moteMaterial.HasProperty("_EmissionColor"))
+            {
+                moteMaterial.SetColor("_EmissionColor", Color.Lerp(moteBaseEmission, shadowEmission, corruption));
+            }
         }
     }
 

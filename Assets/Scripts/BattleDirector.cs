@@ -52,6 +52,33 @@ public sealed class BattleDirector : MonoBehaviour
     public bool IsEnemyDefeated => enemyDefeated;
     public string CutsceneCaption => cutsceneCaption;
 
+    public bool SuspendBattle()
+    {
+        if (!battleActive || enemy == null || enemyHealth == null || !enemyHealth.IsAlive ||
+            playerHealth == null || !playerHealth.IsAlive)
+        {
+            return false;
+        }
+
+        battleActive = false;
+        enemy.SetCombatActive(false);
+        enemyHealth.SetDamageEnabled(false);
+        return true;
+    }
+
+    public void ResumeBattle()
+    {
+        if (enemy == null || enemyHealth == null || !enemyHealth.IsAlive ||
+            playerHealth == null || !playerHealth.IsAlive || enemyDefeated || playerDefeated)
+        {
+            return;
+        }
+
+        enemyHealth.SetDamageEnabled(true);
+        battleActive = true;
+        enemy.SetCombatActive(true);
+    }
+
     private void Awake()
     {
         if (player == null)

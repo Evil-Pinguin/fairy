@@ -11,6 +11,7 @@ public sealed class GameHUD : MonoBehaviour
 
     private FairyMagic abilities;
     private BattleDirector battleDirector;
+    private DarkFayaEncounter darkFayaEncounter;
     private TargetLockOn targetLockOn;
     private CombatHealth playerHealth;
     private float battleOutcomeVisibleUntil;
@@ -53,16 +54,24 @@ public sealed class GameHUD : MonoBehaviour
             targetLockOn = player.GetComponent<TargetLockOn>();
         }
         battleDirector = FindObjectOfType<BattleDirector>();
+        darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
     }
 
     private void Update()
     {
-        if (battleOutcomeTimerStarted || battleDirector == null)
+        if (darkFayaEncounter == null)
+        {
+            darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        }
+        if (battleOutcomeTimerStarted)
         {
             return;
         }
 
-        if (battleDirector.IsPlayerDefeated || battleDirector.IsEnemyDefeated)
+        bool battleFinished = battleDirector != null &&
+            (battleDirector.IsPlayerDefeated || battleDirector.IsEnemyDefeated);
+        bool darkFayaFinished = darkFayaEncounter != null && darkFayaEncounter.IsOutcomeVisible;
+        if (battleFinished || darkFayaFinished)
         {
             battleOutcomeTimerStarted = true;
             battleOutcomeVisibleUntil = Time.unscaledTime + BattleOutcomeDisplaySeconds;
@@ -119,10 +128,13 @@ public sealed class GameHUD : MonoBehaviour
             captionStyle);
 
         DrawEnemyHealthBar();
+        DrawDarkFayaHealthBar();
         DrawTargetLockMarker();
         DrawCombatWarning();
-        bool outcomeVisible = battleOutcomeTimerStarted && Time.unscaledTime < battleOutcomeVisibleUntil;
-        bool cutscenePlaying = battleDirector != null && battleDirector.IsCutscenePlaying;
+        bool outcomeVisible = (battleOutcomeTimerStarted && Time.unscaledTime < battleOutcomeVisibleUntil) ||
+            (darkFayaEncounter != null && darkFayaEncounter.IsOutcomeVisible);
+        bool cutscenePlaying = (battleDirector != null && battleDirector.IsCutscenePlaying) ||
+            (darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying);
         if (cutscenePlaying)
         {
             DrawCutsceneCaption(margin);
@@ -164,6 +176,11 @@ public sealed class GameHUD : MonoBehaviour
 
     private void DrawEnemyHealthBar()
     {
+        if (darkFayaEncounter != null && darkFayaEncounter.IsEncounterStarted &&
+            (battleDirector == null || !battleDirector.IsBattleActive))
+        {
+            return;
+        }
         if (battleDirector == null || battleDirector.Enemy == null || battleDirector.EnemyHealth == null || !battleDirector.EnemyHealth.IsAlive)
         {
             return;
@@ -193,6 +210,37 @@ public sealed class GameHUD : MonoBehaviour
             battleDirector.EnemyHealth.NormalizedHealth, new Color(0.97f, 0.40f, 0.61f, 1f));
     }
 
+    private void DrawDarkFayaHealthBar()
+    {
+        DarkFayaAgent darkBoss = darkFayaEncounter != null ? darkFayaEncounter.ActiveBoss : null;
+        if (darkBoss == null || darkBoss.Health == null || !darkBoss.Health.IsAlive || !darkBoss.IsCombatActive)
+        {
+            return;
+        }
+
+        Camera viewCamera = Camera.main;
+        if (viewCamera == null)
+        {
+            return;
+        }
+        Vector3 screenPoint = viewCamera.WorldToScreenPoint(darkBoss.HealthBarAnchor);
+        if (screenPoint.z <= 0f || screenPoint.x < 0f || screenPoint.x > Screen.width ||
+            screenPoint.y < 0f || screenPoint.y > Screen.height)
+        {
+            return;
+        }
+
+        float panelWidth = Mathf.Min(170f, Mathf.Max(1f, Screen.width - 16f));
+        float panelX = Mathf.Clamp(screenPoint.x - panelWidth * 0.5f, 8f, Mathf.Max(8f, Screen.width - panelWidth - 8f));
+        float panelY = Mathf.Clamp(Screen.height - screenPoint.y - 38f, 8f, Mathf.Max(8f, Screen.height - 44f));
+        Rect panel = new Rect(panelX, panelY, panelWidth, 36f);
+        DrawPanel(panel);
+        string title = darkBoss.IsPhaseTwo ? "DARK FAYA  ·  ФАЗА II" : "DARK FAYA";
+        GUI.Label(new Rect(panel.x + 7f, panel.y + 1f, Mathf.Max(0f, panel.width - 14f), 17f), title, enemyNameStyle);
+        DrawHealthTrack(new Rect(panel.x + 10f, panel.y + 22f, Mathf.Max(0f, panel.width - 20f), 8f),
+            darkBoss.Health.NormalizedHealth, new Color(0.80f, 0.17f, 0.92f, 1f));
+    }
+
     private void DrawTargetLockMarker()
     {
         if (targetLockOn == null && player != null)
@@ -200,24 +248,28 @@ public sealed class GameHUD : MonoBehaviour
             targetLockOn = player.GetComponent<TargetLockOn>();
         }
 
-        EnemyAgent targetEnemy = targetLockOn != null ? targetLockOn.CurrentTarget : null;
+        Transform lockedTransform = targetLockOn != null ? targetLockOn.CurrentTargetTransform : null;
+        DarkFayaAgent lockedDarkBoss = targetLockOn != null ? targetLockOn.CurrentDarkTarget : null;
+        bool isDarkTarget = lockedDarkBoss != null;
         Camera viewCamera = Camera.main;
         if (viewCamera == null)
         {
             return;
         }
 
-        bool battleInProgress = battleDirector != null && battleDirector.IsBattleActive;
+        bool battleInProgress = (battleDirector != null && battleDirector.IsBattleActive) ||
+            (darkFayaEncounter != null && darkFayaEncounter.IsBossFightActive);
         if (battleInProgress)
         {
-            DrawAimCrosshair(targetEnemy != null);
+            DrawAimCrosshair(lockedTransform != null);
         }
-        if (targetEnemy == null)
+        if (lockedTransform == null)
         {
             return;
         }
 
-        Vector3 screenPoint = viewCamera.WorldToScreenPoint(targetEnemy.FocusPoint);
+        Vector3 focusPoint = targetLockOn.CurrentTargetFocusPoint;
+        Vector3 screenPoint = viewCamera.WorldToScreenPoint(focusPoint);
         if (screenPoint.z <= 0f || screenPoint.x < 0f || screenPoint.x > Screen.width ||
             screenPoint.y < 0f || screenPoint.y > Screen.height)
         {
@@ -231,7 +283,9 @@ public sealed class GameHUD : MonoBehaviour
         const float inset = 8f;
         float pulse = 0.80f + 0.20f * Mathf.Sin(Time.unscaledTime * 8f);
         Color previousColor = GUI.color;
-        GUI.color = new Color(1f, 0.40f, 0.61f, pulse);
+        GUI.color = isDarkTarget
+            ? new Color(0.94f, 0.20f, 0.92f, pulse)
+            : new Color(1f, 0.40f, 0.61f, pulse);
 
         GUI.DrawTexture(new Rect(x - inset - segmentLength, y - inset - thickness * 0.5f, segmentLength, thickness), accentTexture);
         GUI.DrawTexture(new Rect(x - inset - thickness * 0.5f, y - inset, thickness, segmentLength), accentTexture);
@@ -243,14 +297,18 @@ public sealed class GameHUD : MonoBehaviour
         GUI.DrawTexture(new Rect(x + inset - thickness * 0.5f, y + inset - segmentLength, thickness, segmentLength), accentTexture);
 
         targetLockStyle.fontSize = Screen.height < 420f ? 8 : 10;
-        GUI.Label(new Rect(x - 76f, y + inset + segmentLength + 2f, 152f, 18f), "ЦЕЛЬ ЗАХВАЧЕНА", targetLockStyle);
+        GUI.Label(new Rect(x - 76f, y + inset + segmentLength + 2f, 152f, 18f),
+            isDarkTarget ? "ТЕНЬ ЗАХВАЧЕНА" : "ЦЕЛЬ ЗАХВАЧЕНА", targetLockStyle);
         GUI.color = previousColor;
     }
 
     private void DrawCombatWarning()
     {
         EnemyAgent enemy = battleDirector != null ? battleDirector.Enemy : null;
-        if (enemy == null || !enemy.IsAreaAttackWarning)
+        DarkFayaAgent darkBoss = darkFayaEncounter != null ? darkFayaEncounter.ActiveBoss : null;
+        bool darkWarning = darkBoss != null && darkBoss.IsAttackWarning;
+        bool enemyWarning = enemy != null && enemy.IsAreaAttackWarning;
+        if (!darkWarning && !enemyWarning)
         {
             return;
         }
@@ -262,11 +320,17 @@ public sealed class GameHUD : MonoBehaviour
         DrawPanel(panel);
         cinematicTitleStyle.fontSize = width < 340f ? 10 : 14;
         Color previousTextColor = cinematicTitleStyle.normal.textColor;
-        cinematicTitleStyle.normal.textColor = new Color(1f, 0.52f, 0.48f, 1f);
+        cinematicTitleStyle.normal.textColor = darkWarning
+            ? new Color(1f, 0.45f, 0.92f, 1f)
+            : new Color(1f, 0.52f, 0.48f, 1f);
         float pulse = 0.82f + 0.18f * Mathf.Sin(Time.unscaledTime * 12f);
         Color previousColor = GUI.color;
-        GUI.color = new Color(1f, 0.78f, 0.74f, pulse);
-        string warning = "МОЩНЫЙ УДАР — ВЫЙДИТЕ ИЗ КРАСНОЙ ЗОНЫ  " + enemy.AreaAttackWarningRemaining.ToString("0.0") + "с";
+        GUI.color = darkWarning
+            ? new Color(1f, 0.78f, 1f, pulse)
+            : new Color(1f, 0.78f, 0.74f, pulse);
+        string warning = darkWarning
+            ? "DARK FAYA ГОТОВИТ ТЕНЕВОЙ УДАР — УКЛОНИТЕСЬ  " + darkBoss.AttackWarningRemaining.ToString("0.0") + "с"
+            : "МОЩНЫЙ УДАР — ВЫЙДИТЕ ИЗ КРАСНОЙ ЗОНЫ  " + enemy.AreaAttackWarningRemaining.ToString("0.0") + "с";
         GUI.Label(new Rect(panel.x + 10f, panel.y + 4f, panel.width - 20f, panel.height - 8f), warning, cinematicTitleStyle);
         GUI.color = previousColor;
         cinematicTitleStyle.normal.textColor = previousTextColor;
@@ -309,9 +373,14 @@ public sealed class GameHUD : MonoBehaviour
     private void DrawCutsceneCaption(float margin)
     {
         cinematicTitleStyle.fontSize = Screen.height < 420f ? 14 : 16;
-        string caption = battleDirector.CutsceneCaption;
-        string subtitle = caption == "FAYA" ? "ПРИГОТОВЬСЯ К БОЮ" : "НОВАЯ УГРОЗА";
-        float width = Mathf.Min(350f, Screen.width - 2f * margin);
+        bool darkCutscene = darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying;
+        string caption = darkCutscene
+            ? darkFayaEncounter.CutsceneCaption
+            : (battleDirector != null ? battleDirector.CutsceneCaption : string.Empty);
+        string subtitle = darkCutscene
+            ? "ТЁМНОЕ ОТРАЖЕНИЕ ПРОБУДИЛОСЬ"
+            : (caption == "FAYA" ? "ПРИГОТОВЬСЯ К БОЮ" : "НОВАЯ УГРОЗА");
+        float width = Mathf.Min(390f, Screen.width - 2f * margin);
         Rect panel = new Rect((Screen.width - width) * 0.5f, Screen.height - 91f, width, 58f);
         DrawPanel(panel);
         GUI.Label(new Rect(panel.x + 12f, panel.y + 4f, panel.width - 24f, 27f), caption, cinematicTitleStyle);
@@ -320,8 +389,19 @@ public sealed class GameHUD : MonoBehaviour
 
     private void DrawBattleOutcome(float margin)
     {
-        string title = battleDirector.IsEnemyDefeated ? "MISS GALAXY ПОВЕРЖЕНА" : "FAYA ПОВЕРЖЕНА";
-        string subtitle = battleDirector.IsEnemyDefeated ? "ПОБЕДА" : "БОЙ ОКОНЧЕН";
+        bool darkOutcome = darkFayaEncounter != null && darkFayaEncounter.IsOutcomeVisible;
+        string title;
+        string subtitle;
+        if (darkOutcome)
+        {
+            title = darkFayaEncounter.IsBossDefeated ? "DARK FAYA ПОВЕРЖЕНА" : "FAYA ПОВЕРЖЕНА";
+            subtitle = darkFayaEncounter.IsBossDefeated ? "ПОБЕДА" : "БОЙ ОКОНЧЕН";
+        }
+        else
+        {
+            title = battleDirector != null && battleDirector.IsEnemyDefeated ? "MISS GALAXY ПОВЕРЖЕНА" : "FAYA ПОВЕРЖЕНА";
+            subtitle = battleDirector != null && battleDirector.IsEnemyDefeated ? "ПОБЕДА" : "БОЙ ОКОНЧЕН";
+        }
         float width = Mathf.Min(390f, Screen.width - 2f * margin);
         Rect panel = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.5f - 38f, width, 76f);
         cinematicTitleStyle.fontSize = width < 350f ? 12 : 16;

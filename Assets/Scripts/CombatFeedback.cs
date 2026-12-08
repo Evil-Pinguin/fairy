@@ -100,6 +100,11 @@ public sealed class CombatFeedback : MonoBehaviour
         dissolveOnDeath = shouldDissolve;
     }
 
+    public void RefreshRendererCache()
+    {
+        CacheRenderers();
+    }
+
     public void SetWarningGlow(float strength, Color color)
     {
         warningGlow = deathStarted ? 0f : Mathf.Clamp01(strength);

@@ -30,16 +30,19 @@ public sealed class TargetLockOn : MonoBehaviour
     private Player player;
     private Camera viewCamera;
     private BattleDirector battleDirector;
+    private DarkFayaEncounter darkFayaEncounter;
     private ThirdPersonCamera cameraRig;
     private EnemyAgent lockedTarget;
+    private DarkFayaAgent lockedDarkTarget;
 
-    public EnemyAgent CurrentTarget
-    {
-        get
-        {
-            return IsValidTarget(lockedTarget) ? lockedTarget : null;
-        }
-    }
+    public EnemyAgent CurrentTarget => IsValidTarget(lockedTarget) ? lockedTarget : null;
+    public DarkFayaAgent CurrentDarkTarget => IsValidDarkTarget(lockedDarkTarget) ? lockedDarkTarget : null;
+    public Transform CurrentTargetTransform => CurrentTarget != null
+        ? CurrentTarget.transform
+        : (CurrentDarkTarget != null ? CurrentDarkTarget.transform : null);
+    public Vector3 CurrentTargetFocusPoint => CurrentTarget != null
+        ? CurrentTarget.FocusPoint
+        : (CurrentDarkTarget != null ? CurrentDarkTarget.FocusPoint : Vector3.zero);
 
     public void Initialize(BattleDirector director, ThirdPersonCamera thirdPersonCamera)
     {
@@ -54,6 +57,10 @@ public sealed class TargetLockOn : MonoBehaviour
         if (battleDirector == null)
         {
             battleDirector = FindObjectOfType<BattleDirector>();
+        }
+        if (darkFayaEncounter == null)
+        {
+            darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
         }
         if (cameraRig == null)
         {
@@ -71,6 +78,10 @@ public sealed class TargetLockOn : MonoBehaviour
         {
             battleDirector = FindObjectOfType<BattleDirector>();
         }
+        if (darkFayaEncounter == null)
+        {
+            darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        }
         if (cameraRig == null)
         {
             cameraRig = FindObjectOfType<ThirdPersonCamera>();
@@ -86,6 +97,45 @@ public sealed class TargetLockOn : MonoBehaviour
         if (battleDirector == null)
         {
             battleDirector = FindObjectOfType<BattleDirector>();
+        }
+        if (darkFayaEncounter == null)
+        {
+            darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        }
+
+        if (darkFayaEncounter != null && darkFayaEncounter.IsBossFightActive)
+        {
+            DarkFayaAgent darkTarget = darkFayaEncounter.ActiveBoss;
+            if (viewCamera == null || !IsValidDarkTarget(darkTarget))
+            {
+                SetDarkTarget(null);
+                return;
+            }
+
+            if (CurrentDarkTarget != null)
+            {
+                if (lockedDarkTarget != darkTarget || !CanKeepDarkTarget(lockedDarkTarget))
+                {
+                    SetDarkTarget(null);
+                }
+                return;
+            }
+
+            if (CurrentTarget != null)
+            {
+                SetTarget(null);
+            }
+            DarkFayaAgent darkCandidate = AcquireDarkTarget(darkTarget);
+            if (darkCandidate != null)
+            {
+                SetDarkTarget(darkCandidate);
+            }
+            return;
+        }
+
+        if (lockedDarkTarget != null)
+        {
+            SetDarkTarget(null);
         }
 
         EnemyAgent encounterTarget = battleDirector != null ? battleDirector.Enemy : null;
@@ -121,13 +171,13 @@ public sealed class TargetLockOn : MonoBehaviour
             direction = Vector3.forward;
         }
 
-        EnemyAgent targetEnemy = CurrentTarget;
-        if (targetEnemy == null)
+        Transform targetTransform = CurrentTargetTransform;
+        if (targetTransform == null)
         {
             return direction;
         }
 
-        Vector3 toTarget = targetEnemy.FocusPoint - origin;
+        Vector3 toTarget = CurrentTargetFocusPoint - origin;
         if (!IsUsableDirection(toTarget))
         {
             return direction;
@@ -191,6 +241,75 @@ public sealed class TargetLockOn : MonoBehaviour
         return null;
     }
 
+    private DarkFayaAgent AcquireDarkTarget(DarkFayaAgent encounterTarget)
+    {
+        Ray aimRay = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        int hitCount = Physics.SphereCastNonAlloc(
+            aimRay,
+            acquireSphereRadius,
+            hitBuffer,
+            maxLockDistance,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+
+        Array.Sort(hitBuffer, 0, hitCount, HitDistanceComparer.Instance);
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider hitCollider = hitBuffer[i].collider;
+            if (hitCollider == null || IsPlayerCollider(hitCollider))
+            {
+                continue;
+            }
+
+            DarkFayaAgent hitBoss = hitCollider.GetComponentInParent<DarkFayaAgent>();
+            if (hitBoss == encounterTarget && IsValidDarkTarget(hitBoss))
+            {
+                return hitBoss;
+            }
+            return null;
+        }
+        return null;
+    }
+
+    private bool CanKeepDarkTarget(DarkFayaAgent targetBoss)
+    {
+        if (!IsValidDarkTarget(targetBoss) || viewCamera == null)
+        {
+            return false;
+        }
+
+        Vector3 toTarget = targetBoss.FocusPoint - viewCamera.transform.position;
+        if (!IsUsableDirection(toTarget))
+        {
+            return false;
+        }
+        float distance = toTarget.magnitude;
+        if (float.IsNaN(distance) || float.IsInfinity(distance) || distance < 0.01f || distance > maxLockDistance ||
+            Vector3.Angle(viewCamera.transform.forward, toTarget) > releaseAngle)
+        {
+            return false;
+        }
+
+        int hitCount = Physics.RaycastNonAlloc(
+            viewCamera.transform.position,
+            toTarget.normalized,
+            hitBuffer,
+            distance + 0.15f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+        Array.Sort(hitBuffer, 0, hitCount, HitDistanceComparer.Instance);
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider hitCollider = hitBuffer[i].collider;
+            if (hitCollider == null || IsPlayerCollider(hitCollider))
+            {
+                continue;
+            }
+            return hitCollider.GetComponentInParent<DarkFayaAgent>() == targetBoss;
+        }
+        return false;
+    }
+
     private bool CanKeepTarget(EnemyAgent targetEnemy)
     {
         if (!IsValidTarget(targetEnemy) || viewCamera == null)
@@ -239,6 +358,11 @@ public sealed class TargetLockOn : MonoBehaviour
         return targetEnemy != null && targetEnemy.Health != null && targetEnemy.Health.IsAlive;
     }
 
+    private bool IsValidDarkTarget(DarkFayaAgent targetBoss)
+    {
+        return targetBoss != null && targetBoss.IsCombatActive && targetBoss.Health != null && targetBoss.Health.IsAlive;
+    }
+
     private bool IsPlayerCollider(Collider candidate)
     {
         return player != null && candidate.GetComponentInParent<Player>() == player;
@@ -246,19 +370,40 @@ public sealed class TargetLockOn : MonoBehaviour
 
     private void SetTarget(EnemyAgent targetEnemy)
     {
-        if (lockedTarget == targetEnemy)
+        if (lockedTarget == targetEnemy && lockedDarkTarget == null)
         {
             return;
         }
 
         lockedTarget = targetEnemy;
+        lockedDarkTarget = null;
+        UpdateCameraLockTarget();
+    }
+
+    private void SetDarkTarget(DarkFayaAgent targetBoss)
+    {
+        if (lockedDarkTarget == targetBoss && lockedTarget == null)
+        {
+            return;
+        }
+
+        lockedDarkTarget = targetBoss;
+        lockedTarget = null;
+        UpdateCameraLockTarget();
+    }
+
+    private void UpdateCameraLockTarget()
+    {
         if (cameraRig == null)
         {
             cameraRig = FindObjectOfType<ThirdPersonCamera>();
         }
         if (cameraRig != null)
         {
-            cameraRig.SetLockOnTarget(lockedTarget != null ? lockedTarget.transform : null);
+            Transform targetTransform = lockedTarget != null
+                ? lockedTarget.transform
+                : (lockedDarkTarget != null ? lockedDarkTarget.transform : null);
+            cameraRig.SetLockOnTarget(targetTransform);
         }
     }
 
