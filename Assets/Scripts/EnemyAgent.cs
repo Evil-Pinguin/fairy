@@ -82,6 +82,7 @@ public sealed class EnemyAgent : MonoBehaviour
     private bool phaseTwo;
     private bool bodyHiddenForTeleport;
     private bool attackDamageApplied;
+    private bool walkSetupDiagnosticIssued;
     private float nextContactAttackTime;
     private float nextTeleportTime;
     private float nextProjectileTime;
@@ -170,7 +171,44 @@ public sealed class EnemyAgent : MonoBehaviour
         combatFeedback = GetComponent<CombatFeedback>();
         CacheModelParts();
         EnsureBodyCollider();
+        ReportWalkSetupIfNeeded();
         PlayWalkAnimation();
+    }
+
+    private void ReportWalkSetupIfNeeded()
+    {
+        if (walkSetupDiagnosticIssued)
+        {
+            return;
+        }
+        walkSetupDiagnosticIssued = true;
+
+        if (importedWalkClip == null)
+        {
+            Debug.LogWarning("MISS GALAXY has no walk AnimationClip assigned in BattleDirector.", this);
+            return;
+        }
+        if (importedWalkClip.length <= 0f)
+        {
+            Debug.LogWarning("MISS GALAXY walk clip '" + importedWalkClip.name + "' has no duration.", importedWalkClip);
+            return;
+        }
+        if (importedWalkClip.legacy && legacyAnimation == null)
+        {
+            Debug.LogWarning("MISS GALAXY walk clip is Legacy, but no Animation component is available.", this);
+            return;
+        }
+        if (!importedWalkClip.legacy && animator == null)
+        {
+            Debug.LogWarning("MISS GALAXY walk clip is non-Legacy, but no Animator is available for the Playables output.", this);
+            return;
+        }
+        if (!importedWalkClip.legacy && (animator.avatar == null || !animator.avatar.isValid))
+        {
+            Debug.LogWarning(
+                "MISS GALAXY's non-Legacy walk clip is assigned to an Animator with no valid Avatar. Generic clips can work without one; for a Humanoid clip, assign a valid Avatar to the FBX model.",
+                this);
+        }
     }
 
     public void SetCombatActive(bool active)
@@ -1135,9 +1173,17 @@ public sealed class EnemyAgent : MonoBehaviour
     {
         legacyAnimation = GetComponentInChildren<Animation>(true);
         animator = GetComponentInChildren<Animator>(true);
+        if (animator == null && importedWalkClip != null && !importedWalkClip.legacy &&
+            GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
+        {
+            // Imported FBX model instances do not always carry an Animator component. The
+            // serialized walk clip is a non-legacy clip, so provide the target needed by Playables.
+            animator = gameObject.AddComponent<Animator>();
+        }
         if (animator != null)
         {
             animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         }
 
         if (legacyAnimation == null && importedWalkClip != null && importedWalkClip.legacy)

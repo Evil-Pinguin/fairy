@@ -435,6 +435,10 @@ GameObject:
   - component: {fileID: 1200003}
   - component: {fileID: 1200004}
   - component: {fileID: 1200005}
+  - component: {fileID: 1200006}
+  - component: {fileID: 1200007}
+  - component: {fileID: 1200008}
+  - component: {fileID: 1200009}
   m_Layer: 0
   m_Name: Fairy World Systems
   m_TagString: Untagged
@@ -501,11 +505,74 @@ MonoBehaviour:
   reactionRadius: 3
   playerMaxHealth: 100
   enemyMaxHealth: 100
+  encounterEnemyId: miss_galaxy
   enemyCloseupDuration: 2
   playerCloseupDuration: 3
   enemyShotDistance: 3.25
   playerShotDistance: 2.65
   closeupFieldOfView: 43
+--- !u!114 &1200006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1200001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab76d3bd1a3c429d96593cbf62a86225, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  questDefinitions: []
+--- !u!114 &1200007
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1200001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e38b93bcc3454f49ba0b9bdfcd6bda89, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  npcObjectName: charTelimia_007
+  npcId: charTelimia_007
+  npcDisplayName: ТЕЛИМИЯ
+  dialogueResourcePath: Dialogues/TelimiaDialogue
+  defaultInteractionRadius: 2.6
+  player: {fileID: 1100004}
+  questManager: {fileID: 1200006}
+  dialogueUI: {fileID: 1200008}
+  questJournalUI: {fileID: 1200009}
+--- !u!114 &1200008
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1200001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 826959efa9b648b68e619c7880ba051b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  charactersPerSecond: 38
+--- !u!114 &1200009
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1200001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8cd13b869ec4177afde54358139cdd7, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  toggleKey: 106
+  questManager: {fileID: 1200006}
+  dialogueManager: {fileID: 1200007}
 --- !u!1001 &46976113
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -1,0 +1,365 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c67d7b31bd584f3e940aab51167930e2, type: 3}
+  m_Name: TelimiaDialogue
+  m_EditorClassIdentifier:
+  npcId: charTelimia_007
+  defaultEntryNodeId: intro
+  entryPoints:
+  - nodeId: completed
+    condition:
+      type: 2
+      npcFlag:
+      requiredFlagValue: 1
+      questId: hunt_miss_galaxy
+      requiredQuestStatus: 3
+      objectiveId:
+      requiredObjectiveCompleted: 1
+  - nodeId: failed
+    condition:
+      type: 2
+      npcFlag:
+      requiredFlagValue: 1
+      questId: hunt_miss_galaxy
+      requiredQuestStatus: 4
+      objectiveId:
+      requiredObjectiveCompleted: 1
+  - nodeId: return_ready
+    condition:
+      type: 3
+      npcFlag:
+      requiredFlagValue: 1
+      questId: hunt_miss_galaxy
+      requiredQuestStatus: 2
+      objectiveId: defeat_miss_galaxy
+      requiredObjectiveCompleted: 1
+  - nodeId: boss_found
+    condition:
+      type: 3
+      npcFlag:
+      requiredFlagValue: 1
+      questId: hunt_miss_galaxy
+      requiredQuestStatus: 2
+      objectiveId: discover_miss_galaxy
+      requiredObjectiveCompleted: 1
+  - nodeId: quest_active
+    condition:
+      type: 2
+      npcFlag:
+      requiredFlagValue: 1
+      questId: hunt_miss_galaxy
+      requiredQuestStatus: 2
+      objectiveId:
+      requiredObjectiveCompleted: 1
+  - nodeId: offer_available
+    condition:
+      type: 2
+      npcFlag:
+      requiredFlagValue: 1
+      questId: hunt_miss_galaxy
+      requiredQuestStatus: 1
+      objectiveId:
+      requiredObjectiveCompleted: 1
+  - nodeId: intro_repeat
+    condition:
+      type: 1
+      npcFlag: met
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+  nodes:
+  - nodeId: intro
+    speakerName: ТЕЛИМИЯ
+    text: У меня есть след MISS GALAXY. Чтобы остановить её, нужно обнаружить противницу в зоне, победить её в настоящем бою и затем вернуться ко мне.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices:
+    - text: Я возьмусь за это.
+      nextNodeId: offer
+      action:
+        type: 1
+        questId: hunt_miss_galaxy
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Не сейчас.
+      nextNodeId: declined
+      action:
+        type: 4
+        questId:
+        objectiveId:
+        npcFlag: offer_declined
+        flagValue: 1
+  - nodeId: intro_repeat
+    speakerName: ТЕЛИМИЯ
+    text: След MISS GALAXY всё ещё не проверен. Если готова заняться этим, я внесу задание в журнал.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices:
+    - text: Расскажи, что нужно сделать.
+      nextNodeId: offer
+      action:
+        type: 1
+        questId: hunt_miss_galaxy
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Я вернусь позже.
+      nextNodeId: declined
+      action:
+        type: 4
+        questId:
+        objectiveId:
+        npcFlag: offer_declined
+        flagValue: 1
+  - nodeId: offer
+    speakerName: ТЕЛИМИЯ
+    text: "Задание «Охота на MISS GALAXY»: найди её, вступи в бой и победи. Журнал отметит обнаружение и победу только по фактическим событиям игры."
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices:
+    - text: Принять задание.
+      nextNodeId: accepted
+      action:
+        type: 2
+        questId: hunt_miss_galaxy
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Пока отложить.
+      nextNodeId: declined
+      action:
+        type: 3
+        questId: hunt_miss_galaxy
+        objectiveId:
+        npcFlag: offer_declined
+        flagValue: 1
+  - nodeId: offer_available
+    speakerName: ТЕЛИМИЯ
+    text: Задание «Охота на MISS GALAXY» всё ещё доступно. Прими его, когда будешь готова.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices:
+    - text: Принять задание.
+      nextNodeId: accepted
+      action:
+        type: 2
+        questId: hunt_miss_galaxy
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Не сейчас.
+      nextNodeId: declined
+      action:
+        type: 3
+        questId: hunt_miss_galaxy
+        objectiveId:
+        npcFlag: offer_declined
+        flagValue: 1
+  - nodeId: declined
+    speakerName: ТЕЛИМИЯ
+    text: Хорошо. Я буду здесь, если решишь взяться за это дело.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: accepted
+    speakerName: ТЕЛИМИЯ
+    text: Задание принято и добавлено в журнал. Продолжай исследовать осквернённую зону; возвращайся после победы над MISS GALAXY.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: quest_active
+    speakerName: ТЕЛИМИЯ
+    text: Пока нет подтверждения, что MISS GALAXY обнаружена. Цель в журнале обновится, когда начнётся реальная встреча.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: boss_found
+    speakerName: ТЕЛИМИЯ
+    text: Встреча с MISS GALAXY обнаружена. Одолей её в бою; после подтверждённой победы возвращайся ко мне.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: return_ready
+    speakerName: ТЕЛИМИЯ
+    text: Поражение MISS GALAXY подтверждено. Ты выполнила задание и вернулась — спасибо за помощь.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: completed
+    speakerName: ТЕЛИМИЯ
+    text: Спасибо, что остановила MISS GALAXY. Подтверждение победы и твоего возвращения сохранено в журнале.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: failed
+    speakerName: ТЕЛИМИЯ
+    text: Это задание больше не активно. Проверь состояние журнала перед тем, как продолжать.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []

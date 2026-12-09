@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -13,6 +14,7 @@ public sealed class BattleDirector : MonoBehaviour
     [SerializeField, Min(0.1f)] private float reactionRadius = 3f;
     [SerializeField, Min(1f)] private float playerMaxHealth = 100f;
     [SerializeField, Min(1f)] private float enemyMaxHealth = 100f;
+    [SerializeField] private string encounterEnemyId = "miss_galaxy";
 
     [Header("Intro shots")]
     [SerializeField, Min(0.1f)] private float enemyCloseupDuration = 2f;
@@ -51,6 +53,11 @@ public sealed class BattleDirector : MonoBehaviour
     public bool IsPlayerDefeated => playerDefeated;
     public bool IsEnemyDefeated => enemyDefeated;
     public string CutsceneCaption => cutsceneCaption;
+    public string EncounterEnemyId => string.IsNullOrEmpty(encounterEnemyId) ? "miss_galaxy" : encounterEnemyId;
+    public bool HasEncounterStarted => encounterTriggered;
+
+    public event Action<string> EnemyDiscovered;
+    public event Action<string> EnemyDefeated;
 
     public bool SuspendBattle()
     {
@@ -177,6 +184,11 @@ public sealed class BattleDirector : MonoBehaviour
     private IEnumerator PlayEncounterIntro()
     {
         encounterTriggered = true;
+        Action<string> discoveredHandler = EnemyDiscovered;
+        if (discoveredHandler != null)
+        {
+            discoveredHandler(EncounterEnemyId);
+        }
         introPlaying = true;
         battleActive = false;
         cutsceneCaption = "МИСС ГАЛАКТИКА";
@@ -378,6 +390,11 @@ public sealed class BattleDirector : MonoBehaviour
     {
         enemyDefeated = true;
         battleActive = false;
+        Action<string> defeatedHandler = EnemyDefeated;
+        if (defeatedHandler != null)
+        {
+            defeatedHandler(EncounterEnemyId);
+        }
         if (enemy != null)
         {
             enemy.SetCombatActive(false);

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6194b975bcbd4db698704bd05186bf7b, type: 3}
+  m_Name: HuntMissGalaxy
+  m_EditorClassIdentifier:
+  questId: hunt_miss_galaxy
+  title: Охота на MISS GALAXY
+  description: Найдите MISS GALAXY, вступите в настоящий бой и вернитесь к ТЕЛИМИИ. Цели отмечаются только после подтверждённых игровых событий.
+  giverNpcId: charTelimia_007
+  giverDisplayName: ТЕЛИМИЯ
+  initialStatus: 0
+  objectives:
+  - objectiveId: talk_to_telimia
+    description: Поговорить с ТЕЛИМИЕЙ и принять задание.
+    eventId: npc.conversation
+    eventSourceId: charTelimia_007
+    requiredObjectiveIds: []
+  - objectiveId: discover_miss_galaxy
+    description: Обнаружить MISS GALAXY в осквернённой зоне.
+    eventId: battle.enemy.discovered
+    eventSourceId: miss_galaxy
+    requiredObjectiveIds:
+    - talk_to_telimia
+  - objectiveId: defeat_miss_galaxy
+    description: Победить MISS GALAXY в бою.
+    eventId: battle.enemy.defeated
+    eventSourceId: miss_galaxy
+    requiredObjectiveIds:
+    - discover_miss_galaxy
+  - objectiveId: return_to_telimia
+    description: Вернуться к ТЕЛИМИИ после победы.
+    eventId: npc.conversation
+    eventSourceId: charTelimia_007
+    requiredObjectiveIds:
+    - defeat_miss_galaxy
+  rewards: []
