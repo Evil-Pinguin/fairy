@@ -50,6 +50,7 @@ public sealed class Player : MonoBehaviour
 
     [Header("Visual")]
     [SerializeField] private Transform visualRoot;
+    [SerializeField] private string characterName = "Фая";
 
     [Header("Flight Pose")]
     [SerializeField, Range(0.5f, 8f)] private float flightPoseBlendSpeed = 3.5f;
@@ -96,6 +97,7 @@ public sealed class Player : MonoBehaviour
     private float locomotionAnimationSpeed = 1f;
     private bool isFlying;
     private bool isFairyFormActive;
+    private bool isAnnaFormActive;
     private bool isJogging;
     private bool isDodging;
     private Vector3 dodgeDirection;
@@ -108,6 +110,8 @@ public sealed class Player : MonoBehaviour
     public bool IsDodgeReady => Time.time >= nextDodgeTime;
     public float DodgeCooldownRemaining => Mathf.Max(0f, nextDodgeTime - Time.time);
     public bool IsFairyFormActive => isFairyFormActive;
+    public bool IsAnnaFormActive => isAnnaFormActive;
+    public string CharacterName => characterName;
     public bool IsGrounded => controller != null && controller.isGrounded;
     public Transform VisualRoot => visualRoot;
 
@@ -149,10 +153,32 @@ public sealed class Player : MonoBehaviour
             return;
         }
 
+        if (visualRoot != null && visualRoot != root)
+        {
+            if (walkAnimation != null)
+            {
+                walkAnimation.Stop();
+            }
+            visualRoot.gameObject.SetActive(false);
+        }
+
         visualRoot = root;
+        if (!visualRoot.gameObject.activeSelf)
+        {
+            visualRoot.gameObject.SetActive(true);
+        }
         visualRestPosition = visualRoot.localPosition;
         visualRestRotation = visualRoot.localRotation;
         CacheWalkAnimation();
+    }
+
+    public void SetCharacterForm(string displayName, bool annaFormActive)
+    {
+        if (!string.IsNullOrWhiteSpace(displayName))
+        {
+            characterName = displayName;
+        }
+        isAnnaFormActive = annaFormActive;
     }
 
     public void SetFairyFormActive(bool active)

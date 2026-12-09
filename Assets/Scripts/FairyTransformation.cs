@@ -5,11 +5,13 @@ using UnityEngine.Rendering;
 
 /// <summary>
 /// Ten-second, real-time transformation sequence for the FAYA prototype.
-/// Press T to play it. The imported player rig stays in place while the fairy effects unfold around it.
+/// Press T to play it. A pink aura conceals the starting form before the Anna rig is revealed.
 /// </summary>
 public sealed class FairyTransformation : MonoBehaviour
 {
     private const float SequenceDuration = 10f;
+    private const float AnnaRevealTime = 7.28f;
+    private const string AnnaSceneObjectName = "Animation_Walking_withSkin (1)";
     // Keep the heroine framed over her right shoulder during the magic strike.
     private const float EndingCameraOrbit = 0.22f;
 
@@ -22,6 +24,7 @@ public sealed class FairyTransformation : MonoBehaviour
     private CharacterController characterController;
     private FairyMagic fairyMagic;
     private ProceduralHeroine heroine;
+    private Transform annaVisualRoot;
     private GameHUD hud;
     private ThirdPersonCamera cameraRig;
     private Camera viewCamera;
@@ -42,6 +45,7 @@ public sealed class FairyTransformation : MonoBehaviour
 
     private bool isPlaying;
     private bool hasTransformed;
+    private bool hasSwitchedToAnna;
     private bool atmosphereCaptured;
     private bool originalFogEnabled;
     private FogMode originalFogMode;
@@ -69,6 +73,15 @@ public sealed class FairyTransformation : MonoBehaviour
         hud = FindObjectOfType<GameHUD>();
         cameraRig = FindObjectOfType<ThirdPersonCamera>();
         viewCamera = Camera.main;
+        annaVisualRoot = FindAnnaSceneVisual();
+        if (annaVisualRoot != null && (player == null || player.VisualRoot != annaVisualRoot))
+        {
+            annaVisualRoot.gameObject.SetActive(false);
+        }
+        else if (annaVisualRoot == null)
+        {
+            Debug.LogWarning("FairyTransformation could not find the Anna model '" + AnnaSceneObjectName + "' in the loaded scene.", this);
+        }
         BuildEffects();
     }
 
@@ -83,6 +96,84 @@ public sealed class FairyTransformation : MonoBehaviour
         {
             fairyMagic.SetHandAnchor(heroine.RightPalmAnchor);
         }
+    }
+
+    private Transform FindAnnaSceneVisual()
+    {
+        GameObject directMatch = GameObject.Find(AnnaSceneObjectName);
+        if (directMatch != null)
+        {
+            return directMatch.transform;
+        }
+
+        Transform[] sceneTransforms = FindObjectsOfType<Transform>(true);
+        for (int i = 0; i < sceneTransforms.Length; i++)
+        {
+            if (sceneTransforms[i] != null &&
+                string.Equals(sceneTransforms[i].name, AnnaSceneObjectName, System.StringComparison.OrdinalIgnoreCase))
+            {
+                return sceneTransforms[i];
+            }
+        }
+
+        return null;
+    }
+
+    private bool RevealAnnaForm()
+    {
+        if (annaVisualRoot == null)
+        {
+            Debug.LogError("Anna cannot appear because her scene model is missing.", this);
+            return false;
+        }
+
+        if (heroine != null)
+        {
+            heroine.SetCharacterVisible(false);
+        }
+
+        annaVisualRoot.SetParent(transform, false);
+        annaVisualRoot.localPosition = Vector3.zero;
+        annaVisualRoot.localRotation = Quaternion.identity;
+        annaVisualRoot.gameObject.name = "Анна";
+
+        if (player != null)
+        {
+            player.SetVisualRoot(annaVisualRoot);
+            player.SetCharacterForm("Анна", true);
+        }
+
+        if (fairyMagic != null)
+        {
+            fairyMagic.SetHandAnchor(FindOrCreateAnnaHandAnchor(annaVisualRoot));
+        }
+
+        return true;
+    }
+
+    private Transform FindOrCreateAnnaHandAnchor(Transform annaRoot)
+    {
+        Transform rightHand = null;
+        Transform[] bones = annaRoot.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < bones.Length; i++)
+        {
+            string boneName = bones[i].name;
+            int separator = Mathf.Max(boneName.LastIndexOf(':'), boneName.LastIndexOf('_'));
+            string shortName = separator >= 0 ? boneName.Substring(separator + 1) : boneName;
+            if (string.Equals(shortName, "RightHand", System.StringComparison.OrdinalIgnoreCase))
+            {
+                rightHand = bones[i];
+                break;
+            }
+        }
+
+        GameObject anchorObject = new GameObject("Anna - Right Palm Magic Anchor");
+        Transform anchor = anchorObject.transform;
+        anchor.SetParent(rightHand != null ? rightHand : annaRoot, false);
+        anchor.localPosition = rightHand != null
+            ? new Vector3(0f, 0.015f, 0.025f)
+            : new Vector3(0.32f, 1.05f, 0.08f);
+        return anchor;
     }
 
     private void Update()
@@ -139,6 +230,7 @@ public sealed class FairyTransformation : MonoBehaviour
 
         float elapsed = 0f;
         bool burstEmitted = false;
+        bool annaRevealAttempted = false;
         while (elapsed < SequenceDuration)
         {
             float t = elapsed;
@@ -196,10 +288,16 @@ public sealed class FairyTransformation : MonoBehaviour
                 burstEmitted = true;
             }
 
-            if (heroine != null)
+            if (heroine != null && !hasSwitchedToAnna)
             {
-                bool hideInFlash = t >= 6.68f && t <= 6.98f;
-                heroine.SetCharacterVisible(!hideInFlash);
+                bool hiddenByPinkAura = t >= 6.68f && t <= AnnaRevealTime;
+                heroine.SetCharacterVisible(!hiddenByPinkAura);
+            }
+
+            if (!annaRevealAttempted && t >= AnnaRevealTime)
+            {
+                annaRevealAttempted = true;
+                hasSwitchedToAnna = RevealAnnaForm();
             }
 
             if (viewCamera != null)
@@ -217,7 +315,7 @@ public sealed class FairyTransformation : MonoBehaviour
         transform.rotation = startingRotation;
         if (heroine != null)
         {
-            heroine.SetCharacterVisible(true);
+            heroine.SetCharacterVisible(!hasSwitchedToAnna);
             heroine.SetFairyBlend(1f);
             heroine.SetWingReveal(1f);
             heroine.SetArmPose(1f);
@@ -256,10 +354,10 @@ public sealed class FairyTransformation : MonoBehaviour
         fxRoot = fxObject.transform;
         fxRoot.SetParent(transform, false);
 
-        lineMaterial = CreateLineMaterial("FAYA - cold silver filaments");
+        lineMaterial = CreateLineMaterial("FAYA - pink aura filaments");
         particleMaterial = CreateParticleMaterial();
-        coreMaterial = CreateStandardMaterial("FAYA - awakening heart", new Color(0.28f, 0.78f, 0.92f, 1f), new Color(0.08f, 0.56f, 0.86f, 1f));
-        flashMaterial = CreateStandardMaterial("FAYA - transformation flash", new Color(0.8f, 0.94f, 1f, 0f), new Color(0.55f, 0.82f, 1.5f, 1f));
+        coreMaterial = CreateStandardMaterial("FAYA - awakening heart", new Color(0.96f, 0.22f, 0.56f, 1f), new Color(1.1f, 0.04f, 0.36f, 1f));
+        flashMaterial = CreateStandardMaterial("FAYA - pink transformation aura", new Color(1f, 0.58f, 0.82f, 0f), new Color(1.35f, 0.16f, 0.72f, 1f));
         MakeTransparent(flashMaterial);
 
         CreateMagicCircle();
@@ -354,7 +452,7 @@ public sealed class FairyTransformation : MonoBehaviour
             float glow = Mathf.Sin(clamped * Mathf.PI);
             float height = Mathf.Lerp(0.18f, 1.82f, clamped);
             float radius = i == 0 ? 0.48f : 0.56f;
-            Color tint = i == 0 ? new Color(0.74f, 0.96f, 1f) : new Color(0.57f, 0.64f, 1f);
+            Color tint = i == 0 ? new Color(1f, 0.38f, 0.70f) : new Color(0.78f, 0.45f, 1f);
             band.startColor = new Color(tint.r, tint.g, tint.b, glow * 0.95f);
             band.endColor = new Color(tint.r, tint.g, tint.b, glow * 0.35f);
 
@@ -377,8 +475,8 @@ public sealed class FairyTransformation : MonoBehaviour
         line.startWidth = width;
         line.endWidth = width * 0.46f;
         line.sharedMaterial = lineMaterial;
-        line.startColor = new Color(0.55f, 0.86f, 1f, 0f);
-        line.endColor = new Color(0.36f, 0.60f, 1f, 0f);
+        line.startColor = new Color(1f, 0.48f, 0.76f, 0f);
+        line.endColor = new Color(0.78f, 0.38f, 1f, 0f);
         line.shadowCastingMode = ShadowCastingMode.Off;
         line.receiveShadows = false;
         return line;
@@ -401,7 +499,7 @@ public sealed class FairyTransformation : MonoBehaviour
         }
         coreLight = core.AddComponent<Light>();
         coreLight.type = LightType.Point;
-        coreLight.color = new Color(0.28f, 0.75f, 1f, 1f);
+        coreLight.color = new Color(1f, 0.20f, 0.58f, 1f);
         coreLight.range = 8f;
         coreLight.intensity = 0f;
         coreLight.shadows = LightShadows.None;
@@ -441,7 +539,7 @@ public sealed class FairyTransformation : MonoBehaviour
         main.startLifetime = looping ? new ParticleSystem.MinMaxCurve(2.0f, 4.0f) : new ParticleSystem.MinMaxCurve(0.55f, 1.35f);
         main.startSpeed = looping ? new ParticleSystem.MinMaxCurve(0.08f, 0.42f) : new ParticleSystem.MinMaxCurve(1.6f, 4.2f);
         main.startSize = looping ? new ParticleSystem.MinMaxCurve(0.018f, 0.075f) : new ParticleSystem.MinMaxCurve(0.025f, 0.085f);
-        main.startColor = new Color(0.52f, 0.83f, 1f, 0.88f);
+        main.startColor = new Color(1f, 0.48f, 0.76f, 0.90f);
 
         ParticleSystem.EmissionModule emission = particles.emission;
         emission.rateOverTime = 0f;
@@ -455,7 +553,7 @@ public sealed class FairyTransformation : MonoBehaviour
         colorOverLifetime.enabled = true;
         Gradient fade = new Gradient();
         fade.SetKeys(
-            new[] { new GradientColorKey(new Color(0.50f, 0.82f, 1f), 0f), new GradientColorKey(new Color(0.73f, 0.66f, 1f), 1f) },
+            new[] { new GradientColorKey(new Color(1f, 0.40f, 0.70f), 0f), new GradientColorKey(new Color(0.77f, 0.52f, 1f), 1f) },
             new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.88f, 0.18f), new GradientAlphaKey(0.55f, 0.72f), new GradientAlphaKey(0f, 1f) });
         colorOverLifetime.color = new ParticleSystem.MinMaxGradient(fade);
 
@@ -487,7 +585,7 @@ public sealed class FairyTransformation : MonoBehaviour
         if (coreMaterial != null)
         {
             float glow = awakening * (0.5f + heartbeat * 1.4f) * lingeringGlow;
-            coreMaterial.SetColor("_EmissionColor", new Color(0.08f, 0.58f, 1.2f, glow));
+            coreMaterial.SetColor("_EmissionColor", new Color(1.1f, 0.06f, 0.42f, glow));
         }
         if (coreLight != null)
         {
@@ -510,8 +608,8 @@ public sealed class FairyTransformation : MonoBehaviour
 
         if (flashMaterial != null)
         {
-            flashMaterial.color = new Color(0.72f, 0.91f, 1f, 0.42f * strength);
-            flashMaterial.SetColor("_EmissionColor", new Color(0.38f, 0.75f, 1.4f, 2.2f * strength));
+            flashMaterial.color = new Color(1f, 0.48f, 0.76f, 0.46f * strength);
+            flashMaterial.SetColor("_EmissionColor", new Color(1.4f, 0.10f, 0.66f, 2.3f * strength));
         }
     }
 
@@ -530,9 +628,9 @@ public sealed class FairyTransformation : MonoBehaviour
             if (line == null) continue;
             line.enabled = opacity > 0.008f;
             float tint = (i % 3 == 0) ? 1f : 0.78f;
-            Color color = new Color(0.40f * tint, 0.82f * tint, 1f, opacity);
+            Color color = new Color(1f * tint, 0.28f * tint, 0.62f * tint, opacity);
             line.startColor = color;
-            line.endColor = new Color(0.66f, 0.46f, 1f, opacity * 0.72f);
+            line.endColor = new Color(0.78f, 0.40f, 1f, opacity * 0.76f);
         }
     }
 
@@ -540,10 +638,10 @@ public sealed class FairyTransformation : MonoBehaviour
     {
         Color[] palette =
         {
-            new Color(0.30f, 0.84f, 1f),
-            new Color(0.60f, 0.57f, 1f),
-            new Color(0.42f, 0.98f, 0.87f),
-            new Color(0.72f, 0.76f, 1f)
+            new Color(1f, 0.24f, 0.62f),
+            new Color(0.98f, 0.48f, 0.82f),
+            new Color(0.76f, 0.35f, 1f),
+            new Color(1f, 0.68f, 0.84f)
         };
 
         for (int i = 0; i < energyThreads.Count; i++)
@@ -589,7 +687,7 @@ public sealed class FairyTransformation : MonoBehaviour
                 velocity = direction * Random.Range(1.6f, 4.3f),
                 startSize = Random.Range(0.025f, 0.09f),
                 startLifetime = Random.Range(0.55f, 1.35f),
-                startColor = Color.Lerp(new Color(0.37f, 0.90f, 1f, 1f), new Color(0.72f, 0.58f, 1f, 1f), Random.value)
+                startColor = Color.Lerp(new Color(1f, 0.25f, 0.62f, 1f), new Color(0.78f, 0.42f, 1f, 1f), Random.value)
             };
             burstParticles.Emit(emit, 1);
         }

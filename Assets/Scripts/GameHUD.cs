@@ -111,15 +111,22 @@ public sealed class GameHUD : MonoBehaviour
         float statusWidth = Mathf.Min(270f, Mathf.Max(1f, Screen.width - 3f * margin - 16f - sideCardWidth));
         Rect statusRect = new Rect(Screen.width - margin - statusWidth, margin, statusWidth, statusHeight);
         DrawPanel(statusRect);
-        Color stateColor = player.IsFlying || player.IsFairyFormActive
-            ? new Color(0.43f, 0.96f, 0.84f, 1f)
-            : new Color(0.83f, 0.88f, 0.88f, 1f);
+        Color stateColor = player.IsAnnaFormActive
+            ? new Color(1f, 0.48f, 0.72f, 1f)
+            : (player.IsFlying || player.IsFairyFormActive
+                ? new Color(0.43f, 0.96f, 0.84f, 1f)
+                : new Color(0.83f, 0.88f, 0.88f, 1f));
         GUI.color = stateColor;
         GUI.DrawTexture(new Rect(statusRect.x + 14f, statusRect.y + (compactLayout ? 12f : 17f), 9f, 9f), accentTexture);
         GUI.color = Color.white;
+        string characterName = string.IsNullOrWhiteSpace(player.CharacterName)
+            ? "ФАЯ"
+            : player.CharacterName.ToUpperInvariant();
         string formStatus = player.IsFlying
-            ? "В ПОЛЁТЕ"
-            : player.IsFairyFormActive ? "ФОРМА ФЕИ" : "ФОРМА ЧЕЛОВЕКА";
+            ? characterName + " · В ПОЛЁТЕ"
+            : (player.IsFairyFormActive
+                ? characterName + " · ФОРМА ФЕИ"
+                : characterName + " · ФОРМА ЧЕЛОВЕКА");
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 4f : 9f), statusRect.width - 42f, compactLayout ? 20f : 26f), formStatus, statusStyle);
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 29f : 39f), statusRect.width - 42f, compactLayout ? 16f : 20f),
             abilities != null ? "ЩИТ [R]: " + abilities.ShieldStatus : "ЩИТ [R]", captionStyle);
@@ -477,7 +484,7 @@ public sealed class GameHUD : MonoBehaviour
                 : (player.IsFairyFormActive ? "быстрый + эффект" : "короткий, без эффекта"));
         DrawControlRow(leftPanel, rowStart + rowSpacing * 6f, "Q", dodgeStatus);
 
-        DrawControlRow(rightPanel, rowStart, "T", "превращение в фею");
+        DrawControlRow(rightPanel, rowStart, "T", "розовая трансформация в Анну");
         DrawControlRow(rightPanel, rowStart + rowSpacing, "ЛКМ", "атака / быстрый импульс");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "4", "магический импульс");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "УДЕРЖАТЬ ЛКМ", "зарядить удар в форме феи");

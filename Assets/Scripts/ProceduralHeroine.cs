@@ -9,6 +9,10 @@ using UnityEngine.Rendering;
 /// </summary>
 public sealed class ProceduralHeroine : MonoBehaviour
 {
+    private const string AnnaSceneCharacterName = "Animation_Walking_withSkin (1)";
+    private const string DefaultImportedCharacterName = "Animation_Walking_withSkin";
+    private const string TelimiaSceneCharacterName = "charTelimia_007";
+
     private readonly List<Renderer> bodyRenderers = new List<Renderer>();
     private readonly List<Material> runtimeMaterials = new List<Material>();
     private readonly List<Mesh> runtimeMeshes = new List<Mesh>();
@@ -120,15 +124,22 @@ public sealed class ProceduralHeroine : MonoBehaviour
             }
 
             Transform candidate = FindModelContainer(renderer.transform);
-            if (candidate == null)
+            if (candidate == null ||
+                string.Equals(candidate.name, AnnaSceneCharacterName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(candidate.name, TelimiaSceneCharacterName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (candidate.name.IndexOf("Animation_Walking_withSkin", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (string.Equals(candidate.name, DefaultImportedCharacterName, StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+
+            if (candidate.name.IndexOf(DefaultImportedCharacterName, StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 namedCandidate = candidate;
-                break;
+                continue;
             }
 
             if (candidate.GetComponentInChildren<Animation>(true) != null ||
@@ -171,13 +182,13 @@ public sealed class ProceduralHeroine : MonoBehaviour
             top = top.parent;
         }
 
-        if (animatedCandidate != null)
-        {
-            return animatedCandidate;
-        }
         if (namedCandidate != null)
         {
             return namedCandidate;
+        }
+        if (animatedCandidate != null)
+        {
+            return animatedCandidate;
         }
         return top;
     }

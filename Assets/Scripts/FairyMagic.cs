@@ -40,12 +40,14 @@ public sealed class FairyMagic : MonoBehaviour
         public float Damage;
         public AttackType AttackType;
         public bool ComboFinisher;
+        public bool IsHeart;
         public bool HitSurface;
     }
 
     private readonly List<ImpulseEffect> impulseEffects = new List<ImpulseEffect>();
     private readonly List<Material> ownedMaterials = new List<Material>();
 
+    private Mesh heartMesh;
     private Camera mainCamera;
     private Player player;
     private CombatHealth combatHealth;
@@ -109,6 +111,7 @@ public sealed class FairyMagic : MonoBehaviour
         fallbackHandAnchor.SetParent(transform, false);
         fallbackHandAnchor.localPosition = new Vector3(0.72f, 1.08f, 0.08f);
         handAnchor = fallbackHandAnchor;
+        heartMesh = CreateHeartMesh();
     }
 
     public void SetHandAnchor(Transform anchor)
@@ -414,12 +417,31 @@ public sealed class FairyMagic : MonoBehaviour
             maxDistance = Mathf.Max(maxDistance, 18f);
         }
         AttackType attackType = launchFromHand ? AttackType.EmpoweredStrike : AttackType.Impulse;
+        bool heartProjectile = player != null && player.IsAnnaFormActive && heartMesh != null;
 
-        GameObject pulse = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        pulse.name = comboFinisher ? "Fairy Combo Finisher" : (launchFromHand ? "Charged Fairy Strike" : "Fairy Magic Impulse");
+        GameObject pulse;
+        Renderer pulseRenderer;
+        if (heartProjectile)
+        {
+            pulse = new GameObject("Anna - Heart Spell");
+            MeshFilter meshFilter = pulse.AddComponent<MeshFilter>();
+            meshFilter.sharedMesh = heartMesh;
+            pulseRenderer = pulse.AddComponent<MeshRenderer>();
+            pulseRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            pulseRenderer.receiveShadows = false;
+        }
+        else
+        {
+            pulse = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            pulseRenderer = pulse.GetComponent<Renderer>();
+        }
+
+        pulse.name = heartProjectile
+            ? (comboFinisher ? "Anna - Heart Combo Finisher" : (launchFromHand ? "Anna - Charged Heart Spell" : "Anna - Heart Spell"))
+            : (comboFinisher ? "Fairy Combo Finisher" : (launchFromHand ? "Charged Fairy Strike" : "Fairy Magic Impulse"));
         pulse.transform.position = startPosition;
         pulse.transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
-        pulse.transform.localScale = new Vector3(initialWidth, initialWidth, thickness);
+        pulse.transform.localScale = GetProjectileScale(initialWidth, thickness, heartProjectile);
 
         Collider pulseCollider = pulse.GetComponent<Collider>();
         if (pulseCollider != null)
@@ -427,8 +449,7 @@ public sealed class FairyMagic : MonoBehaviour
             pulseCollider.enabled = false;
         }
 
-        Material pulseMaterial = CreatePulseMaterial(visualCharge);
-        Renderer pulseRenderer = pulse.GetComponent<Renderer>();
+        Material pulseMaterial = CreatePulseMaterial(visualCharge, heartProjectile);
         if (pulseRenderer != null && pulseMaterial != null)
         {
             pulseRenderer.sharedMaterial = pulseMaterial;
@@ -436,7 +457,7 @@ public sealed class FairyMagic : MonoBehaviour
 
         Light pulseLight = pulse.AddComponent<Light>();
         pulseLight.type = LightType.Point;
-        pulseLight.color = new Color(0.30f, 0.78f, 1f, 1f);
+        pulseLight.color = heartProjectile ? new Color(1f, 0.18f, 0.54f, 1f) : new Color(0.30f, 0.78f, 1f, 1f);
         pulseLight.intensity = 1.2f + visualCharge * 4.5f + (comboFinisher ? 2f : 0f);
         pulseLight.range = 2.2f + visualCharge * 4.8f + (comboFinisher ? 2f : 0f);
         pulseLight.shadows = LightShadows.None;
@@ -452,6 +473,7 @@ public sealed class FairyMagic : MonoBehaviour
             Damage = damage,
             AttackType = attackType,
             ComboFinisher = comboFinisher,
+            IsHeart = heartProjectile,
             Speed = Mathf.Lerp(ImpulseSpeed, 22f, charge) + (comboFinisher ? 2f : 0f),
             MaxDistance = maxDistance
         });
@@ -512,13 +534,19 @@ public sealed class FairyMagic : MonoBehaviour
             float fade = 1f - progress;
             float width = Mathf.Lerp(effect.InitialWidth, 1.45f + effect.Charge * 0.9f, progress);
             float thickness = Mathf.Lerp(0.12f, 0.22f, effect.Charge);
-            effect.Transform.localScale = new Vector3(width, width, thickness);
+            effect.Transform.localScale = GetProjectileScale(width, thickness, effect.IsHeart);
 
             float brightness = 1f + effect.Charge * 1.8f;
             if (effect.Material != null)
             {
-                effect.Material.color = new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f * fade);
-                effect.Material.SetColor("_EmissionColor", new Color(0.04f * brightness, 0.42f * brightness, 1f * brightness, fade));
+                Color projectileColor = effect.IsHeart
+                    ? new Color(1f * brightness, 0.27f * brightness, 0.66f * brightness, 0.86f * fade)
+                    : new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f * fade);
+                Color projectileEmission = effect.IsHeart
+                    ? new Color(1.1f * brightness, 0.06f * brightness, 0.48f * brightness, fade)
+                    : new Color(0.04f * brightness, 0.42f * brightness, 1f * brightness, fade);
+                effect.Material.color = projectileColor;
+                effect.Material.SetColor("_EmissionColor", projectileEmission);
             }
             if (effect.Light != null)
             {
@@ -531,6 +559,70 @@ public sealed class FairyMagic : MonoBehaviour
                 ReleaseImpulseEffect(effect, i);
             }
         }
+    }
+
+    private Vector3 GetProjectileScale(float width, float thickness, bool heartProjectile)
+    {
+        if (!heartProjectile)
+        {
+            return new Vector3(width, width, thickness);
+        }
+
+        float heartScale = width * 0.52f;
+        return new Vector3(heartScale, heartScale, Mathf.Max(thickness, 0.16f));
+    }
+
+    private Mesh CreateHeartMesh()
+    {
+        const int segments = 64;
+        const float halfDepth = 0.12f;
+        Vector3[] vertices = new Vector3[segments * 2 + 2];
+        int frontCenter = segments * 2;
+        int backCenter = frontCenter + 1;
+
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = i * Mathf.PI * 2f / segments;
+            float sine = Mathf.Sin(angle);
+            float x = 0.95f * sine * sine * sine;
+            float heartY = 13f * Mathf.Cos(angle) - 5f * Mathf.Cos(2f * angle) -
+                2f * Mathf.Cos(3f * angle) - Mathf.Cos(4f * angle);
+            float y = (heartY + 3.5f) * (1.9f / 27f);
+            vertices[i] = new Vector3(x, y, halfDepth);
+            vertices[i + segments] = new Vector3(x, y, -halfDepth);
+        }
+        vertices[frontCenter] = new Vector3(0f, 0f, halfDepth);
+        vertices[backCenter] = new Vector3(0f, 0f, -halfDepth);
+
+        int[] triangles = new int[segments * 12];
+        int triangleIndex = 0;
+        for (int i = 0; i < segments; i++)
+        {
+            int next = (i + 1) % segments;
+
+            // The outline is traced clockwise, so reverse it for the outward-facing front.
+            triangles[triangleIndex++] = frontCenter;
+            triangles[triangleIndex++] = next;
+            triangles[triangleIndex++] = i;
+
+            triangles[triangleIndex++] = backCenter;
+            triangles[triangleIndex++] = i + segments;
+            triangles[triangleIndex++] = next + segments;
+
+            triangles[triangleIndex++] = i;
+            triangles[triangleIndex++] = next;
+            triangles[triangleIndex++] = i + segments;
+            triangles[triangleIndex++] = next;
+            triangles[triangleIndex++] = next + segments;
+            triangles[triangleIndex++] = i + segments;
+        }
+
+        Mesh mesh = new Mesh { name = "Anna - Pink Heart Spell Mesh" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     private Vector3 GetAimDirection(Vector3 origin)
@@ -573,13 +665,19 @@ public sealed class FairyMagic : MonoBehaviour
             !float.IsNaN(magnitudeSquared) && !float.IsInfinity(magnitudeSquared);
     }
 
-    private Material CreatePulseMaterial(float charge)
+    private Material CreatePulseMaterial(float charge, bool heartProjectile)
     {
         float brightness = 1f + Mathf.Clamp01(charge) * 1.8f;
+        Color color = heartProjectile
+            ? new Color(1f * brightness, 0.24f * brightness, 0.62f * brightness, 0.88f)
+            : new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f);
+        Color emission = heartProjectile
+            ? new Color(1.1f * brightness, 0.05f * brightness, 0.46f * brightness, 1f)
+            : new Color(0.08f * brightness, 0.48f * brightness, 1f * brightness, 1f);
         Material material = CreateStandardMaterial(
-            "Fairy Impulse Material",
-            new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f),
-            new Color(0.08f * brightness, 0.48f * brightness, 1f * brightness, 1f),
+            heartProjectile ? "Anna Pink Heart Material" : "Fairy Impulse Material",
+            color,
+            emission,
             0f,
             0.6f);
         if (material == null)
@@ -679,6 +777,11 @@ public sealed class FairyMagic : MonoBehaviour
             {
                 Destroy(ownedMaterials[i]);
             }
+        }
+
+        if (heartMesh != null)
+        {
+            Destroy(heartMesh);
         }
     }
 }
