@@ -484,13 +484,14 @@ public sealed class GameHUD : MonoBehaviour
                 : (player.IsFairyFormActive ? "быстрый + эффект" : "короткий, без эффекта"));
         DrawControlRow(leftPanel, rowStart + rowSpacing * 6f, "Q", dodgeStatus);
 
-        DrawControlRow(rightPanel, rowStart, "T", "розовая трансформация в Анну");
-        DrawControlRow(rightPanel, rowStart + rowSpacing, "ЛКМ", "атака / быстрый импульс");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "4", "магический импульс");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "УДЕРЖАТЬ ЛКМ", "зарядить удар в форме феи");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "КОМБО", "2 импульса → заряд ЛКМ");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "R", "щит: 40 прочности, 8,5 с");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "ПРИЦЕЛ", "захват и помощь в наведении");
+        DrawControlRow(rightPanel, rowStart, "1 / 2", "1 = Фая · 2 = Анна");
+        DrawControlRow(rightPanel, rowStart + rowSpacing, "T", "трансформация Фаи в фею");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "атака / быстрый импульс");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", "зарядить удар в форме феи");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "2 импульса → заряд ЛКМ");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "R", "щит: 40 прочности, 8,5 с");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "ПРИЦЕЛ", "захват и помощь в наведении");
     }
 
     private void DrawPanel(Rect rect)

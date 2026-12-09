@@ -4,13 +4,14 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Ten-second, real-time transformation sequence for the FAYA prototype.
-/// Press T to play it. A pink aura conceals the starting form before the Anna rig is revealed.
+/// Character selection and fairy transformation for the FAYA prototype.
+/// Keys 1 and 2 choose separate heroes; selecting Anna reveals her through a short pink aura.
 /// </summary>
 public sealed class FairyTransformation : MonoBehaviour
 {
     private const float SequenceDuration = 10f;
-    private const float AnnaRevealTime = 7.28f;
+    private const float AnnaRevealDuration = 0.82f;
+    private const float AnnaRevealSwitchTime = 0.45f;
     private const string AnnaSceneObjectName = "Animation_Walking_withSkin (1)";
     // Keep the heroine framed over her right shoulder during the magic strike.
     private const float EndingCameraOrbit = 0.22f;
@@ -24,7 +25,9 @@ public sealed class FairyTransformation : MonoBehaviour
     private CharacterController characterController;
     private FairyMagic fairyMagic;
     private ProceduralHeroine heroine;
+    private Transform startingHeroVisualRoot;
     private Transform annaVisualRoot;
+    private Transform annaHandAnchor;
     private GameHUD hud;
     private ThirdPersonCamera cameraRig;
     private Camera viewCamera;
@@ -45,7 +48,6 @@ public sealed class FairyTransformation : MonoBehaviour
 
     private bool isPlaying;
     private bool hasTransformed;
-    private bool hasSwitchedToAnna;
     private bool atmosphereCaptured;
     private bool originalFogEnabled;
     private FogMode originalFogMode;
@@ -89,7 +91,9 @@ public sealed class FairyTransformation : MonoBehaviour
     {
         if (player != null && heroine != null)
         {
-            player.SetVisualRoot(heroine.VisualRoot);
+            startingHeroVisualRoot = heroine.VisualRoot;
+            player.SetVisualRoot(startingHeroVisualRoot);
+            player.SetCharacterForm("Фая", false);
         }
 
         if (fairyMagic != null && heroine != null)
@@ -119,30 +123,42 @@ public sealed class FairyTransformation : MonoBehaviour
         return null;
     }
 
-    private bool RevealAnnaForm()
+    private void SelectStartingHero()
     {
-        if (annaVisualRoot == null)
+        if (player == null || startingHeroVisualRoot == null)
+        {
+            Debug.LogWarning("The starting hero model is not available for selection.", this);
+            return;
+        }
+
+        player.SetVisualRoot(startingHeroVisualRoot);
+        player.SetCharacterForm("Фая", false);
+        player.SetFairyFormActive(hasTransformed);
+        if (fairyMagic != null && heroine != null)
+        {
+            fairyMagic.SetHandAnchor(heroine.RightPalmAnchor);
+        }
+    }
+
+    private bool SelectAnnaModel()
+    {
+        if (player == null || annaVisualRoot == null)
         {
             Debug.LogError("Anna cannot appear because her scene model is missing.", this);
             return false;
         }
 
-        if (heroine != null)
+        if (annaVisualRoot.parent != transform)
         {
-            heroine.SetCharacterVisible(false);
+            annaVisualRoot.SetParent(transform, false);
         }
-
-        annaVisualRoot.SetParent(transform, false);
         annaVisualRoot.localPosition = Vector3.zero;
         annaVisualRoot.localRotation = Quaternion.identity;
         annaVisualRoot.gameObject.name = "Анна";
 
-        if (player != null)
-        {
-            player.SetVisualRoot(annaVisualRoot);
-            player.SetCharacterForm("Анна", true);
-        }
-
+        player.SetVisualRoot(annaVisualRoot);
+        player.SetCharacterForm("Анна", true);
+        player.SetFairyFormActive(false);
         if (fairyMagic != null)
         {
             fairyMagic.SetHandAnchor(FindOrCreateAnnaHandAnchor(annaVisualRoot));
@@ -153,6 +169,11 @@ public sealed class FairyTransformation : MonoBehaviour
 
     private Transform FindOrCreateAnnaHandAnchor(Transform annaRoot)
     {
+        if (annaHandAnchor != null)
+        {
+            return annaHandAnchor;
+        }
+
         Transform rightHand = null;
         Transform[] bones = annaRoot.GetComponentsInChildren<Transform>(true);
         for (int i = 0; i < bones.Length; i++)
@@ -168,17 +189,99 @@ public sealed class FairyTransformation : MonoBehaviour
         }
 
         GameObject anchorObject = new GameObject("Anna - Right Palm Magic Anchor");
-        Transform anchor = anchorObject.transform;
-        anchor.SetParent(rightHand != null ? rightHand : annaRoot, false);
-        anchor.localPosition = rightHand != null
+        annaHandAnchor = anchorObject.transform;
+        annaHandAnchor.SetParent(rightHand != null ? rightHand : annaRoot, false);
+        annaHandAnchor.localPosition = rightHand != null
             ? new Vector3(0f, 0.015f, 0.025f)
             : new Vector3(0.32f, 1.05f, 0.08f);
-        return anchor;
+        return annaHandAnchor;
+    }
+
+    private IEnumerator PlayAnnaSelectionAura()
+    {
+        if (player == null || annaVisualRoot == null)
+        {
+            Debug.LogError("Anna cannot be selected because her scene model is missing.", this);
+            yield break;
+        }
+        if (player.VisualRoot == annaVisualRoot)
+        {
+            yield break;
+        }
+
+        isPlaying = true;
+        bool playerWasEnabled = player.enabled;
+        bool magicWasEnabled = fairyMagic != null && fairyMagic.enabled;
+        bool controllerWasEnabled = characterController != null && characterController.enabled;
+        if (player != null) player.enabled = false;
+        if (fairyMagic != null) fairyMagic.enabled = false;
+        if (characterController != null) characterController.enabled = false;
+
+        EmitFinalBurst(0f);
+        float elapsed = 0f;
+        bool annaSelected = false;
+        while (elapsed < AnnaRevealDuration)
+        {
+            float progress = Mathf.Clamp01(elapsed / AnnaRevealDuration);
+            UpdateAnnaSelectionAura(progress);
+            if (!annaSelected && progress >= AnnaRevealSwitchTime)
+            {
+                annaSelected = SelectAnnaModel();
+            }
+
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        UpdateAnnaSelectionAura(1f);
+        if (flashRenderer != null)
+        {
+            flashRenderer.enabled = false;
+        }
+        if (characterController != null) characterController.enabled = controllerWasEnabled;
+        if (player != null) player.enabled = playerWasEnabled;
+        if (fairyMagic != null) fairyMagic.enabled = magicWasEnabled;
+        isPlaying = false;
+    }
+
+    private void UpdateAnnaSelectionAura(float progress)
+    {
+        if (flashTransform == null || flashRenderer == null)
+        {
+            return;
+        }
+
+        float expansion = Ease(progress, 0f, 0.42f);
+        float fade = 1f - Ease(progress, 0.36f, 1f);
+        flashTransform.position = transform.position + Vector3.up;
+        flashTransform.localScale = Vector3.one * Mathf.Lerp(0.08f, 3.25f, expansion);
+        flashRenderer.enabled = fade > 0.008f;
+        if (flashMaterial != null)
+        {
+            flashMaterial.color = new Color(1f, 0.40f, 0.74f, 0.46f * fade);
+            flashMaterial.SetColor("_EmissionColor", new Color(1.4f, 0.08f, 0.66f, 2.4f * fade));
+        }
     }
 
     private void Update()
     {
-        if (!isPlaying && !hasTransformed && Input.GetKeyDown(KeyCode.T))
+        if (isPlaying)
+        {
+            return;
+        }
+
+        if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
+        {
+            StartCoroutine(PlayAnnaSelectionAura());
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
+        {
+            SelectStartingHero();
+            return;
+        }
+        if (!hasTransformed && player != null && player.VisualRoot == startingHeroVisualRoot &&
+            Input.GetKeyDown(KeyCode.T))
         {
             StartCoroutine(PlayTransformation());
         }
@@ -230,7 +333,6 @@ public sealed class FairyTransformation : MonoBehaviour
 
         float elapsed = 0f;
         bool burstEmitted = false;
-        bool annaRevealAttempted = false;
         while (elapsed < SequenceDuration)
         {
             float t = elapsed;
@@ -288,18 +390,6 @@ public sealed class FairyTransformation : MonoBehaviour
                 burstEmitted = true;
             }
 
-            if (heroine != null && !hasSwitchedToAnna)
-            {
-                bool hiddenByPinkAura = t >= 6.68f && t <= AnnaRevealTime;
-                heroine.SetCharacterVisible(!hiddenByPinkAura);
-            }
-
-            if (!annaRevealAttempted && t >= AnnaRevealTime)
-            {
-                annaRevealAttempted = true;
-                hasSwitchedToAnna = RevealAnnaForm();
-            }
-
             if (viewCamera != null)
             {
                 viewCamera.fieldOfView = Mathf.Lerp(startingFov, 46f, cinematicZoom);
@@ -315,7 +405,7 @@ public sealed class FairyTransformation : MonoBehaviour
         transform.rotation = startingRotation;
         if (heroine != null)
         {
-            heroine.SetCharacterVisible(!hasSwitchedToAnna);
+            heroine.SetCharacterVisible(true);
             heroine.SetFairyBlend(1f);
             heroine.SetWingReveal(1f);
             heroine.SetArmPose(1f);
