@@ -2,11 +2,13 @@ using UnityEngine;
 
 /// <summary>
 /// Small third-person controller for the fairy-world prototype.
-/// WASD moves, Shift sprints, Space jumps or climbs while flying, and Tab toggles flight. Q is a short, unadorned human dodge or a faster fairy dash with a magical burst and trail.
+/// WASD moves, Shift sprints with the imported run clip, Space jumps or climbs while flying, and Tab toggles flight. Q is a short, unadorned human dodge or a faster fairy dash with a magical burst and trail.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public sealed class Player : MonoBehaviour
 {
+    private const string RunAnimationClipName = "Armature|running|baselayer";
+
     public struct MotionSnapshot
     {
         public Vector3 Position;
@@ -68,7 +70,10 @@ public sealed class Player : MonoBehaviour
     private ProceduralHeroine heroine;
     private Material runtimeMaterial;
     private Animation walkAnimation;
+    private AnimationClip runAnimationClip;
     private AnimationState locomotionState;
+    private AnimationState walkLocomotionState;
+    private AnimationState runLocomotionState;
     private Transform leftUpperLeg;
     private Transform rightUpperLeg;
     private Transform leftLowerLeg;
@@ -212,6 +217,7 @@ public sealed class Player : MonoBehaviour
         combatHealth = GetComponent<CombatHealth>();
         combatFeedback = GetComponent<CombatFeedback>();
         heroine = GetComponent<ProceduralHeroine>();
+        CacheRunAnimationClip();
 
         if (visualRoot == null && transform.childCount > 0)
         {
@@ -491,6 +497,40 @@ public sealed class Player : MonoBehaviour
         visualRoot.localPosition = visualRestPosition + Vector3.up * bob;
     }
 
+    private void CacheRunAnimationClip()
+    {
+        Animation[] sceneAnimations = FindObjectsOfType<Animation>(true);
+        for (int i = 0; i < sceneAnimations.Length; i++)
+        {
+            Animation source = sceneAnimations[i];
+            if (source == null)
+            {
+                continue;
+            }
+
+            AnimationClip clip = source.GetClip(RunAnimationClipName);
+            if (clip == null)
+            {
+                clip = source.clip;
+            }
+            if (clip == null ||
+                !string.Equals(clip.name, RunAnimationClipName, System.StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (!clip.legacy)
+            {
+                Debug.LogWarning("The running animation must be imported as a Legacy Animation clip.", source);
+                continue;
+            }
+
+            runAnimationClip = clip;
+            // Keep the source rig hidden; only the imported clip is used on the active hero.
+            source.transform.root.gameObject.SetActive(false);
+            return;
+        }
+    }
+
     private void CacheWalkAnimation()
     {
         Animation candidate = visualRoot != null
@@ -504,6 +544,8 @@ public sealed class Player : MonoBehaviour
 
         walkAnimation = candidate;
         locomotionState = null;
+        walkLocomotionState = null;
+        runLocomotionState = null;
         locomotionAnimationSpeed = 1f;
         CacheRunRig();
         if (walkAnimation == null)
@@ -515,9 +557,9 @@ public sealed class Player : MonoBehaviour
         foreach (AnimationState state in walkAnimation)
         {
             state.wrapMode = WrapMode.Loop;
-            if (locomotionState == null)
+            if (walkLocomotionState == null)
             {
-                locomotionState = state;
+                walkLocomotionState = state;
             }
         }
 
@@ -526,10 +568,25 @@ public sealed class Player : MonoBehaviour
             AnimationState defaultState = walkAnimation[walkAnimation.clip.name];
             if (defaultState != null)
             {
-                locomotionState = defaultState;
+                walkLocomotionState = defaultState;
             }
         }
 
+        if (runAnimationClip != null)
+        {
+            if (walkAnimation.GetClip(RunAnimationClipName) == null)
+            {
+                walkAnimation.AddClip(runAnimationClip, RunAnimationClipName);
+            }
+            runLocomotionState = walkAnimation[RunAnimationClipName];
+            if (runLocomotionState != null)
+            {
+                runLocomotionState.wrapMode = WrapMode.Loop;
+                runLocomotionState.speed = 1f;
+            }
+        }
+
+        locomotionState = walkLocomotionState;
         if (locomotionState != null)
         {
             locomotionState.speed = 1f;
@@ -587,26 +644,35 @@ public sealed class Player : MonoBehaviour
             targetAnimationSpeed,
             Time.deltaTime * 2.5f);
 
-        if (locomotionState != null)
+        if (walkAnimation == null)
         {
-            locomotionState.speed = locomotionAnimationSpeed;
+            locomotionState = walkLocomotionState;
+            return;
         }
 
-        if (walkAnimation == null)
+        if (!shouldWalk)
+        {
+            locomotionState = walkLocomotionState;
+            if (walkAnimation.isPlaying)
+            {
+                walkAnimation.Stop();
+            }
+            return;
+        }
+
+        AnimationState desiredState = shouldJog && runLocomotionState != null
+            ? runLocomotionState
+            : walkLocomotionState;
+        if (desiredState == null)
         {
             return;
         }
 
-        if (shouldWalk)
+        locomotionState = desiredState;
+        locomotionState.speed = locomotionAnimationSpeed;
+        if (!walkAnimation.IsPlaying(desiredState.name))
         {
-            if (!walkAnimation.isPlaying)
-            {
-                walkAnimation.Play();
-            }
-        }
-        else if (walkAnimation.isPlaying)
-        {
-            walkAnimation.Stop();
+            walkAnimation.CrossFade(desiredState.name, 0.12f, PlayMode.StopAll);
         }
     }
 
@@ -630,7 +696,9 @@ public sealed class Player : MonoBehaviour
 
         UpdateDamageReaction();
 
-        if (isFlying || !isJogging || walkAnimation == null || !walkAnimation.isPlaying)
+        bool runningClipPlaying = walkAnimation != null && runLocomotionState != null &&
+            walkAnimation.IsPlaying(runLocomotionState.name);
+        if (isFlying || !isJogging || runningClipPlaying || walkAnimation == null || !walkAnimation.isPlaying)
         {
             return;
         }

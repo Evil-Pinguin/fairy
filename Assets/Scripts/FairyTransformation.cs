@@ -158,7 +158,8 @@ public sealed class FairyTransformation : MonoBehaviour
 
         player.SetVisualRoot(annaVisualRoot);
         player.SetCharacterForm("Анна", true);
-        player.SetFairyFormActive(false);
+        // Anna's fairy form is wingless; this enables flight and charged magic without changing her model.
+        player.SetFairyFormActive(true);
         if (fairyMagic != null)
         {
             fairyMagic.SetHandAnchor(FindOrCreateAnnaHandAnchor(annaVisualRoot));

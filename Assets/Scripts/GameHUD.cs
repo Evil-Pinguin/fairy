@@ -472,9 +472,9 @@ public sealed class GameHUD : MonoBehaviour
         GUI.Label(new Rect(rightPanel.x + 14f, rightPanel.y + (compactRows ? 3f : 7f), rightPanel.width - 24f, compactRows ? 18f : 22f), "МАГИЯ И БОЙ", panelTitleStyle);
 
         DrawControlRow(leftPanel, rowStart, "W A S D", "передвижение");
-        DrawControlRow(leftPanel, rowStart + rowSpacing, "SHIFT", "ускорение");
+        DrawControlRow(leftPanel, rowStart + rowSpacing, "SHIFT", "бег · анимация");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 2f, "ПКМ + мышь", "обзор камеры");
-        DrawControlRow(leftPanel, rowStart + rowSpacing * 3f, "TAB", "полёт феи");
+        DrawControlRow(leftPanel, rowStart + rowSpacing * 3f, "TAB", "переключить полёт");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 4f, "SPACE / CTRL", "держать: вверх / вниз в полёте");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 5f, "SPACE", "прыжок на земле");
         string dodgeStatus = player.IsDodging
@@ -488,7 +488,7 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(rightPanel, rowStart + rowSpacing, "T", "трансформация Фаи в фею");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "атака / быстрый импульс");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", "зарядить удар в форме феи");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", "заряд сильной атаки");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "2 импульса → заряд ЛКМ");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "R", "щит: 40 прочности, 8,5 с");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "ПРИЦЕЛ", "захват и помощь в наведении");
