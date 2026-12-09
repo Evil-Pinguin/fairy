@@ -154,7 +154,7 @@ Transform:
   m_LocalScale: {x: 20, y: 1, z: 20}
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 3
+  m_RootOrder: 4
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &1000003
 MeshFilter:
@@ -252,7 +252,7 @@ Transform:
   m_Children:
   - {fileID: 1110002}
   m_Father: {fileID: 0}
-  m_RootOrder: 4
+  m_RootOrder: 5
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!143 &1100003
 CharacterController:
@@ -458,7 +458,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 6
+  m_RootOrder: 7
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1200003
 MonoBehaviour:
@@ -521,8 +521,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ab76d3bd1a3c429d96593cbf62a86225, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   questDefinitions: []
 --- !u!114 &1200007
 MonoBehaviour:
@@ -534,11 +534,11 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e38b93bcc3454f49ba0b9bdfcd6bda89, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   npcObjectName: charTelimia_007
   npcId: charTelimia_007
-  npcDisplayName: ТЕЛИМИЯ
+  npcDisplayName: "\u0422\u0415\u041B\u0418\u041C\u0418\u042F"
   dialogueResourcePath: Dialogues/TelimiaDialogue
   defaultInteractionRadius: 2.6
   player: {fileID: 1100004}
@@ -555,8 +555,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 826959efa9b648b68e619c7880ba051b, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   charactersPerSecond: 38
 --- !u!114 &1200009
 MonoBehaviour:
@@ -568,8 +568,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c8cd13b869ec4177afde54358139cdd7, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   toggleKey: 106
   questManager: {fileID: 1200006}
   dialogueManager: {fileID: 1200007}
@@ -650,6 +650,63 @@ Animation:
   m_PlayAutomatically: 1
   m_AnimatePhysics: 0
   m_CullingType: 0
+--- !u!1001 &233960162
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_RootOrder
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -8.20518
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -6.1063647
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8771091787928289351, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
+      propertyPath: m_Name
+      value: Animation_Walking_withSkin (1)
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: -4161369568681901532, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
 --- !u!1001 &283419975
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1150,7 +1207,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 5
+  m_RootOrder: 6
   m_LocalEulerAnglesHint: {x: 17, y: 0, z: 0}
 --- !u!114 &963194229
 MonoBehaviour:
@@ -1263,7 +1320,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 8
+  m_RootOrder: 9
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &2000000003
 BoxCollider:
