@@ -19,10 +19,10 @@ public sealed class TargetLockOn : MonoBehaviour
         }
     }
 
-    [SerializeField, Min(1f)] private float maxLockDistance = 45f;
-    [SerializeField, Min(0.01f)] private float acquireSphereRadius = 0.3f;
-    [SerializeField, Range(5f, 60f)] private float releaseAngle = 34f;
-    [SerializeField, Range(5f, 60f)] private float aimAssistAngle = 42f;
+    [SerializeField, Min(1f)] private float maxLockDistance = 55f;
+    [SerializeField, Min(0.01f)] private float acquireSphereRadius = 0.48f;
+    [SerializeField, Range(5f, 60f)] private float releaseAngle = 42f;
+    [SerializeField, Range(5f, 60f)] private float aimAssistAngle = 50f;
     [SerializeField, Range(0f, 1f)] private float aimAssistStrength = 0.90f;
 
     private readonly RaycastHit[] hitBuffer = new RaycastHit[32];
