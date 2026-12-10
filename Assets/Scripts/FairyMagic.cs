@@ -427,7 +427,10 @@ public sealed class FairyMagic : MonoBehaviour
             return;
         }
 
-        bool canCharge = player != null && player.IsFairyFormActive && !player.IsDodging;
+        // Faya and Anna both cast magic, but only Faya's fairy form unlocks flight.
+        bool canCharge = player != null &&
+            (player.IsFairyFormActive || player.IsAnnaFormActive) &&
+            !player.IsDodging;
         if (!canCharge && (isChargingAttack || chargeVisualAmount > 0f || attackReleasedAt >= 0f))
         {
             if (isChargingAttack)
