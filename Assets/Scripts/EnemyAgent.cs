@@ -93,6 +93,7 @@ public sealed class EnemyAgent : MonoBehaviour
     private float hitReactionStartedAt = -1f;
     private float hitReactionStrength;
     private AttackPhase attackPhase;
+    private float staggerUntil;
     private Vector3 poseRootRestPosition;
     private Quaternion poseRootRestRotation;
 
@@ -269,6 +270,11 @@ public sealed class EnemyAgent : MonoBehaviour
         LoopWalkClipIfNeeded();
         UpdateMagicProjectile(deltaTime);
         if (!combatActive || target == null || targetHealth == null || !targetHealth.IsAlive || health == null || !health.IsAlive)
+        {
+            return;
+        }
+
+        if (Time.time < staggerUntil)
         {
             return;
         }
@@ -714,7 +720,7 @@ public sealed class EnemyAgent : MonoBehaviour
             }
             if (overlap.GetComponentInParent<CombatHealth>() == targetHealth)
             {
-                targetHealth.TakeDamage(activeProjectileDamage);
+                targetHealth.TakeDamage(activeProjectileDamage, this, true);
                 DestroyMagicProjectile();
                 return;
             }
@@ -888,6 +894,17 @@ public sealed class EnemyAgent : MonoBehaviour
         }
     }
 
+    public void ApplyParryStagger(float duration)
+    {
+        if (!combatActive || health == null || !health.IsAlive || attackPhase == AttackPhase.AreaWarning)
+            return;
+
+        attackPhase = AttackPhase.None;
+        staggerUntil = Mathf.Max(staggerUntil, Time.time + Mathf.Max(0.1f, duration));
+        DestroyAreaMarker();
+        SetWarningGlow(0f);
+    }
+
     private void EnterPhaseTwo()
     {
         phaseTwo = true;
@@ -1038,7 +1055,7 @@ public sealed class EnemyAgent : MonoBehaviour
         }
 
         attackDamageApplied = true;
-        targetHealth.TakeDamage(contactDamage);
+        targetHealth.TakeDamage(contactDamage, this, true);
     }
 
     private void FinishAttack()
