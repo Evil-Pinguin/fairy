@@ -8,6 +8,7 @@ public sealed class GameHUD : MonoBehaviour
     private const float BattleOutcomeDisplaySeconds = 3f;
 
     [SerializeField] private Player player;
+    [SerializeField] private DialogueManager dialogueManager;
 
     private FairyMagic abilities;
     private BattleDirector battleDirector;
@@ -59,6 +60,26 @@ public sealed class GameHUD : MonoBehaviour
         }
         battleDirector = FindObjectOfType<BattleDirector>();
         darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        if (dialogueManager == null)
+        {
+            dialogueManager = DialogueManager.Instance != null
+                ? DialogueManager.Instance
+                : FindObjectOfType<DialogueManager>();
+        }
+    }
+
+    private bool IsDialogueActive
+    {
+        get
+        {
+            if (dialogueManager == null)
+            {
+                dialogueManager = DialogueManager.Instance != null
+                    ? DialogueManager.Instance
+                    : FindObjectOfType<DialogueManager>();
+            }
+            return dialogueManager != null && dialogueManager.IsDialogueActive;
+        }
     }
 
     private void Update()
@@ -143,6 +164,12 @@ public sealed class GameHUD : MonoBehaviour
         if (abilities != null && abilities.IsChargingAttack)
         {
             DrawChargeMeter(statusRect, abilities.ChargeProgress, abilities.ChargeStage);
+        }
+
+        // Keep the top health and character-status cards visible; hide only secondary HUD while speaking.
+        if (IsDialogueActive)
+        {
+            return;
         }
 
         DrawEnemyHealthBar();

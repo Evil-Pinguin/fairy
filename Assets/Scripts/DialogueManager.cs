@@ -211,8 +211,13 @@ public sealed class DialogueManager : MonoBehaviour
 
     private bool CanStartDialogue()
     {
-        if (dialogueActive || player == null || !player.isActiveAndEnabled ||
+        if (dialogueActive || player == null || !player.isActiveAndEnabled || !player.gameObject.activeInHierarchy ||
             (questJournalUI != null && questJournalUI.IsOpen))
+        {
+            return false;
+        }
+        CombatHealth playerHealth = player.GetComponent<CombatHealth>();
+        if (playerHealth != null && !playerHealth.IsAlive)
         {
             return false;
         }
@@ -230,29 +235,31 @@ public sealed class DialogueManager : MonoBehaviour
 
     public bool BeginDialogue(NPCInteraction npc)
     {
-        if (npc == null || !npc.IsConfigured || !CanStartDialogue())
+        if (npc == null || !npc.isActiveAndEnabled || !npc.gameObject.activeInHierarchy)
         {
             return false;
         }
 
         CacheSceneSystems();
-        activeNpc = npc;
-        activeDialogue = npc.Dialogue;
-        activeNode = null;
-        string entryNodeId = activeDialogue.ResolveEntryNode(questManager, npc.State);
-        if (string.IsNullOrEmpty(entryNodeId) || activeDialogue.FindNode(entryNodeId) == null)
+        if (!npc.IsConfigured || dialogueUI == null || !dialogueUI.CanDisplayConversation || !CanStartDialogue() ||
+            player == null || (npc.transform.position - player.transform.position).sqrMagnitude >
+            npc.InteractionRadius * npc.InteractionRadius)
         {
-            activeNpc = null;
-            activeDialogue = null;
-            Debug.LogError("Dialogue for NPC '" + npc.NpcId + "' has no valid entry node.", npc);
             return false;
         }
 
+        activeNpc = npc;
+        activeDialogue = npc.Dialogue;
+        activeNode = null;
         dialogueActive = true;
         CapturePlayerControl();
         if (dialogueUI != null)
         {
             dialogueUI.BeginConversation();
+        }
+        if (questJournalUI != null)
+        {
+            questJournalUI.SynchronizeDialogueVisibility();
         }
         if (cameraRig != null)
         {
@@ -261,18 +268,54 @@ public sealed class DialogueManager : MonoBehaviour
             UpdateDialogueCamera();
         }
 
-        npc.State.SetFlag("met");
+        // This conversation is the real return-to-giver event. Report it before selecting an
+        // entry point so the final objective/status update can choose the completion branch now.
         if (questManager != null)
         {
             questManager.ReportNpcConversation(npc.NpcId);
         }
+
+        if (!dialogueActive || activeNpc != npc || activeNpc == null || !activeNpc.isActiveAndEnabled ||
+            !activeNpc.gameObject.activeInHierarchy || activeDialogue == null ||
+            dialogueUI == null || !dialogueUI.CanDisplayConversation ||
+            player == null || !player.gameObject.activeInHierarchy)
+        {
+            EndDialogue();
+            return false;
+        }
+        CombatHealth health = player.GetComponent<CombatHealth>();
+        if (health != null && !health.IsAlive)
+        {
+            EndDialogue();
+            return false;
+        }
+
+        string entryNodeId = activeDialogue.ResolveEntryNode(questManager, npc.State);
+        if (string.IsNullOrEmpty(entryNodeId) || activeDialogue.FindNode(entryNodeId) == null)
+        {
+            Debug.LogError("Dialogue for NPC '" + npc.NpcId + "' has no valid entry node.", npc);
+            EndDialogue();
+            return false;
+        }
+
+        // Set this after entry selection so the first meeting still resolves to the introduction.
+        npc.State.SetFlag("met");
         EnterNode(entryNodeId, 0);
         return dialogueActive;
     }
 
     private void UpdateActiveDialogue()
     {
-        if (activeNpc == null || activeDialogue == null || player == null)
+        if (activeNpc == null || !activeNpc.isActiveAndEnabled || !activeNpc.gameObject.activeInHierarchy ||
+            activeDialogue == null || player == null || !player.gameObject.activeInHierarchy ||
+            dialogueUI == null || !dialogueUI.CanDisplayConversation)
+        {
+            EndDialogue();
+            return;
+        }
+
+        CombatHealth playerHealth = player.GetComponent<CombatHealth>();
+        if (playerHealth != null && !playerHealth.IsAlive)
         {
             EndDialogue();
             return;
@@ -527,6 +570,10 @@ public sealed class DialogueManager : MonoBehaviour
         if (dialogueUI != null)
         {
             dialogueUI.EndConversation();
+        }
+        if (questJournalUI != null)
+        {
+            questJournalUI.SynchronizeDialogueVisibility();
         }
 
         bool anotherCutsceneOwnsCamera =

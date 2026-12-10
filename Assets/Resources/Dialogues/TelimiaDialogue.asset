@@ -15,6 +15,15 @@ MonoBehaviour:
   npcId: charTelimia_007
   defaultEntryNodeId: intro
   entryPoints:
+  - nodeId: completed_repeat
+    condition:
+      type: 4
+      npcFlag: hunt_miss_galaxy_completion_acknowledged
+      requiredFlagValue: 1
+      questId: hunt_miss_galaxy
+      requiredQuestStatus: 3
+      objectiveId:
+      requiredObjectiveCompleted: 1
   - nodeId: completed
     condition:
       type: 2
@@ -81,7 +90,47 @@ MonoBehaviour:
   nodes:
   - nodeId: intro
     speakerName: ТЕЛИМИЯ
-    text: У меня есть след MISS GALAXY. Чтобы остановить её, нужно обнаружить противницу в зоне, победить её в настоящем бою и затем вернуться ко мне.
+    text: О, наконец-то. Я уже начала думать, что ты заблудилась.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: intro_tease
+    choices: []
+  - nodeId: intro_tease
+    speakerName: ТЕЛИМИЯ
+    text: Не переживай, я не кусаюсь. По крайней мере, пока ты не начинаешь задавать слишком много вопросов.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: intro_choice
+    choices: []
+  - nodeId: intro_choice
+    speakerName: ТЕЛИМИЯ
+    text: Ну же, не заставляй меня гадать. Что хочешь узнать?
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -99,22 +148,90 @@ MonoBehaviour:
       flagValue: 1
     nextNodeId:
     choices:
-    - text: Я возьмусь за это.
-      nextNodeId: offer
+    - text: Конечно. Где она?
+      nextNodeId: reply_where
       action:
         type: 1
         questId: hunt_miss_galaxy
         objectiveId:
         npcFlag:
         flagValue: 1
-    - text: Не сейчас.
-      nextNodeId: declined
+    - text: А почему именно я?
+      nextNodeId: reply_why
       action:
-        type: 4
-        questId:
+        type: 1
+        questId: hunt_miss_galaxy
         objectiveId:
-        npcFlag: offer_declined
+        npcFlag:
         flagValue: 1
+    - text: Сначала расскажи, что происходит.
+      nextNodeId: reply_context
+      action:
+        type: 1
+        questId: hunt_miss_galaxy
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+  - nodeId: reply_where
+    speakerName: ТЕЛИМИЯ
+    text: След MISS GALAXY ведёт в осквернённую зону. Постарайся не принять её за особенно неприятный фон.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: offer
+    choices: []
+  - nodeId: reply_why
+    speakerName: ТЕЛИМИЯ
+    text: Потому что ты уже здесь и, похоже, умеешь справляться с неприятностями. Не делай такое лицо — это почти комплимент.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: offer
+    choices: []
+  - nodeId: reply_context
+    speakerName: ТЕЛИМИЯ
+    text: Есть след, есть MISS GALAXY, и её нужно обнаружить и победить. После боя вернёшься ко мне; объяснения, обещаю, будут почти такими же интересными, как охота.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: offer
+    choices: []
   - nodeId: intro_repeat
     speakerName: ТЕЛИМИЯ
     text: След MISS GALAXY всё ещё не проверен. Если готова заняться этим, я внесу задание в журнал.
@@ -333,6 +450,26 @@ MonoBehaviour:
       requiredFlagValue: 1
       questId:
       requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 4
+      questId:
+      objectiveId:
+      npcFlag: hunt_miss_galaxy_completion_acknowledged
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: completed_repeat
+    speakerName: ТЕЛИМИЯ
+    text: MISS GALAXY больше не проблема. Постарайся не привыкать к тишине — рядом с тобой она обычно долго не держится.
+    portrait: {fileID: 0}
+    condition:
+      type: 4
+      npcFlag: hunt_miss_galaxy_completion_acknowledged
+      requiredFlagValue: 1
+      questId: hunt_miss_galaxy
+      requiredQuestStatus: 3
       objectiveId:
       requiredObjectiveCompleted: 1
     actionOnEnter:

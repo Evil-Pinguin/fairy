@@ -18,6 +18,10 @@ public sealed class QuestJournalUI : MonoBehaviour
     private Text notificationText;
     private float nextRefreshTime;
     private bool isOpen;
+    private bool dialogueVisibilitySuppressed;
+    private bool trackerVisibleBeforeDialogue;
+    private bool notificationVisibleBeforeDialogue;
+    private bool journalVisibleBeforeDialogue;
 
     public bool IsOpen => isOpen;
 
@@ -36,7 +40,9 @@ public sealed class QuestJournalUI : MonoBehaviour
     private void Update()
     {
         ResolveSystems();
-        if (Input.GetKeyDown(toggleKey) && (dialogueManager == null || !dialogueManager.IsDialogueActive))
+        SynchronizeDialogueVisibility();
+        bool dialogueActive = dialogueManager != null && dialogueManager.IsDialogueActive;
+        if (!dialogueActive && Input.GetKeyDown(toggleKey))
         {
             SetOpen(!isOpen);
         }
@@ -49,25 +55,78 @@ public sealed class QuestJournalUI : MonoBehaviour
 
         if (questManager != null && notificationText != null)
         {
-            bool showNotification = !string.IsNullOrEmpty(questManager.NotificationMessage) &&
-                Time.unscaledTime < questManager.NotificationVisibleUntil;
-            notificationPanel.gameObject.SetActive(showNotification);
+            bool showNotification = !dialogueActive && IsNotificationAvailable();
             if (showNotification)
             {
                 notificationText.text = questManager.NotificationMessage;
             }
+            notificationPanel.gameObject.SetActive(showNotification);
         }
     }
 
     public void SetOpen(bool open)
     {
         EnsureUI();
+        ResolveSystems();
+        if (open && dialogueManager != null && dialogueManager.IsDialogueActive)
+        {
+            return;
+        }
+
         isOpen = open;
         journalPanel.gameObject.SetActive(isOpen);
         if (isOpen)
         {
             Refresh();
         }
+    }
+
+    /// <summary>Hides secondary quest UI during dialogue while preserving its prior visibility.</summary>
+    public void SynchronizeDialogueVisibility()
+    {
+        EnsureUI();
+        ResolveSystems();
+        bool shouldSuppress = dialogueManager != null && dialogueManager.IsDialogueActive;
+        if (shouldSuppress)
+        {
+            if (!dialogueVisibilitySuppressed)
+            {
+                trackerVisibleBeforeDialogue = IsActuallyVisible(trackerPanel);
+                notificationVisibleBeforeDialogue = IsActuallyVisible(notificationPanel);
+                journalVisibleBeforeDialogue = IsActuallyVisible(journalPanel);
+                dialogueVisibilitySuppressed = true;
+            }
+
+            trackerPanel.gameObject.SetActive(false);
+            notificationPanel.gameObject.SetActive(false);
+            journalPanel.gameObject.SetActive(false);
+            return;
+        }
+
+        if (!dialogueVisibilitySuppressed)
+        {
+            return;
+        }
+
+        Refresh();
+        trackerPanel.gameObject.SetActive(
+            trackerVisibleBeforeDialogue && questManager != null && trackerText != null &&
+            !string.IsNullOrEmpty(trackerText.text));
+        notificationPanel.gameObject.SetActive(notificationVisibleBeforeDialogue && IsNotificationAvailable());
+        journalPanel.gameObject.SetActive(journalVisibleBeforeDialogue);
+        isOpen = journalVisibleBeforeDialogue;
+        dialogueVisibilitySuppressed = false;
+    }
+
+    private bool IsActuallyVisible(RectTransform panel)
+    {
+        return panel != null && panel.gameObject.activeInHierarchy && canvas != null && canvas.isActiveAndEnabled;
+    }
+
+    private bool IsNotificationAvailable()
+    {
+        return questManager != null && !string.IsNullOrEmpty(questManager.NotificationMessage) &&
+            Time.unscaledTime < questManager.NotificationVisibleUntil;
     }
 
     private void ResolveSystems()
@@ -96,7 +155,10 @@ public sealed class QuestJournalUI : MonoBehaviour
         }
 
         trackerText.text = BuildTrackerText();
-        trackerPanel.gameObject.SetActive(!string.IsNullOrEmpty(trackerText.text));
+        if (dialogueManager == null || !dialogueManager.IsDialogueActive)
+        {
+            trackerPanel.gameObject.SetActive(!string.IsNullOrEmpty(trackerText.text));
+        }
         journalText.text = BuildJournalText();
     }
 

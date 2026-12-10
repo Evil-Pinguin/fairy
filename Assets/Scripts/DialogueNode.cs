@@ -6,7 +6,8 @@ public enum DialogueConditionType
     Always,
     NpcFlag,
     QuestStatus,
-    QuestObjective
+    QuestObjective,
+    QuestStatusAndNpcFlag
 }
 
 public enum DialogueActionType
@@ -42,6 +43,10 @@ public sealed class DialogueCondition
             case DialogueConditionType.QuestObjective:
                 return questManager != null && !string.IsNullOrEmpty(questId) &&
                     questManager.IsObjectiveComplete(questId, objectiveId) == requiredObjectiveCompleted;
+            case DialogueConditionType.QuestStatusAndNpcFlag:
+                return questManager != null && !string.IsNullOrEmpty(questId) && npcState != null &&
+                    questManager.GetStatus(questId) == requiredQuestStatus &&
+                    npcState.HasFlag(npcFlag) == requiredFlagValue;
             default:
                 return true;
         }

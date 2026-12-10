@@ -90,6 +90,35 @@ internal static class FayaUIFactory
         return text;
     }
 
+    public static RawImage CreateRawImage(
+        string name,
+        Transform parent,
+        Vector2 anchorMin,
+        Vector2 anchorMax,
+        Vector2 pivot,
+        Vector2 anchoredPosition,
+        Vector2 sizeDelta,
+        Texture texture,
+        Color color)
+    {
+        GameObject imageObject = new GameObject(name, typeof(RectTransform), typeof(RawImage));
+        imageObject.layer = parent.gameObject.layer;
+        imageObject.transform.SetParent(parent, false);
+
+        RectTransform rect = imageObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.pivot = pivot;
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = sizeDelta;
+
+        RawImage image = imageObject.GetComponent<RawImage>();
+        image.texture = texture;
+        image.color = color;
+        image.raycastTarget = false;
+        return image;
+    }
+
     private static Font GetFont()
     {
         if (cachedFont == null)

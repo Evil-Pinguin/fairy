@@ -10,10 +10,15 @@ public sealed class DialogueUI : MonoBehaviour
     private RectTransform interactionPromptPanel;
     private RectTransform systemMessagePanel;
     private RectTransform dialoguePanel;
+    private RectTransform portraitFrame;
+    private RawImage portraitImage;
+    private AspectRatioFitter portraitAspectFitter;
     private Text speakerText;
+    private RectTransform speakerRect;
     private Text bodyText;
     private RectTransform bodyRect;
     private Text choicesText;
+    private RectTransform choicesRect;
     private Text hintText;
     private Text interactionPromptText;
     private Text systemMessageText;
@@ -23,8 +28,10 @@ public sealed class DialogueUI : MonoBehaviour
     private float systemMessageUntil;
     private bool conversationActive;
     private bool nodeHasChoices;
+    private bool systemMessageVisibleBeforeConversation;
 
     public bool IsTextComplete => visibleCharacters >= currentLine.Length;
+    public bool CanDisplayConversation => isActiveAndEnabled && canvas != null && canvas.isActiveAndEnabled;
 
     private void Awake()
     {
@@ -63,6 +70,10 @@ public sealed class DialogueUI : MonoBehaviour
     public void SetInteractionPrompt(NPCInteraction npc)
     {
         EnsureUI();
+        if (!CanDisplayConversation)
+        {
+            return;
+        }
         bool shouldShow = npc != null && !conversationActive;
         interactionPromptPanel.gameObject.SetActive(shouldShow);
         if (shouldShow)
@@ -74,6 +85,11 @@ public sealed class DialogueUI : MonoBehaviour
     public void BeginConversation()
     {
         EnsureUI();
+        if (!conversationActive)
+        {
+            systemMessageVisibleBeforeConversation = IsActuallyVisible(systemMessagePanel) &&
+                Time.unscaledTime < systemMessageUntil;
+        }
         conversationActive = true;
         interactionPromptPanel.gameObject.SetActive(false);
         dialoguePanel.gameObject.SetActive(true);
@@ -97,12 +113,38 @@ public sealed class DialogueUI : MonoBehaviour
         characterProgress = 0f;
         bodyText.text = string.Empty;
         nodeHasChoices = node.choices != null && node.choices.Length > 0;
-        bodyRect.sizeDelta = new Vector2(-76f, nodeHasChoices ? 108f : 198f);
+        bool hasPortrait = node.portrait != null;
+        portraitImage.texture = hasPortrait ? node.portrait : null;
+        portraitFrame.gameObject.SetActive(hasPortrait);
+        if (hasPortrait)
+        {
+            portraitAspectFitter.aspectRatio = node.portrait.height > 0
+                ? node.portrait.width / (float)node.portrait.height
+                : 1f;
+        }
+        ApplyTextLayout(hasPortrait);
         choicesText.text = BuildChoices(node);
         choicesText.gameObject.SetActive(false);
         hintText.text = nodeHasChoices
             ? "ВЫБЕРИТЕ ВАРИАНТ КЛАВИШАМИ 1–9  ·  ESC — ЗАКРЫТЬ"
             : "ПРОБЕЛ / ENTER — ДАЛЕЕ  ·  ESC — ЗАКРЫТЬ";
+    }
+
+    private bool IsActuallyVisible(RectTransform element)
+    {
+        return element != null && element.gameObject.activeInHierarchy && canvas != null && canvas.isActiveAndEnabled;
+    }
+
+    private void ApplyTextLayout(bool hasPortrait)
+    {
+        float leftInset = hasPortrait ? 238f : 38f;
+        float horizontalInset = leftInset + 38f;
+        speakerRect.anchoredPosition = new Vector2(leftInset, -22f);
+        speakerRect.sizeDelta = new Vector2(-horizontalInset, 34f);
+        bodyRect.anchoredPosition = new Vector2(leftInset, -64f);
+        bodyRect.sizeDelta = new Vector2(-horizontalInset, nodeHasChoices ? 108f : 198f);
+        choicesRect.anchoredPosition = new Vector2(leftInset, 48f);
+        choicesRect.sizeDelta = new Vector2(-horizontalInset, 82f);
     }
 
     private static string BuildChoices(DialogueNode node)
@@ -146,16 +188,21 @@ public sealed class DialogueUI : MonoBehaviour
         EnsureUI();
         if (string.IsNullOrEmpty(message))
         {
+            systemMessageUntil = 0f;
+            systemMessageVisibleBeforeConversation = false;
             systemMessagePanel.gameObject.SetActive(false);
             return;
         }
         systemMessageText.text = message;
         systemMessageUntil = Time.unscaledTime + 3.5f;
-        systemMessagePanel.gameObject.SetActive(true);
+        systemMessagePanel.gameObject.SetActive(!conversationActive);
     }
 
     public void EndConversation()
     {
+        bool restoreSystemMessage = systemMessageVisibleBeforeConversation &&
+            Time.unscaledTime < systemMessageUntil;
+        systemMessageVisibleBeforeConversation = false;
         conversationActive = false;
         currentLine = string.Empty;
         visibleCharacters = 0;
@@ -164,9 +211,17 @@ public sealed class DialogueUI : MonoBehaviour
         {
             dialoguePanel.gameObject.SetActive(false);
         }
+        if (portraitFrame != null)
+        {
+            portraitFrame.gameObject.SetActive(false);
+        }
+        if (portraitImage != null)
+        {
+            portraitImage.texture = null;
+        }
         if (systemMessagePanel != null)
         {
-            systemMessagePanel.gameObject.SetActive(false);
+            systemMessagePanel.gameObject.SetActive(restoreSystemMessage);
         }
     }
 
@@ -210,10 +265,24 @@ public sealed class DialogueUI : MonoBehaviour
         innerFrame.SetAsFirstSibling();
         innerFrame.GetComponent<Image>().color = new Color(0.08f, 0.7f, 0.86f, 0.06f);
 
+        portraitFrame = FayaUIFactory.CreatePanel(
+            "Speaker Portrait Frame", dialoguePanel,
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+            new Vector2(28f, 0f), new Vector2(190f, -38f), new Color(0.035f, 0.075f, 0.11f, 0.96f));
+        portraitFrame.GetComponent<Image>().color = new Color(0.035f, 0.075f, 0.11f, 0.96f);
+        portraitImage = FayaUIFactory.CreateRawImage(
+            "Speaker Portrait", portraitFrame,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(-12f, -12f), null, Color.white);
+        portraitAspectFitter = portraitImage.gameObject.AddComponent<AspectRatioFitter>();
+        portraitAspectFitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        portraitFrame.gameObject.SetActive(false);
+
         speakerText = FayaUIFactory.CreateText(
             "Speaker", dialoguePanel,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             new Vector2(38f, -22f), new Vector2(-76f, 34f), 22, new Color(0.43f, 0.9f, 1f, 1f), TextAnchor.MiddleLeft);
+        speakerRect = speakerText.GetComponent<RectTransform>();
         speakerText.fontStyle = FontStyle.Bold;
         bodyText = FayaUIFactory.CreateText(
             "Dialogue Text", dialoguePanel,
@@ -224,6 +293,7 @@ public sealed class DialogueUI : MonoBehaviour
             "Choices", dialoguePanel,
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
             new Vector2(38f, 48f), new Vector2(-76f, 82f), 19, new Color(1f, 0.82f, 0.44f, 1f), TextAnchor.LowerLeft);
+        choicesRect = choicesText.GetComponent<RectTransform>();
         hintText = FayaUIFactory.CreateText(
             "Dialogue Hint", dialoguePanel,
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
