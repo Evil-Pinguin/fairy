@@ -110,7 +110,10 @@ public static class FairyIslandSceneBaker
         {
             float angle = i * Mathf.PI * 2f / count;
             float wave = Mathf.Sin(i * 2.31f);
-            Vector3 p = new Vector3(Mathf.Cos(angle) * radius, -1.25f + wave * 0.45f, Mathf.Sin(angle) * radius);
+            float dx = Mathf.Cos(angle);
+            float dz = Mathf.Sin(angle);
+            float edgeScale = radius / Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz));
+            Vector3 p = new Vector3(dx * edgeScale, -1.25f + wave * 0.45f, dz * edgeScale);
             Vector3 size = new Vector3(10.5f + Mathf.Sin(i * 1.7f) * 1.2f, 7.5f + Mathf.Cos(i * 1.13f) * 1.8f, 8.0f + Mathf.Sin(i * 0.91f) * 1.1f);
             GameObject boulder = Create(root, PrimitiveType.Sphere, "Island Edge - Boulder " + (i + 1), p, size, Quaternion.Euler(i * 7f, i * 31f, wave * 12f), rock, true);
             GameObjectUtility.SetStaticEditorFlags(boulder, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic);
@@ -122,7 +125,7 @@ public static class FairyIslandSceneBaker
         Vector2[] sites =
         {
             new Vector2(-34f, -31f), new Vector2(-25f, -35f), new Vector2(-39f, -20f),
-            new Vector2(-29f, -20f), new Vector2(-19f, -31f), new Vector2(-39f, -39f),
+            new Vector2(-29f, -20f), new Vector2(-19f, -31f), new Vector2(-35f, -35f),
             new Vector2(-16f, -39f), new Vector2(-32f, -10f), new Vector2(-43f, -28f),
             new Vector2(-22f, -13f), new Vector2(-11f, -27f)
         };
