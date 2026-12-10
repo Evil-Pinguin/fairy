@@ -107,6 +107,9 @@ public sealed class Player : MonoBehaviour
     private Quaternion rightForeArmRest;
     private Quaternion spineRest;
     private float flightPoseBlend;
+    private float magicCastCharge;
+    private float magicCastStrike;
+    private bool magicCastPoseResetPending;
     private Vector3 visualRestPosition;
     private Quaternion visualRestRotation;
     private float damageReactionStartedAt = -1f;
@@ -157,6 +160,25 @@ public sealed class Player : MonoBehaviour
     public string CharacterName => characterName;
     public bool IsGrounded => controller != null && controller.isGrounded;
     public Transform VisualRoot => visualRoot;
+
+    public void SetMagicCastPose(float charge, float strike)
+    {
+        float nextCharge = Mathf.Clamp01(charge);
+        float nextStrike = Mathf.Clamp01(strike);
+        bool wasActive = magicCastCharge > 0.001f || magicCastStrike > 0.001f;
+        bool isActive = nextCharge > 0.001f || nextStrike > 0.001f;
+        if (wasActive && !isActive)
+        {
+            magicCastPoseResetPending = true;
+        }
+        else if (isActive)
+        {
+            magicCastPoseResetPending = false;
+        }
+
+        magicCastCharge = nextCharge;
+        magicCastStrike = nextStrike;
+    }
 
     public MotionSnapshot CaptureMotionSnapshot()
     {
@@ -911,6 +933,7 @@ public sealed class Player : MonoBehaviour
             walkAnimation.IsPlaying(runLocomotionState.name);
         if (isFlying || !isJogging || runningClipPlaying || walkAnimation == null || !walkAnimation.isPlaying)
         {
+            ApplyMagicCastPose();
             return;
         }
 
@@ -931,6 +954,61 @@ public sealed class Player : MonoBehaviour
         AddRunRotationOffset(leftForeArm, 4f + leftKneeBend * 0.18f, 0f, 0f);
         AddRunRotationOffset(rightForeArm, 4f + rightKneeBend * 0.18f, 0f, 0f);
         AddRunRotationOffset(spine, 2f, 0f, 0f);
+        ApplyMagicCastPose();
+    }
+
+    private void ApplyMagicCastPose()
+    {
+        float charge = Mathf.Clamp01(magicCastCharge);
+        float strike = Mathf.Clamp01(magicCastStrike);
+        if (charge <= 0.001f && strike <= 0.001f)
+        {
+            if (magicCastPoseResetPending)
+            {
+                if (rightArm != null)
+                {
+                    Quaternion flightBase = rightArmRest * Quaternion.Euler(-10f, 0f, hoverArmSpread);
+                    rightArm.localRotation = Quaternion.Slerp(rightArmRest, flightBase, flightPoseBlend);
+                }
+                if (rightForeArm != null)
+                {
+                    Quaternion flightBase = rightForeArmRest * Quaternion.Euler(-16f, 0f, 7f);
+                    rightForeArm.localRotation = Quaternion.Slerp(rightForeArmRest, flightBase, flightPoseBlend);
+                }
+                if (spine != null)
+                {
+                    Quaternion flightBase = spineRest * Quaternion.Euler(-hoverForwardLean, 0f, 0f);
+                    spine.localRotation = Quaternion.Slerp(spineRest, flightBase, flightPoseBlend);
+                }
+                magicCastPoseResetPending = false;
+            }
+            return;
+        }
+
+        if (rightArm != null)
+        {
+            Quaternion flightBase = rightArmRest * Quaternion.Euler(-10f, 0f, hoverArmSpread);
+            Quaternion baseRotation = Quaternion.Slerp(rightArmRest, flightBase, flightPoseBlend);
+            Quaternion castOffset = Quaternion.Euler(-7f * charge + 12f * strike, 0f,
+                7f * charge - 9f * strike);
+            rightArm.localRotation = baseRotation * castOffset;
+        }
+        if (rightForeArm != null)
+        {
+            Quaternion flightBase = rightForeArmRest * Quaternion.Euler(-16f, 0f, 7f);
+            Quaternion baseRotation = Quaternion.Slerp(rightForeArmRest, flightBase, flightPoseBlend);
+            Quaternion castOffset = Quaternion.Euler(-5f * charge + 16f * strike, 0f,
+                -4f * charge - 8f * strike);
+            rightForeArm.localRotation = baseRotation * castOffset;
+        }
+        if (spine != null)
+        {
+            Quaternion flightBase = spineRest * Quaternion.Euler(-hoverForwardLean, 0f, 0f);
+            Quaternion baseRotation = Quaternion.Slerp(spineRest, flightBase, flightPoseBlend);
+            Quaternion castOffset = Quaternion.Euler(-1.5f * charge - 2f * strike, 0f,
+                -1.2f * charge + 1.5f * strike);
+            spine.localRotation = baseRotation * castOffset;
+        }
     }
 
     private void UpdateDamageReaction()

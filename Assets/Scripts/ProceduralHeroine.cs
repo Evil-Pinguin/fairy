@@ -668,7 +668,11 @@ public sealed class ProceduralHeroine : MonoBehaviour
         float charge = Mathf.Clamp01(amount);
         int safeStage = Mathf.Clamp(stage, 1, 3);
         float stageBlend = (safeStage - 1) / 2f;
-        Color stageColor = Color.Lerp(new Color(0.30f, 0.78f, 1f, 1f), new Color(0.76f, 0.43f, 1f, 1f), stageBlend);
+        Color stageColor = safeStage == 1
+            ? new Color(0.98f, 0.40f, 0.74f, 1f)
+            : (safeStage == 2
+                ? new Color(0.68f, 0.38f, 0.96f, 1f)
+                : new Color(1f, 0.76f, 0.94f, 1f));
         float pulse = 0.88f + 0.12f * Mathf.Sin(time * 10f);
 
         for (int i = 0; i < chargeAuraRings.Count; i++)
@@ -679,8 +683,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
             if (!ring.enabled) continue;
 
             float alpha = charge * pulse;
-            ring.startWidth = 0.014f + 0.026f * charge;
-            ring.endWidth = 0.010f + 0.018f * charge;
+            ring.startWidth = 0.014f + 0.026f * charge + 0.006f * stageBlend;
+            ring.endWidth = 0.010f + 0.018f * charge + 0.004f * stageBlend;
             Color ringColor = Color.Lerp(stageColor, Color.white, charge * 0.28f);
             Color ringEndColor = Color.Lerp(stageColor, new Color(1f, 0.57f, 0.86f, 1f), 0.34f + charge * 0.22f);
             ring.startColor = new Color(ringColor.r, ringColor.g, ringColor.b, alpha);
@@ -692,7 +696,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
             for (int point = 0; point < ring.positionCount; point++)
             {
                 float p = point / (float)(ring.positionCount - 1);
-                float angle = p * Mathf.PI * 2f + time * orbitDirection * (1.1f + charge * 1.7f) + i * 2.1f;
+                float angle = p * Mathf.PI * 2f + time * orbitDirection *
+                    (1.1f + charge * 1.7f + stageBlend * 0.45f) + i * 2.1f;
                 float wave = Mathf.Sin(angle * 2.5f + time * 2.8f) * charge;
                 float radius = baseRadius + 0.075f * wave;
                 float y = centerY + 0.055f * Mathf.Sin(angle * 1.8f - time * 3.2f) * charge;
@@ -702,7 +707,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         if (chargeAuraLight != null)
         {
-            chargeAuraLight.intensity = charge * (2.0f + pulse * 2.4f);
+            chargeAuraLight.intensity = charge * (2.0f + pulse * 2.4f + stageBlend * 0.7f);
             chargeAuraLight.range = 2.5f + charge * 4.5f;
             chargeAuraLight.color = Color.Lerp(stageColor, Color.white, charge * 0.32f);
         }

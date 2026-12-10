@@ -156,7 +156,8 @@ public sealed class GameHUD : MonoBehaviour
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 29f : 39f), statusRect.width - 42f, compactLayout ? 16f : 20f),
             abilities != null ? "ЩИТ [R]: " + abilities.ShieldStatus : "ЩИТ [R]", captionStyle);
         string combatStatus = abilities != null && abilities.IsChargingAttack
-            ? "ЗАРЯД " + abilities.ChargeStage + "/3  ·  " + Mathf.RoundToInt(abilities.ChargeProgress * 100f) + "%"
+            ? "ЗАРЯД " + abilities.ChargeStage + "/3 · " + abilities.ChargeStageName + " · " +
+                Mathf.RoundToInt(abilities.ChargeProgress * 100f) + "%"
             : (abilities != null ? "КОМБО " + abilities.ComboStatus + "  ·  УКЛОН Q" : "УКЛОН Q  ·  ЩИТ [R]");
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 48f : 64f), statusRect.width - 42f, compactLayout ? 16f : 20f),
             combatStatus,
@@ -584,12 +585,13 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(rightPanel, rowStart, "1 / 2", "1 = Фая · 2 = Анна");
         DrawControlRow(rightPanel, rowStart + rowSpacing, "T", "трансформация Фаи в фею");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "атака / быстрый импульс");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "альтернативный импульс / комбо");
         string chargeStatus = abilities != null && abilities.IsChargingAttack
-            ? "стадия " + abilities.ChargeStage + "/3 · " + Mathf.RoundToInt(abilities.ChargeProgress * 100f) + "%"
+            ? "стадия " + abilities.ChargeStage + "/3 · " + abilities.ChargeStageName + " · " +
+                Mathf.RoundToInt(abilities.ChargeProgress * 100f) + "%"
             : (player.IsFairyFormActive ? "заряд до 3 стадий · макс. 2,5 с" : "заряд доступен в форме феи");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", chargeStatus);
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "2 импульса → заряд ЛКМ");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "Starfall → Twin → Astral Nova");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "R", "щит: 40 прочности, 8,5 с");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "ПРИЦЕЛ", "захват и помощь в наведении");
     }
