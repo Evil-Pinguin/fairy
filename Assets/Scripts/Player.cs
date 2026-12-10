@@ -457,6 +457,11 @@ public sealed class Player : MonoBehaviour
         UpdateLocomotionAnimation();
         AnimateVisual();
         UpdatePerfectDodgeTrail();
+        if (controller != null && controller.isGrounded)
+        {
+            aerialActionUsedSinceGrounded = false;
+            isDiveStriking = false;
+        }
     }
 
 
@@ -514,6 +519,7 @@ public sealed class Player : MonoBehaviour
         Vector3 direction = requestedDirection;
         if (!IsUsableDirection(direction))
             direction = mainCamera != null ? mainCamera.transform.forward : transform.forward;
+        direction = Vector3.ProjectOnPlane(direction, Vector3.up);
         if (!IsUsableDirection(direction)) direction = transform.forward;
 
         aerialDashDirection = direction.normalized;
@@ -534,7 +540,9 @@ public sealed class Player : MonoBehaviour
             return;
         }
 
-        controller.Move(aerialDashDirection * aerialDashSpeed * Time.deltaTime);
+        verticalVelocity -= gravity * Time.deltaTime;
+        Vector3 dashVelocity = aerialDashDirection * aerialDashSpeed + Vector3.up * verticalVelocity;
+        controller.Move(dashVelocity * Time.deltaTime);
         if (Time.time >= aerialDashEndsAt || controller.isGrounded)
             isAerialDashing = false;
     }
