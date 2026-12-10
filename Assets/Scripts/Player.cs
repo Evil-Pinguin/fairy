@@ -522,6 +522,8 @@ public sealed class Player : MonoBehaviour
         }
         if (fairyMagic == null) fairyMagic = GetComponent<FairyMagic>();
         if (fairyMagic != null) fairyMagic.PlayPerfectParryCue();
+        UltimateEnergy ultimateEnergy = GetComponent<UltimateEnergy>();
+        if (ultimateEnergy != null) ultimateEnergy.AddEnergy(15f);
         FairyDomain.TriggerParryPulse(transform.position);
         return true;
     }
