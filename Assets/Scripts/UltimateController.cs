@@ -35,7 +35,9 @@ public sealed class UltimateController : MonoBehaviour
 
     private void Update()
     {
-        if (!Input.GetKeyDown(activationKey) || isPlaying || player == null || energy == null ||
+        if (energy == null) energy = GetComponent<UltimateEnergy>();
+        if (health == null) health = GetComponent<CombatHealth>();
+        if (Time.timeScale <= 0.001f || !Input.GetKeyDown(activationKey) || isPlaying || player == null || energy == null ||
             health == null || !health.IsAlive || !player.IsFairyFormActive || player.IsAnnaFormActive)
             return;
 
