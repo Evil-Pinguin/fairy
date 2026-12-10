@@ -165,6 +165,7 @@ public sealed class Player : MonoBehaviour
     private bool isDiveStriking;
     private float diveStartHeight;
     private bool aerialActionUsedSinceGrounded;
+    private bool ultimateCinematicLock;
 
     public bool IsFlying => isFlying;
     public bool IsParrying => parryWindowEndsAt > 0f && Time.time <= parryWindowEndsAt && !parryTriggered;
@@ -196,6 +197,18 @@ public sealed class Player : MonoBehaviour
     public string CharacterName => characterName;
     public bool IsGrounded => controller != null && controller.isGrounded;
     public Transform VisualRoot => visualRoot;
+
+    public void SetUltimateCinematicLock(bool locked)
+    {
+        ultimateCinematicLock = locked;
+        if (locked)
+        {
+            isDodging = false;
+            isAerialDashing = false;
+            isDiveStriking = false;
+            parryWindowEndsAt = 0f;
+        }
+    }
 
     public void SetMagicCastPose(float charge, float strike)
     {
@@ -333,6 +346,9 @@ public sealed class Player : MonoBehaviour
         battleDirector = FindObjectOfType<BattleDirector>();
         darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
         CacheRunAnimationClip();
+
+        if (GetComponent<UltimateEnergy>() == null) gameObject.AddComponent<UltimateEnergy>();
+        if (GetComponent<UltimateController>() == null) gameObject.AddComponent<UltimateController>();
 
         if (visualRoot == null && transform.childCount > 0)
         {
@@ -506,6 +522,7 @@ public sealed class Player : MonoBehaviour
         }
         if (fairyMagic == null) fairyMagic = GetComponent<FairyMagic>();
         if (fairyMagic != null) fairyMagic.PlayPerfectParryCue();
+        FairyDomain.TriggerParryPulse(transform.position);
         return true;
     }
 
@@ -812,6 +829,10 @@ public sealed class Player : MonoBehaviour
 
     private bool IsGameplayControlBlocked()
     {
+        if (ultimateCinematicLock)
+        {
+            return true;
+        }
         if (Time.timeScale <= 0.001f)
         {
             return true;
