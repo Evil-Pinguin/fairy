@@ -385,10 +385,10 @@ public sealed class Player : MonoBehaviour
     {
         if (IsGameplayControlBlocked())
         {
-            if (isDodging)
-            {
-                EndDodge();
-            }
+            if (isDodging) EndDodge();
+            isAerialDashing = false;
+            isDiveStriking = false;
+            parryWindowEndsAt = 0f;
             UpdatePerfectDodgeTrail();
             return;
         }
@@ -602,7 +602,7 @@ public sealed class Player : MonoBehaviour
 
     private void BeginDodge(Vector3 requestedDirection)
     {
-        if (controller == null || isDodging || Time.time < nextDodgeTime ||
+        if (controller == null || isDodging || isAerialDashing || isDiveStriking || Time.time < nextDodgeTime ||
             (combatHealth != null && !combatHealth.IsAlive))
         {
             return;
