@@ -13,6 +13,9 @@ public sealed class UltimateController : MonoBehaviour
     private UltimateEnergy energy;
     private CombatHealth health;
     private ThirdPersonCamera gameCamera;
+    private DialogueManager dialogueManager;
+    private BattleDirector battleDirector;
+    private DarkFayaEncounter darkFayaEncounter;
     private bool isPlaying;
 
     public bool IsPlaying => isPlaying;
@@ -25,6 +28,9 @@ public sealed class UltimateController : MonoBehaviour
         energy = GetComponent<UltimateEnergy>();
         health = GetComponent<CombatHealth>();
         gameCamera = FindObjectOfType<ThirdPersonCamera>();
+        dialogueManager = DialogueManager.Instance;
+        battleDirector = FindObjectOfType<BattleDirector>();
+        darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
     }
 
     private void Update()
@@ -32,6 +38,13 @@ public sealed class UltimateController : MonoBehaviour
         if (!Input.GetKeyDown(activationKey) || isPlaying || player == null || energy == null ||
             health == null || !health.IsAlive || !player.IsFairyFormActive || player.IsAnnaFormActive)
             return;
+
+        if (dialogueManager == null) dialogueManager = DialogueManager.Instance;
+        if (dialogueManager != null && dialogueManager.IsDialogueActive) return;
+        if (battleDirector == null) battleDirector = FindObjectOfType<BattleDirector>();
+        if (battleDirector != null && battleDirector.IsCutscenePlaying) return;
+        if (darkFayaEncounter == null) darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        if (darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying) return;
 
         if (energy.TrySpendAll())
             StartCoroutine(PlayUltimate());
