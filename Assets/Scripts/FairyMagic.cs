@@ -798,13 +798,17 @@ public sealed class FairyMagic : MonoBehaviour
                 CombatTimeEffects.RequestHitStop(this, duration, hitStopTimeScale, hitStopFadeOutDuration);
             }
 
-            if (style == ProjectileStyle.AstralNova)
+            if (style == ProjectileStyle.AstralNova || style == ProjectileStyle.PrismLance)
             {
                 if (targetFeedback != null)
                 {
-                    targetFeedback.PlayMagicBurst(10, true, 0.055f, 0.09f);
+                    targetFeedback.PlayMagicBurst(style == ProjectileStyle.PrismLance ? 18 : 10, true, 0.055f, 0.09f);
                 }
-                CombatTimeEffects.RequestHitStop(this, 0.05f, hitStopTimeScale, hitStopFadeOutDuration);
+                CombatTimeEffects.RequestHitStop(
+                    this,
+                    style == ProjectileStyle.PrismLance ? 0.085f : 0.05f,
+                    hitStopTimeScale,
+                    hitStopFadeOutDuration);
             }
 
             if (comboFinisher && targetFeedback != null)
@@ -1223,8 +1227,10 @@ public sealed class FairyMagic : MonoBehaviour
         visual.Trail.Clear();
         visual.Trail.time = ProjectileTrailDuration;
         visual.Trail.minVertexDistance = 0.035f;
-        visual.Trail.startWidth = style == ProjectileStyle.AstralNova ? 0.20f :
-            (style == ProjectileStyle.TwinComet ? 0.095f : 0.13f);
+        visual.Trail.startWidth = style == ProjectileStyle.PrismLance ? 0.24f :
+            (style == ProjectileStyle.AstralNova ? 0.20f :
+            (style == ProjectileStyle.CrescentArc ? 0.16f :
+            (style == ProjectileStyle.TwinComet ? 0.095f : 0.13f)));
         visual.Trail.endWidth = 0.006f;
         Color trailColor = GetProjectileColor(style, isHeart, shotIndex);
         visual.Trail.startColor = new Color(trailColor.r, trailColor.g, trailColor.b, 0.88f);
@@ -1234,20 +1240,22 @@ public sealed class FairyMagic : MonoBehaviour
 
         Color projectileColor = GetProjectileColor(style, isHeart, shotIndex);
         visual.Light.color = projectileColor;
-        visual.Light.range = style == ProjectileStyle.AstralNova
-            ? 4.2f
+        visual.Light.range = style == ProjectileStyle.PrismLance
+            ? 5.2f
+            : (style == ProjectileStyle.AstralNova ? 4.2f
             : 2.2f + charge * 4.8f + (comboFinisher ? 2f : 0f) +
-                (style == ProjectileStyle.PerfectCounter ? 1.8f : 0f);
-        visual.Light.intensity = style == ProjectileStyle.AstralNova
-            ? 3.0f
+                (style == ProjectileStyle.PerfectCounter ? 1.8f : 0f));
+        visual.Light.intensity = style == ProjectileStyle.PrismLance
+            ? 4.2f
+            : (style == ProjectileStyle.AstralNova ? 3.0f
             : 1.2f + charge * 4.5f + (comboFinisher ? 2f : 0f) +
-                (style == ProjectileStyle.PerfectCounter ? 2.5f : 0f);
+                (style == ProjectileStyle.PerfectCounter ? 2.5f : 0f));
         visual.Light.enabled = true;
 
         for (int i = 0; i < visual.OrbitRings.Length; i++)
         {
             LineRenderer ring = visual.OrbitRings[i];
-            bool showRing = style == ProjectileStyle.AstralNova;
+            bool showRing = style == ProjectileStyle.AstralNova || style == ProjectileStyle.PrismLance;
             ring.enabled = showRing;
             if (!showRing)
             {
@@ -1285,7 +1293,8 @@ public sealed class FairyMagic : MonoBehaviour
         };
         UpdateProjectileAppearance(effect);
         impulseEffects.Add(effect);
-        EmitArcaneSparks(startPosition, projectileColor, style == ProjectileStyle.AstralNova ? 8 : 4, direction);
+        EmitArcaneSparks(startPosition, projectileColor,
+            style == ProjectileStyle.PrismLance ? 14 : (style == ProjectileStyle.AstralNova ? 8 : 4), direction);
     }
 
     private ProjectileVisual AcquireProjectileVisual()
@@ -1500,7 +1509,8 @@ public sealed class FairyMagic : MonoBehaviour
 
         Color color = GetProjectileColor(effect.Style, effect.IsHeart, effect.ShotIndex);
         float brightness = (1f + effect.Charge * 0.8f) *
-            (effect.Style == ProjectileStyle.AstralNova ? 1f + 0.10f * Mathf.Sin(Time.time * 15f) : 1f);
+            ((effect.Style == ProjectileStyle.AstralNova || effect.Style == ProjectileStyle.PrismLance)
+                ? 1f + 0.10f * Mathf.Sin(Time.time * 15f) : 1f);
         projectilePropertyBlock.Clear();
         projectilePropertyBlock.SetColor("_Color", new Color(
             color.r * brightness,
@@ -1514,15 +1524,17 @@ public sealed class FairyMagic : MonoBehaviour
 
         if (effect.Visual.Light != null)
         {
-            float baseIntensity = effect.Style == ProjectileStyle.AstralNova
-                ? 3.0f
-                : 1.2f + effect.Charge * 4.5f + (effect.ComboFinisher ? 2f : 0f) +
-                    (effect.Style == ProjectileStyle.PerfectCounter ? 2.5f : 0f);
-            effect.Visual.Light.intensity = baseIntensity * brightness * fade;
-            effect.Visual.Light.range = effect.Style == ProjectileStyle.AstralNova
+            float baseIntensity = effect.Style == ProjectileStyle.PrismLance
                 ? 4.2f
+                : (effect.Style == ProjectileStyle.AstralNova ? 3.0f
+                : 1.2f + effect.Charge * 4.5f + (effect.ComboFinisher ? 2f : 0f) +
+                    (effect.Style == ProjectileStyle.PerfectCounter ? 2.5f : 0f));
+            effect.Visual.Light.intensity = baseIntensity * brightness * fade;
+            effect.Visual.Light.range = effect.Style == ProjectileStyle.PrismLance
+                ? 5.2f
+                : (effect.Style == ProjectileStyle.AstralNova ? 4.2f
                 : 2.2f + effect.Charge * 4.8f + (effect.ComboFinisher ? 2f : 0f) +
-                    (effect.Style == ProjectileStyle.PerfectCounter ? 1.8f : 0f);
+                    (effect.Style == ProjectileStyle.PerfectCounter ? 1.8f : 0f));
         }
         for (int i = 0; i < effect.Visual.OrbitRings.Length; i++)
         {
