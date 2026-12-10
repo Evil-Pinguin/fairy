@@ -175,7 +175,11 @@ public sealed class FairyDomain : MonoBehaviour
         shape.radius = radius * 0.92f;
         var velocity = particles.velocityOverLifetime;
         velocity.enabled = true;
+        // Unity requires X, Y and Z to use the same MinMaxCurve mode.
+        // Use Two Constants for all axes to avoid the Particle System mode error.
+        velocity.x = new ParticleSystem.MinMaxCurve(0f, 0f);
         velocity.y = new ParticleSystem.MinMaxCurve(0.08f, 0.28f);
+        velocity.z = new ParticleSystem.MinMaxCurve(0f, 0f);
         particles.Play();
     }
 
