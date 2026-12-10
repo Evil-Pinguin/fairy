@@ -15,6 +15,8 @@ public sealed class GameHUD : MonoBehaviour
     private DarkFayaEncounter darkFayaEncounter;
     private TargetLockOn targetLockOn;
     private CombatHealth playerHealth;
+    private UltimateEnergy ultimateEnergy;
+    private UltimateController ultimateController;
     private float battleOutcomeVisibleUntil;
     private bool battleOutcomeTimerStarted;
     private Texture2D panelTexture;
@@ -44,6 +46,8 @@ public sealed class GameHUD : MonoBehaviour
         if (player != null)
         {
             abilities = player.GetComponent<FairyMagic>();
+            ultimateEnergy = player.GetComponent<UltimateEnergy>();
+            ultimateController = player.GetComponent<UltimateController>();
         }
 
         panelTexture = MakeTexture(new Color(0.035f, 0.065f, 0.085f, 0.88f));
@@ -57,6 +61,8 @@ public sealed class GameHUD : MonoBehaviour
         {
             playerHealth = player.GetComponent<CombatHealth>();
             targetLockOn = player.GetComponent<TargetLockOn>();
+            ultimateEnergy = player.GetComponent<UltimateEnergy>();
+            ultimateController = player.GetComponent<UltimateController>();
         }
         battleDirector = FindObjectOfType<BattleDirector>();
         darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
@@ -196,6 +202,33 @@ public sealed class GameHUD : MonoBehaviour
         }
 
         DrawPerfectDodgeFeedback();
+        DrawUltimateMeter();
+    }
+
+    private void DrawUltimateMeter()
+    {
+        if (ultimateEnergy == null)
+        {
+            if (player != null) ultimateEnergy = player.GetComponent<UltimateEnergy>();
+            if (ultimateEnergy == null) return;
+        }
+
+        float width = Mathf.Min(300f, Screen.width * 0.42f);
+        float x = (Screen.width - width) * 0.5f;
+        float y = Screen.height - 42f;
+        Rect panel = new Rect(x, y, width, 28f);
+        DrawPanel(panel);
+        Rect track = new Rect(x + 10f, y + 15f, width - 20f, 7f);
+        GUI.DrawTexture(track, panelTexture);
+        GUI.color = ultimateEnergy.IsFull
+            ? new Color(0.72f, 0.84f, 1f, 1f)
+            : new Color(0.43f, 0.66f, 1f, 0.95f);
+        GUI.DrawTexture(new Rect(track.x, track.y, track.width * ultimateEnergy.NormalizedEnergy, track.height), accentTexture);
+        GUI.color = Color.white;
+        string status = ultimateController != null && ultimateController.IsPlaying
+            ? "ЭДЕМ · ПРОБУЖДЕНИЕ"
+            : (ultimateEnergy.IsFull ? "G · ЭДЕМ ГОТОВ" : "ЭДЕМ · " + Mathf.RoundToInt(ultimateEnergy.Energy) + " / 100");
+        GUI.Label(new Rect(x + 10f, y - 2f, width - 20f, 17f), status, captionStyle);
     }
 
     private void DrawPlayerHealthPanel(float x, float y, float width, float height)
