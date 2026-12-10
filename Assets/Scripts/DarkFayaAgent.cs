@@ -1348,7 +1348,7 @@ public sealed class DarkFayaAgent : MonoBehaviour
         bool reachedMark = Vector3.Distance(transform.position, attackEndPosition) <= 0.16f;
         if (reachedMark || elapsed >= darkFlightDiveDuration)
         {
-            ResolveDamageAtPoint(warningCenter, darkFlightHitRadius, darkFlightDamage);
+            ResolveDamageAtPoint(warningCenter, darkFlightHitRadius, darkFlightDamage, true);
             if (!isActiveAndEnabled || storyStage != StoryStage.Boss)
             {
                 return;
@@ -1420,12 +1420,12 @@ public sealed class DarkFayaAgent : MonoBehaviour
             : Vector3.Distance(targetPosition, currentPosition);
         if (distance <= hitRadius + 0.42f)
         {
-            ApplyBossDamage(damage);
+            ApplyBossDamage(damage, true);
             attackHitApplied = true;
         }
     }
 
-    private void ResolveDamageAtPoint(Vector3 point, float radius, float damage)
+    private void ResolveDamageAtPoint(Vector3 point, float radius, float damage, bool parryable)
     {
         if (target == null)
         {
@@ -1435,13 +1435,13 @@ public sealed class DarkFayaAgent : MonoBehaviour
         Vector3 center = point + Vector3.up * 0.9f;
         if ((targetPoint - center).sqrMagnitude <= radius * radius)
         {
-            ApplyBossDamage(damage);
+            ApplyBossDamage(damage, parryable);
         }
     }
 
     private void ResolveBlackNova()
     {
-        ResolveDamageAtPoint(warningCenter, blackNovaRadius, blackNovaDamage);
+        ResolveDamageAtPoint(warningCenter, blackNovaRadius, blackNovaDamage, false);
         if (combatFeedback != null)
         {
             combatFeedback.PlayMagicBurst(36, true, 0.22f, 0.28f);
@@ -1450,7 +1450,7 @@ public sealed class DarkFayaAgent : MonoBehaviour
         novaImpactStartedAt = Time.time;
     }
 
-    private void ApplyBossDamage(float damage)
+    private void ApplyBossDamage(float damage, bool parryable)
     {
         if (targetHealth == null && target != null)
         {
@@ -1458,7 +1458,7 @@ public sealed class DarkFayaAgent : MonoBehaviour
         }
         if (targetHealth != null)
         {
-            targetHealth.TakeDamage(damage * (phaseTwo ? phaseTwoDamageMultiplier : 1f), this, true);
+            targetHealth.TakeDamage(damage * (phaseTwo ? phaseTwoDamageMultiplier : 1f), this, parryable);
         }
     }
 
