@@ -667,7 +667,7 @@ public sealed class DarkFayaAgent : MonoBehaviour
             return;
         }
 
-        float deltaTime = Time.deltaTime;
+        float deltaTime = Time.deltaTime * FairyDomain.GetEnemyTimeMultiplier(transform.position, true);
         UpdateReveal(deltaTime);
 
         switch (storyStage)
