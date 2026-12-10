@@ -8,6 +8,7 @@ public sealed class UltimateController : MonoBehaviour
     [SerializeField, Min(0.5f)] private float domainRadius = 12f;
     [SerializeField, Min(1f)] private float domainDuration = 12f;
     [SerializeField, Min(0.1f)] private float cinematicDuration = 2.5f;
+    [SerializeField] private bool freeActivationForBeta = true;
 
     private Player player;
     private UltimateEnergy energy;
@@ -21,6 +22,7 @@ public sealed class UltimateController : MonoBehaviour
     public bool IsPlaying => isPlaying;
     public bool IsDomainActive => FairyDomain.IsActive;
     public float DomainDuration => domainDuration;
+    public bool FreeActivationForBeta => freeActivationForBeta;
 
     private void Awake()
     {
@@ -48,7 +50,7 @@ public sealed class UltimateController : MonoBehaviour
         if (darkFayaEncounter == null) darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
         if (darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying) return;
 
-        if (energy.TrySpendAll())
+        if (freeActivationForBeta || energy.TrySpendAll())
             StartCoroutine(PlayUltimate());
     }
 
