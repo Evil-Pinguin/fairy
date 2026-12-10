@@ -119,12 +119,13 @@ public sealed class FairyDomain : MonoBehaviour
 
         for (int i = 0; i < 8; i++)
         {
-            GameObject crystal = GameObject.CreatePrimitive(PrimitiveType.Octahedron);
+            GameObject crystal = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             crystal.name = "Eden Floating Star Crystal";
             crystal.transform.SetParent(transform, false);
             float angle = i * Mathf.PI * 2f / 8f;
             crystal.transform.localPosition = new Vector3(Mathf.Cos(angle) * radius * 0.72f, 2f, Mathf.Sin(angle) * radius * 0.72f);
-            crystal.transform.localScale = Vector3.one * Random.Range(0.28f, 0.48f);
+            crystal.transform.localScale = new Vector3(0.22f, Random.Range(0.42f, 0.68f), 0.22f);
+            crystal.transform.localRotation = Quaternion.Euler(0f, i * 31f, 45f);
             Collider crystalCollider = crystal.GetComponent<Collider>();
             if (crystalCollider != null) Destroy(crystalCollider);
             crystal.GetComponent<Renderer>().material = runeMaterial;
