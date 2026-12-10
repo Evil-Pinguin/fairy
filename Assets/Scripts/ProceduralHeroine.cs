@@ -42,6 +42,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private Material chargeAuraMaterial;
     private Light chargeAuraLight;
     private float armPoseAmount;
+    private float wingRevealAmount;
     private int activeComboPoseStage;
 
     private readonly Color humanOutfitColor = new Color(0.12f, 0.15f, 0.21f, 1f);
@@ -830,7 +831,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     public void SetWingReveal(float amount)
     {
-        float reveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(amount));
+        wingRevealAmount = Mathf.Clamp01(amount);
+        float reveal = Mathf.SmoothStep(0f, 1f, wingRevealAmount);
         Vector3 scale = Vector3.one * Mathf.Lerp(0.002f, 1f, reveal);
         if (leftWingRoot != null) leftWingRoot.localScale = scale;
         if (rightWingRoot != null) rightWingRoot.localScale = scale;
@@ -874,13 +876,20 @@ public sealed class ProceduralHeroine : MonoBehaviour
                 Mathf.Sin(time * 2.4f) * 6f * wind);
         }
 
+        float wingFold = Mathf.Lerp(78f, 4f, Mathf.SmoothStep(0f, 1f, wingRevealAmount));
         if (leftWingRoot != null)
         {
-            leftWingRoot.localRotation = Quaternion.Euler(0f, Mathf.Sin(time * 2f) * 7f * wind, -4f - 8f * wind);
+            leftWingRoot.localRotation = Quaternion.Euler(
+                0f,
+                Mathf.Sin(time * 2f) * 7f * wind,
+                -wingFold - 8f * wind);
         }
         if (rightWingRoot != null)
         {
-            rightWingRoot.localRotation = Quaternion.Euler(0f, Mathf.Sin(time * 2f + 0.7f) * 7f * wind, 4f + 8f * wind);
+            rightWingRoot.localRotation = Quaternion.Euler(
+                0f,
+                Mathf.Sin(time * 2f + 0.7f) * 7f * wind,
+                wingFold + 8f * wind);
         }
     }
 
