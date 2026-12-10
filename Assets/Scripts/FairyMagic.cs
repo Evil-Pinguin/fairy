@@ -631,6 +631,11 @@ public sealed class FairyMagic : MonoBehaviour
         PlayAudioCue(fullChargeClip, 0.48f);
     }
 
+    public void PlayPerfectParryCue()
+    {
+        PlayAudioCue(perfectCounterClip, 0.58f);
+    }
+
     public void PlayPerfectDodgeCue()
     {
         PlayAudioCue(perfectDodgeClip, 0.40f);
