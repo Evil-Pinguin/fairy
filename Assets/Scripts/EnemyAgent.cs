@@ -230,6 +230,7 @@ public sealed class EnemyAgent : MonoBehaviour
         DestroyMagicProjectile();
         DestroyAreaMarker();
         SetWarningGlow(0f);
+        if (combatFeedback != null) combatFeedback.PlayMagicBurst(14, true, 0.06f, 0.10f);
         RestorePoseImmediately();
         if (health != null && health.IsAlive)
         {
