@@ -1504,18 +1504,31 @@ public sealed class FairyMagic : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
-            Vector3 randomDirection = Random.insideUnitSphere;
+            Vector3 randomDirection = UnityEngine.Random.insideUnitSphere;
             if (!IsUsableDirection(randomDirection))
             {
-                randomDirection = Vector3.up;
+                randomDirection = forward;
             }
-            Vector3 direction = (randomDirection * 0.72f + forward * 0.28f).normalized;
+            Vector3 direction = randomDirection * 0.72f + forward * 0.28f;
+            if (!IsUsableDirection(direction))
+            {
+                direction = forward;
+            }
+            direction.Normalize();
+
+            Vector3 velocityDirection = direction + forward * 0.25f;
+            if (!IsUsableDirection(velocityDirection))
+            {
+                velocityDirection = forward;
+            }
+            velocityDirection.Normalize();
+            float particleSpeed = UnityEngine.Random.Range(1.2f, 2.8f);
             ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
             {
-                position = position + Random.insideUnitSphere * 0.06f,
-                velocity = direction * Random.Range(1.2f, 2.8f) + forward * 0.7f,
-                startSize = Random.Range(0.035f, 0.085f),
-                startLifetime = Random.Range(0.24f, 0.48f),
+                position = position + UnityEngine.Random.insideUnitSphere * 0.06f,
+                velocity = velocityDirection * particleSpeed,
+                startSize = UnityEngine.Random.Range(0.035f, 0.085f),
+                startLifetime = UnityEngine.Random.Range(0.24f, 0.48f),
                 startColor = color
             };
             projectileParticles.Emit(emit, 1);
@@ -1547,6 +1560,15 @@ public sealed class FairyMagic : MonoBehaviour
 
             float stepDistance = effect.Speed * deltaTime;
             Transform projectileTransform = effect.Visual.Root.transform;
+            if (!IsUsableDirection(effect.Direction))
+            {
+                effect.Direction = Vector3.forward;
+            }
+            else
+            {
+                effect.Direction.Normalize();
+            }
+
             if (effect.AimTarget != null && targetLockOn != null &&
                 targetLockOn.IsValidMagicAimTarget(effect.AimTarget))
             {
@@ -1558,11 +1580,15 @@ public sealed class FairyMagic : MonoBehaviour
                     if (Vector3.Dot(effect.Direction, desiredDirection) > 0f)
                     {
                         float maxTurnRadians = Mathf.Max(1f, projectileHomingTurnSpeed) * Mathf.Deg2Rad * deltaTime;
-                        effect.Direction = Vector3.RotateTowards(
+                        Vector3 turnedDirection = Vector3.RotateTowards(
                             effect.Direction,
                             desiredDirection,
                             maxTurnRadians,
-                            0f).normalized;
+                            0f);
+                        if (IsUsableDirection(turnedDirection))
+                        {
+                            effect.Direction = turnedDirection.normalized;
+                        }
                     }
                     else
                     {
