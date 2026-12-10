@@ -227,7 +227,7 @@ public sealed class GameHUD : MonoBehaviour
         GUI.color = Color.white;
         string status = ultimateController != null && ultimateController.IsPlaying
             ? "ЭДЕМ · ПРОБУЖДЕНИЕ"
-            : (ultimateEnergy.IsFull ? "G · ЭДЕМ ГОТОВ" : "ЭДЕМ · " + Mathf.RoundToInt(ultimateEnergy.Energy) + " / 100");
+            : (FairyDomain.IsActive ? "ЭДЕМ · АКТИВЕН" : (ultimateEnergy.IsFull ? "G · ЭДЕМ ГОТОВ" : "ЭДЕМ · " + Mathf.RoundToInt(ultimateEnergy.Energy) + " / 100"));
         GUI.Label(new Rect(x + 10f, y - 2f, width - 20f, 17f), status, captionStyle);
     }
 
