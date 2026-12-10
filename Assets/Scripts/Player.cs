@@ -62,6 +62,13 @@ public sealed class Player : MonoBehaviour
     [SerializeField, Min(0f)] private float perfectDodgeSlowMotionFadeOut = 0.18f;
     [SerializeField, Min(0.1f)] private float perfectDodgeFeedbackDuration = 0.78f;
 
+    [Header("Perfect Parry")]
+    [SerializeField, Min(0.05f)] private float parryWindowDuration = 0.20f;
+    [SerializeField, Min(0.1f)] private float parryCooldown = 0.65f;
+    [SerializeField, Min(0.1f)] private float parryCounterWindow = 1.0f;
+    [SerializeField, Range(0.05f, 0.8f)] private float parrySlowMotionScale = 0.22f;
+    [SerializeField, Min(0.03f)] private float parryHitStopDuration = 0.10f;
+
     [Header("Visual")]
     [SerializeField] private Transform visualRoot;
     [SerializeField] private string characterName = "Фая";
@@ -137,8 +144,13 @@ public sealed class Player : MonoBehaviour
     private bool perfectDodgeTriggeredThisDodge;
     private bool perfectDodgeTrailActive;
     private CombatTimeEffects.Handle perfectDodgeTimeHandle;
+    private float parryWindowEndsAt;
+    private float nextParryTime;
+    private float parryCounterExpiresAt;
+    private bool parryTriggered;
 
     public bool IsFlying => isFlying;
+    public bool IsParrying => parryWindowEndsAt > 0f && Time.time <= parryWindowEndsAt && !parryTriggered;
     public bool IsDodging => isDodging;
     public bool IsDodgeReady => Time.time >= nextDodgeTime;
     public float DodgeCooldownRemaining => Mathf.Max(0f, nextDodgeTime - Time.time);
@@ -253,13 +265,14 @@ public sealed class Player : MonoBehaviour
 
     public bool TryConsumePerfectDodgeCounter()
     {
-        if (!IsPerfectDodgeCounterActive || IsGameplayControlBlocked() ||
+        if ((!IsPerfectDodgeCounterActive && Time.unscaledTime >= parryCounterExpiresAt) || IsGameplayControlBlocked() ||
             (combatHealth != null && !combatHealth.IsAlive))
         {
             return false;
         }
 
         perfectDodgeCounterExpiresAt = 0f;
+        parryCounterExpiresAt = 0f;
         return true;
     }
 
@@ -379,6 +392,10 @@ public sealed class Player : MonoBehaviour
         {
             BeginDodge(moveDirection);
         }
+        if (Input.GetKeyDown(KeyCode.F))
+        {
+            BeginParry();
+        }
 
         if (IsUsableDirection(moveDirection) && !isDodging)
         {
@@ -405,6 +422,51 @@ public sealed class Player : MonoBehaviour
         UpdateLocomotionAnimation();
         AnimateVisual();
         UpdatePerfectDodgeTrail();
+    }
+
+
+    private void BeginParry()
+    {
+        if (Time.time < nextParryTime || IsGameplayControlBlocked() || isDodging ||
+            (combatHealth != null && !combatHealth.IsAlive))
+            return;
+
+        parryTriggered = false;
+        parryWindowEndsAt = Time.time + Mathf.Max(0.05f, parryWindowDuration);
+        nextParryTime = Time.time + Mathf.Max(0.1f, parryCooldown);
+        if (combatFeedback == null) combatFeedback = GetComponent<CombatFeedback>();
+        if (combatFeedback != null) combatFeedback.PlayMagicBurst(8, true, 0.025f, 0.045f);
+    }
+
+    public bool TryHandleParry(Component attacker, bool parryable)
+    {
+        if (!parryable || !IsParrying || parryTriggered || !isActiveAndEnabled ||
+            IsGameplayControlBlocked() || (combatHealth != null && !combatHealth.IsAlive))
+            return false;
+
+        parryTriggered = true;
+        parryWindowEndsAt = 0f;
+        parryCounterExpiresAt = Time.unscaledTime + Mathf.Max(0.1f, parryCounterWindow);
+
+        if (attacker != null)
+        {
+            EnemyAgent enemy = attacker.GetComponentInParent<EnemyAgent>();
+            if (enemy != null) enemy.ApplyParryStagger(0.75f);
+            DarkFayaAgent darkBoss = attacker.GetComponentInParent<DarkFayaAgent>();
+            if (darkBoss != null) darkBoss.ApplyParryStagger(0.45f);
+        }
+
+        CombatTimeEffects.RequestHitStop(this, parryHitStopDuration, 0.08f, 0.06f);
+        CombatTimeEffects.RequestSlowMotion(this, parrySlowMotionScale, 0.28f, 0.025f, 0.12f);
+        if (combatFeedback == null) combatFeedback = GetComponent<CombatFeedback>();
+        if (combatFeedback != null)
+        {
+            combatFeedback.PlayPerfectCounterImpact();
+            combatFeedback.PlayMagicBurst(24, true, 0.10f, 0.16f);
+        }
+        if (fairyMagic == null) fairyMagic = GetComponent<FairyMagic>();
+        if (fairyMagic != null) fairyMagic.PlayPerfectParryCue();
+        return true;
     }
 
     private void BeginDodge(Vector3 requestedDirection)
