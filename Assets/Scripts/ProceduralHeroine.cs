@@ -670,15 +670,22 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         float baseAngle = Mathf.Lerp(7f, 125f, armPoseAmount);
         float chargedAngle = baseAngle + 12f * charge;
-        float strikeAngle = activeComboPoseStage == 3 ? 92f :
-            (activeComboPoseStage == 2 ? 38f : 58f);
+        float strikeAngle;
+        switch (activeComboPoseStage)
+        {
+            case 2: strikeAngle = 38f; break;
+            case 3: strikeAngle = 92f; break;
+            case 4: strikeAngle = 18f; break;
+            case 5: strikeAngle = 112f; break;
+            default: strikeAngle = 58f; break;
+        }
         float finalAngle = Mathf.Lerp(chargedAngle, strikeAngle, strike);
         rightArmPivot.localRotation = Quaternion.Euler(0f, 0f, finalAngle);
     }
 
     public void SetAttackPose(float chargeAmount, float strikeAmount, int comboStage)
     {
-        activeComboPoseStage = Mathf.Clamp(comboStage, 0, 3);
+        activeComboPoseStage = Mathf.Clamp(comboStage, 0, 5);
         SetAttackPose(chargeAmount, strikeAmount);
     }
 
