@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Acquires Miss Galaxy near the centre of the view, keeps a soft lock while she remains visible,
-/// and provides a small spell-aim correction toward her focus point.
+/// Acquires the active encounter target near the centre of the view, keeps a soft lock while it
+/// remains visible, and shares that target data with magic projectiles.
 /// </summary>
 [RequireComponent(typeof(Player))]
 public sealed class TargetLockOn : MonoBehaviour
@@ -194,6 +194,292 @@ public sealed class TargetLockOn : MonoBehaviour
         float assist = aimAssistStrength * angleFactor;
         Vector3 assistedDirection = Vector3.Slerp(direction, desiredDirection, assist);
         return IsUsableDirection(assistedDirection) ? assistedDirection.normalized : direction;
+    }
+
+    /// <summary>
+    /// Chooses the current lock first, then falls back to an encounter target near the camera's
+    /// centre ray. The projectile's own range remains the hard limit for either choice.
+    /// </summary>
+    public bool TryGetMagicAimTarget(
+        Vector3 launchOrigin,
+        float projectileMaxDistance,
+        float autoAimRadius,
+        float autoAimAngle,
+        float autoAimMaxDistance,
+        float targetSelectionPriority,
+        out Transform aimTarget,
+        out Vector3 aimPoint)
+    {
+        aimTarget = null;
+        aimPoint = Vector3.zero;
+        CacheMagicAimSources();
+        if (viewCamera == null || projectileMaxDistance <= 0f)
+        {
+            return false;
+        }
+
+        float projectileRange = Mathf.Max(0.1f, projectileMaxDistance);
+        Transform currentLock = CurrentTargetTransform;
+        if (currentLock != null)
+        {
+            bool active = IsValidMagicAimTarget(currentLock);
+            bool accessible = active && IsCurrentMagicTargetAccessible(currentLock);
+            if (!active || !accessible)
+            {
+                ClearCurrentMagicAimTarget();
+            }
+            else
+            {
+                Vector3 lockedPoint = GetMagicAimPoint(currentLock);
+                Vector3 toLockedPoint = lockedPoint - launchOrigin;
+                float lockedDistance = toLockedPoint.magnitude;
+                if (IsUsableDirection(toLockedPoint) &&
+                    !float.IsNaN(lockedDistance) && !float.IsInfinity(lockedDistance) &&
+                    lockedDistance <= projectileRange)
+                {
+                    aimTarget = currentLock;
+                    aimPoint = lockedPoint;
+                    return true;
+                }
+            }
+        }
+        else if (lockedTarget != null || lockedDarkTarget != null)
+        {
+            // Drop a stale/dead lock before searching for another usable target.
+            ClearCurrentMagicAimTarget();
+        }
+
+        float searchDistance = Mathf.Min(projectileRange, Mathf.Max(0.1f, autoAimMaxDistance));
+        float searchRadius = Mathf.Max(0.01f, autoAimRadius);
+        float searchAngle = Mathf.Clamp(autoAimAngle, 1f, 60f);
+        float priority = Mathf.Clamp01(targetSelectionPriority);
+        float bestScore = float.NegativeInfinity;
+
+        if (battleDirector != null && battleDirector.IsBattleActive)
+        {
+            EnemyAgent enemy = battleDirector.Enemy;
+            if (enemy != null)
+            {
+                ConsiderAutoAimCandidate(
+                    enemy.transform,
+                    launchOrigin,
+                    searchDistance,
+                    searchRadius,
+                    searchAngle,
+                    priority,
+                    ref bestScore,
+                    ref aimTarget,
+                    ref aimPoint);
+            }
+        }
+
+        if (darkFayaEncounter != null && darkFayaEncounter.IsBossFightActive)
+        {
+            DarkFayaAgent darkTarget = darkFayaEncounter.ActiveBoss;
+            if (darkTarget != null)
+            {
+                ConsiderAutoAimCandidate(
+                    darkTarget.transform,
+                    launchOrigin,
+                    searchDistance,
+                    searchRadius,
+                    searchAngle,
+                    priority,
+                    ref bestScore,
+                    ref aimTarget,
+                    ref aimPoint);
+            }
+        }
+
+        return aimTarget != null;
+    }
+
+    /// <summary>Returns whether a target is still a live, active encounter target.</summary>
+    public bool IsValidMagicAimTarget(Transform candidate)
+    {
+        if (candidate == null || !candidate.gameObject.activeInHierarchy)
+        {
+            return false;
+        }
+
+        CacheMagicAimSources();
+        EnemyAgent enemy = candidate.GetComponentInParent<EnemyAgent>();
+        if (enemy != null)
+        {
+            return battleDirector != null && battleDirector.IsBattleActive &&
+                battleDirector.Enemy == enemy && enemy.IsCombatActive && IsValidTarget(enemy);
+        }
+
+        DarkFayaAgent darkTarget = candidate.GetComponentInParent<DarkFayaAgent>();
+        return darkTarget != null && darkFayaEncounter != null &&
+            darkFayaEncounter.IsBossFightActive && darkFayaEncounter.ActiveBoss == darkTarget &&
+            IsValidDarkTarget(darkTarget);
+    }
+
+    /// <summary>Returns the body's existing focus point for an encounter target.</summary>
+    public Vector3 GetMagicAimPoint(Transform candidate)
+    {
+        if (candidate == null)
+        {
+            return Vector3.zero;
+        }
+
+        EnemyAgent enemy = candidate.GetComponentInParent<EnemyAgent>();
+        if (enemy != null)
+        {
+            return enemy.FocusPoint;
+        }
+
+        DarkFayaAgent darkTarget = candidate.GetComponentInParent<DarkFayaAgent>();
+        return darkTarget != null ? darkTarget.FocusPoint : candidate.position;
+    }
+
+    private bool IsCurrentMagicTargetAccessible(Transform candidate)
+    {
+        EnemyAgent enemy = candidate.GetComponentInParent<EnemyAgent>();
+        if (enemy != null)
+        {
+            return CanKeepTarget(enemy);
+        }
+
+        DarkFayaAgent darkTarget = candidate.GetComponentInParent<DarkFayaAgent>();
+        return darkTarget != null && CanKeepDarkTarget(darkTarget);
+    }
+
+    private void ClearCurrentMagicAimTarget()
+    {
+        if (lockedTarget != null)
+        {
+            SetTarget(null);
+        }
+        else if (lockedDarkTarget != null)
+        {
+            SetDarkTarget(null);
+        }
+    }
+
+    private void ConsiderAutoAimCandidate(
+        Transform candidate,
+        Vector3 launchOrigin,
+        float maxDistance,
+        float radius,
+        float maxAngle,
+        float centerPriority,
+        ref float bestScore,
+        ref Transform bestTarget,
+        ref Vector3 bestPoint)
+    {
+        if (!IsValidMagicAimTarget(candidate))
+        {
+            return;
+        }
+
+        Vector3 point = GetMagicAimPoint(candidate);
+        Vector3 toCandidate = point - launchOrigin;
+        float distance = toCandidate.magnitude;
+        if (!IsUsableDirection(toCandidate) || float.IsNaN(distance) || float.IsInfinity(distance) ||
+            distance > maxDistance)
+        {
+            return;
+        }
+
+        Vector3 cameraDirection = viewCamera.transform.forward;
+        Vector3 cameraToCandidate = point - viewCamera.transform.position;
+        if (!IsUsableDirection(cameraDirection) || !IsUsableDirection(cameraToCandidate))
+        {
+            return;
+        }
+        cameraDirection.Normalize();
+        float angle = Vector3.Angle(cameraDirection, cameraToCandidate);
+        float lateralOffset = Vector3.ProjectOnPlane(cameraToCandidate, cameraDirection).magnitude;
+        if (float.IsNaN(angle) || float.IsInfinity(angle) ||
+            float.IsNaN(lateralOffset) || float.IsInfinity(lateralOffset) ||
+            angle > maxAngle || lateralOffset > radius ||
+            !HasMagicAimLineOfSight(candidate, point))
+        {
+            return;
+        }
+
+        float angleScore = 1f - Mathf.Clamp01(angle / maxAngle);
+        float radiusScore = 1f - Mathf.Clamp01(lateralOffset / radius);
+        float centerScore = Mathf.Min(angleScore, radiusScore);
+        float distanceScore = 1f - Mathf.Clamp01(distance / maxDistance);
+        float score = Mathf.Lerp(distanceScore, centerScore, centerPriority);
+        if (score <= bestScore)
+        {
+            return;
+        }
+
+        bestScore = score;
+        bestTarget = candidate;
+        bestPoint = point;
+    }
+
+    private bool HasMagicAimLineOfSight(Transform candidate, Vector3 aimPoint)
+    {
+        if (viewCamera == null || candidate == null)
+        {
+            return false;
+        }
+
+        Vector3 origin = viewCamera.transform.position;
+        Vector3 toTarget = aimPoint - origin;
+        float distance = toTarget.magnitude;
+        if (!IsUsableDirection(toTarget) || float.IsNaN(distance) || float.IsInfinity(distance))
+        {
+            return false;
+        }
+
+        int hitCount = Physics.RaycastNonAlloc(
+            origin,
+            toTarget / distance,
+            hitBuffer,
+            distance + 0.05f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+        Array.Sort(hitBuffer, 0, hitCount, HitDistanceComparer.Instance);
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider hitCollider = hitBuffer[i].collider;
+            if (hitCollider == null || IsPlayerCollider(hitCollider))
+            {
+                continue;
+            }
+
+            EnemyAgent hitEnemy = hitCollider.GetComponentInParent<EnemyAgent>();
+            if (hitEnemy != null)
+            {
+                return candidate.GetComponentInParent<EnemyAgent>() == hitEnemy;
+            }
+
+            DarkFayaAgent hitDarkTarget = hitCollider.GetComponentInParent<DarkFayaAgent>();
+            if (hitDarkTarget != null)
+            {
+                return candidate.GetComponentInParent<DarkFayaAgent>() == hitDarkTarget;
+            }
+
+            // The first non-player collider blocks the camera-to-target line.
+            return false;
+        }
+
+        // Targets without a collider can still be selected if there is no intervening obstruction.
+        return true;
+    }
+
+    private void CacheMagicAimSources()
+    {
+        if (viewCamera == null)
+        {
+            viewCamera = Camera.main;
+        }
+        if (battleDirector == null)
+        {
+            battleDirector = FindObjectOfType<BattleDirector>();
+        }
+        if (darkFayaEncounter == null)
+        {
+            darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        }
     }
 
     private static bool IsUsableDirection(Vector3 direction)

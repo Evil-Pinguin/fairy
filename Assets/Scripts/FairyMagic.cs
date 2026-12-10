@@ -23,6 +23,18 @@ public sealed class FairyMagic : MonoBehaviour
     [SerializeField, Min(0.05f)] private float chargeStageThreeThreshold = 1.50f;
     [SerializeField, Min(0.1f)] private float maximumChargeDuration = 2.50f;
 
+    [Header("Target-aware magic aim")]
+    [SerializeField, Min(0.1f), Tooltip("Maximum world-space distance from the camera aim ray for automatic target selection.")]
+    private float autoAimRadius = 4.5f;
+    [SerializeField, Range(1f, 60f), Tooltip("Maximum camera angle for an automatically selected target.")]
+    private float autoAimAngle = 18f;
+    [SerializeField, Min(0.1f), Tooltip("Maximum range for automatic target selection; the attack's own range still applies.")]
+    private float autoAimMaxDistance = 18.5f;
+    [SerializeField, Range(0f, 1f), Tooltip("Weights camera-centre alignment against distance when ranking automatic targets.")]
+    private float targetSelectionPriority = 0.78f;
+    [SerializeField, Min(1f), Tooltip("Maximum projectile turn rate while tracking a moving target, in degrees per second.")]
+    private float projectileHomingTurnSpeed = 240f;
+
     [Header("Perfect dodge counter")]
     [SerializeField, Range(1f, 2.5f)] private float perfectCounterDamageMultiplier = 1.70f;
     [SerializeField, Min(0.01f)] private float chargedAttackHitStopDuration = 0.075f;
@@ -49,6 +61,7 @@ public sealed class FairyMagic : MonoBehaviour
     private sealed class ImpulseEffect
     {
         public Transform Transform;
+        public Transform AimTarget;
         public Material Material;
         public Light Light;
         public Vector3 Direction;
@@ -660,21 +673,6 @@ public sealed class FairyMagic : MonoBehaviour
 
         charge = Mathf.Clamp01(charge);
         nextImpulseTime = Time.time + ImpulseCooldown;
-        Vector3 launchOrigin = launchFromHand && handAnchor != null
-            ? handAnchor.position
-            : transform.position + Vector3.up * 0.98f;
-        Vector3 direction = Vector3.ProjectOnPlane(GetAimDirection(launchOrigin), Vector3.up);
-        if (!IsUsableDirection(direction))
-        {
-            direction = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-        }
-        if (!IsUsableDirection(direction))
-        {
-            direction = Vector3.forward;
-        }
-        direction.Normalize();
-
-        Vector3 startPosition = launchOrigin + direction * (launchFromHand ? 0.24f : 0.68f);
         bool comboFinisher = !perfectCounter && launchFromHand && IsComboFinisherReady;
         AttackType attackType = perfectCounter
             ? AttackType.PerfectCounter
@@ -701,6 +699,48 @@ public sealed class FairyMagic : MonoBehaviour
 
         float chargeElapsed = charge * Mathf.Max(0.1f, maximumChargeDuration);
         int chargeStage = perfectCounter ? 3 : GetChargeStage(chargeElapsed, Mathf.Max(0.1f, maximumChargeDuration));
+        Vector3 launchOrigin = launchFromHand && handAnchor != null
+            ? handAnchor.position
+            : transform.position + Vector3.up * 0.98f;
+        Vector3 direction = GetAimDirection();
+        if (!IsUsableDirection(direction))
+        {
+            direction = transform.forward;
+        }
+        if (!IsUsableDirection(direction))
+        {
+            direction = Vector3.forward;
+        }
+        direction.Normalize();
+
+        Transform aimTarget = null;
+        Vector3 aimPoint;
+        if (targetLockOn == null)
+        {
+            targetLockOn = GetComponent<TargetLockOn>();
+        }
+        if (targetLockOn != null && targetLockOn.TryGetMagicAimTarget(
+            launchOrigin,
+            maxDistance,
+            autoAimRadius,
+            autoAimAngle,
+            autoAimMaxDistance,
+            targetSelectionPriority,
+            out aimTarget,
+            out aimPoint))
+        {
+            Vector3 targetDirection = aimPoint - launchOrigin;
+            if (IsUsableDirection(targetDirection))
+            {
+                direction = targetDirection.normalized;
+            }
+            else
+            {
+                aimTarget = null;
+            }
+        }
+
+        Vector3 startPosition = launchOrigin + direction * (launchFromHand ? 0.24f : 0.68f);
         bool heartProjectile = player != null && player.IsAnnaFormActive && heartMesh != null;
 
         GameObject pulse;
@@ -726,7 +766,7 @@ public sealed class FairyMagic : MonoBehaviour
                 ? (comboFinisher ? "Anna - Heart Combo Finisher" : (launchFromHand ? "Anna - Charged Heart Spell" : "Anna - Heart Spell"))
                 : (comboFinisher ? "Fairy Combo Finisher" : (launchFromHand ? "Charged Fairy Strike" : "Fairy Magic Impulse")));
         pulse.transform.position = startPosition;
-        pulse.transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
+        pulse.transform.rotation = GetProjectileRotation(direction);
         pulse.transform.localScale = GetProjectileScale(initialWidth, thickness, heartProjectile);
 
         Collider pulseCollider = pulse.GetComponent<Collider>();
@@ -753,6 +793,7 @@ public sealed class FairyMagic : MonoBehaviour
         impulseEffects.Add(new ImpulseEffect
         {
             Transform = pulse.transform,
+            AimTarget = aimTarget,
             Material = pulseMaterial,
             Light = pulseLight,
             Direction = direction,
@@ -784,6 +825,36 @@ public sealed class FairyMagic : MonoBehaviour
 
             if (!effect.HitSurface)
             {
+                if (effect.AimTarget != null && targetLockOn != null &&
+                    targetLockOn.IsValidMagicAimTarget(effect.AimTarget))
+                {
+                    Vector3 targetPoint = targetLockOn.GetMagicAimPoint(effect.AimTarget);
+                    Vector3 toTarget = targetPoint - effect.Transform.position;
+                    if (IsUsableDirection(toTarget))
+                    {
+                        Vector3 desiredDirection = toTarget.normalized;
+                        if (Vector3.Dot(effect.Direction, desiredDirection) > 0f)
+                        {
+                            float maxTurnRadians = Mathf.Max(1f, projectileHomingTurnSpeed) * Mathf.Deg2Rad * deltaTime;
+                            effect.Direction = Vector3.RotateTowards(
+                                effect.Direction,
+                                desiredDirection,
+                                maxTurnRadians,
+                                0f).normalized;
+                        }
+                        else
+                        {
+                            // Do not let a projectile that has passed its target loop back behind itself.
+                            effect.AimTarget = null;
+                        }
+                    }
+                }
+                else
+                {
+                    effect.AimTarget = null;
+                }
+
+                effect.Transform.rotation = GetProjectileRotation(effect.Direction);
                 bool hitTarget = TryDamageInSphere(
                     effect.Transform.position,
                     Mathf.Max(0.24f, effect.InitialWidth * 0.5f),
@@ -860,6 +931,20 @@ public sealed class FairyMagic : MonoBehaviour
         }
     }
 
+    private static Quaternion GetProjectileRotation(Vector3 direction)
+    {
+        if (!IsUsableDirection(direction))
+        {
+            direction = Vector3.forward;
+        }
+
+        Vector3 normalizedDirection = direction.normalized;
+        Vector3 up = Mathf.Abs(Vector3.Dot(normalizedDirection, Vector3.up)) > 0.98f
+            ? Vector3.forward
+            : Vector3.up;
+        return Quaternion.LookRotation(normalizedDirection, up);
+    }
+
     private Vector3 GetProjectileScale(float width, float thickness, bool heartProjectile)
     {
         if (!heartProjectile)
@@ -924,7 +1009,7 @@ public sealed class FairyMagic : MonoBehaviour
         return mesh;
     }
 
-    private Vector3 GetAimDirection(Vector3 origin)
+    private Vector3 GetAimDirection()
     {
         if (mainCamera == null)
         {
@@ -939,19 +1024,6 @@ public sealed class FairyMagic : MonoBehaviour
         if (!IsUsableDirection(direction))
         {
             direction = Vector3.forward;
-        }
-
-        if (targetLockOn == null)
-        {
-            targetLockOn = GetComponent<TargetLockOn>();
-        }
-        if (targetLockOn != null)
-        {
-            Vector3 assistedDirection = targetLockOn.GetAssistedAimDirection(origin, direction);
-            if (IsUsableDirection(assistedDirection))
-            {
-                direction = assistedDirection;
-            }
         }
 
         return direction.normalized;

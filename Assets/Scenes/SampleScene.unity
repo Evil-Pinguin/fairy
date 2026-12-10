@@ -330,6 +330,11 @@ MonoBehaviour:
   chargeStageTwoThreshold: 0.70
   chargeStageThreeThreshold: 1.50
   maximumChargeDuration: 2.50
+  autoAimRadius: 4.5
+  autoAimAngle: 18
+  autoAimMaxDistance: 18.5
+  targetSelectionPriority: 0.78
+  projectileHomingTurnSpeed: 240
   perfectCounterDamageMultiplier: 1.70
   chargedAttackHitStopDuration: 0.075
   perfectCounterHitStopDuration: 0.11
