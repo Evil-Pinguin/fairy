@@ -26,7 +26,10 @@ public sealed class QuestManager : MonoBehaviour
         public List<SavedQuestProgress> quests = new List<SavedQuestProgress>();
     }
 
-    private const string SaveKey = "FAYA.QuestProgress.v1";
+    // v2 intentionally starts a clean quest-progress slot. The previous v1 slot may contain
+    // a stale MISS GALAXY completion from earlier quest-event logic; loading it would keep
+    // Telimia on the completed dialogue branch after the event logic has been corrected.
+    private const string SaveKey = "FAYA.QuestProgress.v2";
 
     public static QuestManager Instance { get; private set; }
 
