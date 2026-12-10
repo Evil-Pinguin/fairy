@@ -11,18 +11,39 @@ public sealed class FairyMagic : MonoBehaviour
     private const float ImpulseSpeed = 14f;
     private const float ImpulseMaxDistance = 9f;
     private const float ImpulseCooldown = 0.65f;
-    private const float ChargedAttackStartThreshold = 0.30f;
-    private const float ChargedAttackHoldDuration = 1.8f;
     private const float AttackPoseRecoveryDuration = 0.28f;
     private const float ComboWindowSeconds = 3.5f;
     private const float ShieldCapacity = 40f;
     private const float ShieldDuration = 8.5f;
     private const float ShieldCooldown = 10f;
 
+    [Header("Charged attack stages")]
+    [SerializeField, Min(0.05f)] private float chargedAttackStartThreshold = 0.30f;
+    [SerializeField, Min(0.05f)] private float chargeStageTwoThreshold = 0.70f;
+    [SerializeField, Min(0.05f)] private float chargeStageThreeThreshold = 1.50f;
+    [SerializeField, Min(0.1f)] private float maximumChargeDuration = 2.50f;
+
+    [Header("Perfect dodge counter")]
+    [SerializeField, Range(1f, 2.5f)] private float perfectCounterDamageMultiplier = 1.70f;
+    [SerializeField, Min(0.01f)] private float chargedAttackHitStopDuration = 0.075f;
+    [SerializeField, Min(0.01f)] private float perfectCounterHitStopDuration = 0.11f;
+    [SerializeField, Range(0.01f, 1f)] private float hitStopTimeScale = 0.12f;
+    [SerializeField, Min(0f)] private float hitStopFadeOutDuration = 0.045f;
+
+    [Header("Magic audio (optional overrides)")]
+    [SerializeField] private AudioClip chargeStageOneClip;
+    [SerializeField] private AudioClip chargeStageTwoClip;
+    [SerializeField] private AudioClip chargeStageThreeClip;
+    [SerializeField] private AudioClip fullChargeClip;
+    [SerializeField] private AudioClip perfectDodgeClip;
+    [SerializeField] private AudioClip perfectCounterClip;
+    [SerializeField] private bool useProceduralChargeAudio = true;
+
     private enum AttackType
     {
         Impulse,
-        EmpoweredStrike
+        EmpoweredStrike,
+        PerfectCounter
     }
 
     private sealed class ImpulseEffect
@@ -38,6 +59,7 @@ public sealed class FairyMagic : MonoBehaviour
         public float Speed;
         public float MaxDistance;
         public float Damage;
+        public int ChargeStage;
         public AttackType AttackType;
         public bool ComboFinisher;
         public bool IsHeart;
@@ -46,13 +68,19 @@ public sealed class FairyMagic : MonoBehaviour
 
     private readonly List<ImpulseEffect> impulseEffects = new List<ImpulseEffect>();
     private readonly List<Material> ownedMaterials = new List<Material>();
+    private readonly List<AudioClip> ownedAudioClips = new List<AudioClip>();
 
     private Mesh heartMesh;
     private Camera mainCamera;
     private Player player;
     private CombatHealth combatHealth;
+    private CombatFeedback combatFeedback;
     private ProceduralHeroine heroine;
     private TargetLockOn targetLockOn;
+    private DialogueManager dialogueManager;
+    private BattleDirector battleDirector;
+    private DarkFayaEncounter darkFayaEncounter;
+    private AudioSource abilityAudioSource;
     private Transform handAnchor;
     private Transform fallbackHandAnchor;
     private float nextImpulseTime;
@@ -60,10 +88,14 @@ public sealed class FairyMagic : MonoBehaviour
     private bool isMouseAttackHeld;
     private bool mouseAttackChargeCancelled;
     private float mouseAttackStartedAt;
+    private float mouseAttackStartedAtUnscaled;
     private float attackChargeStartedAt;
     private float chargeVisualAmount;
+    private float currentChargeAmount;
     private float attackPoseCharge;
     private float attackReleasedAt = -1f;
+    private int currentChargeStage;
+    private bool fullChargeCuePlayed;
     private int comboStep;
     private float comboLastHitAt = -ComboWindowSeconds;
     private float shieldExpiresAt;
@@ -71,6 +103,10 @@ public sealed class FairyMagic : MonoBehaviour
 
     /// <summary>Signals successful player spell or shield use to listeners such as adaptive enemies.</summary>
     public event Action<FairyMagic, string> AbilityUsed;
+
+    public bool IsChargingAttack => isChargingAttack;
+    public float ChargeProgress => Mathf.Clamp01(currentChargeAmount);
+    public int ChargeStage => isChargingAttack ? currentChargeStage : 0;
 
     public string ComboStatus
     {
@@ -103,8 +139,13 @@ public sealed class FairyMagic : MonoBehaviour
         mainCamera = Camera.main;
         player = GetComponent<Player>();
         combatHealth = GetComponent<CombatHealth>();
+        combatFeedback = GetComponent<CombatFeedback>();
         heroine = GetComponent<ProceduralHeroine>();
         targetLockOn = GetComponent<TargetLockOn>();
+        dialogueManager = DialogueManager.Instance;
+        battleDirector = FindObjectOfType<BattleDirector>();
+        darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        EnsureAbilityAudio();
 
         GameObject anchorObject = new GameObject("Fairy Magic Hand Anchor");
         fallbackHandAnchor = anchorObject.transform;
@@ -131,6 +172,17 @@ public sealed class FairyMagic : MonoBehaviour
 
     private void Update()
     {
+        if (IsGameplayInputBlocked())
+        {
+            if (isChargingAttack || isMouseAttackHeld || chargeVisualAmount > 0f || attackReleasedAt >= 0f)
+            {
+                CancelChargedAttack();
+            }
+            isMouseAttackHeld = false;
+            mouseAttackChargeCancelled = false;
+            return;
+        }
+
         if (mainCamera == null)
         {
             mainCamera = Camera.main;
@@ -161,6 +213,38 @@ public sealed class FairyMagic : MonoBehaviour
         }
 
         UpdateImpulseEffects(Time.deltaTime);
+    }
+
+    private bool IsGameplayInputBlocked()
+    {
+        if (Time.timeScale <= 0.001f)
+        {
+            return true;
+        }
+
+        if (dialogueManager == null)
+        {
+            dialogueManager = DialogueManager.Instance;
+        }
+        if (dialogueManager != null && dialogueManager.IsDialogueActive)
+        {
+            return true;
+        }
+
+        if (battleDirector == null)
+        {
+            battleDirector = FindObjectOfType<BattleDirector>();
+        }
+        if (battleDirector != null && battleDirector.IsCutscenePlaying)
+        {
+            return true;
+        }
+
+        if (darkFayaEncounter == null)
+        {
+            darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        }
+        return darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying;
     }
 
     private void ActivateShield()
@@ -199,7 +283,16 @@ public sealed class FairyMagic : MonoBehaviour
         {
             isMouseAttackHeld = true;
             mouseAttackStartedAt = Time.time;
-            mouseAttackChargeCancelled = false;
+            mouseAttackStartedAtUnscaled = Time.unscaledTime;
+            mouseAttackChargeCancelled = TryLaunchPerfectCounter();
+        }
+
+        float counterInputBufferDuration = 0.10f;
+        if (isMouseAttackHeld && !mouseAttackChargeCancelled &&
+            Time.unscaledTime - mouseAttackStartedAtUnscaled <= counterInputBufferDuration &&
+            player != null && player.IsPerfectDodgeCounterActive)
+        {
+            mouseAttackChargeCancelled = TryLaunchPerfectCounter();
         }
 
         bool canCharge = player != null && player.IsFairyFormActive;
@@ -212,24 +305,45 @@ public sealed class FairyMagic : MonoBehaviour
             CancelChargedAttack();
         }
 
+        float startThreshold = Mathf.Max(0.05f, chargedAttackStartThreshold);
         float heldDuration = isMouseAttackHeld ? Time.time - mouseAttackStartedAt : 0f;
         if (isMouseAttackHeld && canCharge && !mouseAttackChargeCancelled && !isChargingAttack &&
-            Time.time >= nextImpulseTime && heldDuration >= ChargedAttackStartThreshold)
+            Time.time >= nextImpulseTime && heldDuration >= startThreshold)
         {
             isChargingAttack = true;
-            attackChargeStartedAt = mouseAttackStartedAt + ChargedAttackStartThreshold;
+            attackChargeStartedAt = mouseAttackStartedAt + startThreshold;
             chargeVisualAmount = 0f;
+            currentChargeAmount = 0f;
+            currentChargeStage = 1;
+            fullChargeCuePlayed = false;
             attackReleasedAt = -1f;
+            PlayChargeStageFeedback(1);
         }
 
         float charge = 0f;
         if (isChargingAttack)
         {
-            charge = Mathf.Clamp01((Time.time - attackChargeStartedAt) / ChargedAttackHoldDuration);
+            float chargeDuration = Mathf.Max(0.1f, maximumChargeDuration);
+            float chargeElapsed = Mathf.Max(0f, Time.time - attackChargeStartedAt);
+            charge = Mathf.Clamp01(chargeElapsed / chargeDuration);
+            currentChargeAmount = charge;
+
+            int stage = GetChargeStage(chargeElapsed, chargeDuration);
+            if (stage > currentChargeStage)
+            {
+                currentChargeStage = stage;
+                PlayChargeStageFeedback(stage);
+            }
+            if (charge >= 0.999f && !fullChargeCuePlayed)
+            {
+                fullChargeCuePlayed = true;
+                PlayFullChargeCue();
+            }
+
             chargeVisualAmount = Mathf.Lerp(0.12f, 1f, charge);
             if (heroine != null)
             {
-                heroine.SetAttackCharge(chargeVisualAmount, Time.time);
+                heroine.SetAttackCharge(chargeVisualAmount, Time.time, Mathf.Max(1, currentChargeStage));
                 heroine.SetAttackPose(charge, 0f);
             }
         }
@@ -238,7 +352,13 @@ public sealed class FairyMagic : MonoBehaviour
             chargeVisualAmount = Mathf.MoveTowards(chargeVisualAmount, 0f, deltaTime * 4.5f);
             if (heroine != null)
             {
-                heroine.SetAttackCharge(chargeVisualAmount, Time.time);
+                heroine.SetAttackCharge(chargeVisualAmount, Time.time, Mathf.Max(1, currentChargeStage));
+            }
+            if (chargeVisualAmount <= 0.001f)
+            {
+                currentChargeAmount = 0f;
+                currentChargeStage = 0;
+                fullChargeCuePlayed = false;
             }
         }
 
@@ -287,20 +407,148 @@ public sealed class FairyMagic : MonoBehaviour
         }
     }
 
+    private bool TryLaunchPerfectCounter()
+    {
+        if (player == null || !player.TryConsumePerfectDodgeCounter())
+        {
+            return false;
+        }
+
+        CancelChargedAttack();
+        attackReleasedAt = -1f;
+        attackPoseCharge = 0f;
+        CastImpulse(0.90f, true, true);
+        PlayPerfectCounterCue();
+        return true;
+    }
+
+    private int GetChargeStage(float elapsed, float maximumDuration)
+    {
+        float stageTwoTime = Mathf.Clamp(chargeStageTwoThreshold, 0f, maximumDuration);
+        float stageThreeTime = Mathf.Clamp(chargeStageThreeThreshold, stageTwoTime, maximumDuration);
+        if (elapsed >= stageThreeTime)
+        {
+            return 3;
+        }
+        return elapsed >= stageTwoTime ? 2 : 1;
+    }
+
+    private void PlayChargeStageFeedback(int stage)
+    {
+        if (combatFeedback == null)
+        {
+            combatFeedback = GetComponent<CombatFeedback>();
+        }
+        if (combatFeedback != null)
+        {
+            combatFeedback.PlayChargeStage(stage);
+        }
+
+        AudioClip clip = stage <= 1 ? chargeStageOneClip : (stage == 2 ? chargeStageTwoClip : chargeStageThreeClip);
+        PlayAudioCue(clip, 0.18f + Mathf.Clamp(stage, 1, 3) * 0.08f);
+    }
+
+    private void PlayFullChargeCue()
+    {
+        if (combatFeedback == null)
+        {
+            combatFeedback = GetComponent<CombatFeedback>();
+        }
+        if (combatFeedback != null)
+        {
+            combatFeedback.PlayFullCharge();
+        }
+        PlayAudioCue(fullChargeClip, 0.48f);
+    }
+
+    public void PlayPerfectDodgeCue()
+    {
+        PlayAudioCue(perfectDodgeClip, 0.40f);
+    }
+
+    private void PlayPerfectCounterCue()
+    {
+        PlayAudioCue(perfectCounterClip, 0.52f);
+    }
+
+    private void EnsureAbilityAudio()
+    {
+        if (useProceduralChargeAudio)
+        {
+            if (chargeStageOneClip == null) chargeStageOneClip = CreateMagicTone("FAYA Charge Stage One", 520f, 0.22f);
+            if (chargeStageTwoClip == null) chargeStageTwoClip = CreateMagicTone("FAYA Charge Stage Two", 700f, 0.25f);
+            if (chargeStageThreeClip == null) chargeStageThreeClip = CreateMagicTone("FAYA Charge Stage Three", 900f, 0.28f);
+            if (fullChargeClip == null) fullChargeClip = CreateMagicTone("FAYA Full Charge", 1180f, 0.34f);
+            if (perfectDodgeClip == null) perfectDodgeClip = CreateMagicTone("FAYA Perfect Dodge", 1040f, 0.24f);
+            if (perfectCounterClip == null) perfectCounterClip = CreateMagicTone("FAYA Perfect Counter", 760f, 0.32f);
+        }
+
+        if (chargeStageOneClip == null && chargeStageTwoClip == null && chargeStageThreeClip == null &&
+            fullChargeClip == null && perfectDodgeClip == null && perfectCounterClip == null)
+        {
+            return;
+        }
+
+        abilityAudioSource = GetComponent<AudioSource>();
+        if (abilityAudioSource == null)
+        {
+            abilityAudioSource = gameObject.AddComponent<AudioSource>();
+            abilityAudioSource.playOnAwake = false;
+            abilityAudioSource.spatialBlend = 0f;
+            abilityAudioSource.volume = 0.8f;
+        }
+    }
+
+    private AudioClip CreateMagicTone(string clipName, float frequency, float duration)
+    {
+        const int sampleRate = 22050;
+        int sampleCount = Mathf.Max(256, Mathf.CeilToInt(sampleRate * duration));
+        float[] samples = new float[sampleCount];
+        float phase = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float progress = i / (float)(sampleCount - 1);
+            float currentFrequency = frequency * (1f + 0.08f * (1f - progress));
+            phase += Mathf.PI * 2f * currentFrequency / sampleRate;
+            float attack = Mathf.Clamp01(progress / 0.018f);
+            float envelope = Mathf.Pow(1f - progress, 2.4f) * attack;
+            float tone = Mathf.Sin(phase) + 0.26f * Mathf.Sin(phase * 2.01f + 0.32f) +
+                0.08f * Mathf.Sin(phase * 3.97f + 0.7f);
+            samples[i] = tone * envelope * 0.24f;
+        }
+
+        AudioClip clip = AudioClip.Create(clipName, sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        ownedAudioClips.Add(clip);
+        return clip;
+    }
+
+    private void PlayAudioCue(AudioClip clip, float volume)
+    {
+        if (abilityAudioSource != null && clip != null)
+        {
+            abilityAudioSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+        }
+    }
+
     private void CancelChargedAttack()
     {
         isChargingAttack = false;
         chargeVisualAmount = 0f;
+        currentChargeAmount = 0f;
+        currentChargeStage = 0;
+        fullChargeCuePlayed = false;
         attackPoseCharge = 0f;
         attackReleasedAt = -1f;
         if (heroine != null)
         {
-            heroine.SetAttackCharge(0f, Time.time);
+            heroine.SetAttackCharge(0f, Time.time, 1);
             heroine.SetAttackPose(0f, 0f);
         }
     }
 
-    private bool TryDamageInSphere(Vector3 center, float radius, float damage, AttackType attackType, bool comboFinisher = false)
+    private bool TryDamageInSphere(Vector3 center, float radius, float damage, AttackType attackType,
+        int chargeStage, bool comboFinisher = false)
     {
         Collider[] overlaps = Physics.OverlapSphere(
             center,
@@ -310,7 +558,7 @@ public sealed class FairyMagic : MonoBehaviour
         CombatHealth ownerHealth = GetComponent<CombatHealth>();
         for (int i = 0; i < overlaps.Length; i++)
         {
-            if (ApplyDamage(overlaps[i], damage, ownerHealth, attackType, comboFinisher))
+            if (ApplyDamage(overlaps[i], damage, ownerHealth, attackType, chargeStage, comboFinisher))
             {
                 return true;
             }
@@ -318,12 +566,14 @@ public sealed class FairyMagic : MonoBehaviour
         return false;
     }
 
-    private bool ApplyDamage(Collider hitCollider, float damage, AttackType attackType, bool comboFinisher = false)
+    private bool ApplyDamage(Collider hitCollider, float damage, AttackType attackType, int chargeStage,
+        bool comboFinisher = false)
     {
-        return ApplyDamage(hitCollider, damage, GetComponent<CombatHealth>(), attackType, comboFinisher);
+        return ApplyDamage(hitCollider, damage, GetComponent<CombatHealth>(), attackType, chargeStage, comboFinisher);
     }
 
-    private bool ApplyDamage(Collider hitCollider, float damage, CombatHealth ownerHealth, AttackType attackType, bool comboFinisher = false)
+    private bool ApplyDamage(Collider hitCollider, float damage, CombatHealth ownerHealth, AttackType attackType,
+        int chargeStage, bool comboFinisher = false)
     {
         if (hitCollider == null)
         {
@@ -340,13 +590,33 @@ public sealed class FairyMagic : MonoBehaviour
         if (hit)
         {
             RegisterComboHit(attackType);
-            if (comboFinisher)
+            CombatFeedback targetFeedback = targetHealth.GetComponent<CombatFeedback>();
+            if (attackType == AttackType.PerfectCounter)
             {
-                CombatFeedback targetFeedback = targetHealth.GetComponent<CombatFeedback>();
                 if (targetFeedback != null)
                 {
-                    targetFeedback.PlayMagicBurst(22, true);
+                    targetFeedback.PlayPerfectCounterImpact();
                 }
+                CombatTimeEffects.RequestHitStop(
+                    this,
+                    perfectCounterHitStopDuration,
+                    hitStopTimeScale,
+                    hitStopFadeOutDuration);
+            }
+            else if (attackType == AttackType.EmpoweredStrike)
+            {
+                if (targetFeedback != null)
+                {
+                    targetFeedback.PlayChargedAttackImpact(chargeStage);
+                }
+                float stageStrength = Mathf.Clamp01(Mathf.Max(1, chargeStage) / 3f);
+                float duration = chargedAttackHitStopDuration * Mathf.Lerp(0.65f, 1.30f, stageStrength);
+                CombatTimeEffects.RequestHitStop(this, duration, hitStopTimeScale, hitStopFadeOutDuration);
+            }
+
+            if (comboFinisher && targetFeedback != null)
+            {
+                targetFeedback.PlayMagicBurst(22, true);
             }
         }
         return hit;
@@ -373,6 +643,7 @@ public sealed class FairyMagic : MonoBehaviour
                 comboStep = Mathf.Min(comboStep + 1, 2);
                 break;
             case AttackType.EmpoweredStrike:
+            case AttackType.PerfectCounter:
                 comboStep = 0;
                 break;
         }
@@ -380,9 +651,9 @@ public sealed class FairyMagic : MonoBehaviour
         comboLastHitAt = Time.time;
     }
 
-    private void CastImpulse(float charge, bool launchFromHand)
+    private void CastImpulse(float charge, bool launchFromHand, bool perfectCounter = false)
     {
-        if (Time.time < nextImpulseTime)
+        if (!perfectCounter && Time.time < nextImpulseTime)
         {
             return;
         }
@@ -404,11 +675,17 @@ public sealed class FairyMagic : MonoBehaviour
         direction.Normalize();
 
         Vector3 startPosition = launchOrigin + direction * (launchFromHand ? 0.24f : 0.68f);
-        bool comboFinisher = launchFromHand && IsComboFinisherReady;
-        NotifyAbilityUsed(launchFromHand ? "EMPOWERED STRIKE" : "IMPULSE");
-        float visualCharge = comboFinisher ? Mathf.Max(charge, 0.65f) : charge;
-        float initialWidth = Mathf.Lerp(0.68f, 1.4f, visualCharge);
-        float thickness = Mathf.Lerp(0.12f, 0.22f, visualCharge);
+        bool comboFinisher = !perfectCounter && launchFromHand && IsComboFinisherReady;
+        AttackType attackType = perfectCounter
+            ? AttackType.PerfectCounter
+            : (launchFromHand ? AttackType.EmpoweredStrike : AttackType.Impulse);
+        NotifyAbilityUsed(perfectCounter
+            ? "PERFECT DODGE COUNTER"
+            : (launchFromHand ? "EMPOWERED STRIKE" : "IMPULSE"));
+
+        float visualCharge = perfectCounter ? 1f : (comboFinisher ? Mathf.Max(charge, 0.65f) : charge);
+        float initialWidth = Mathf.Lerp(0.68f, 1.4f, visualCharge) * (perfectCounter ? 1.16f : 1f);
+        float thickness = Mathf.Lerp(0.12f, 0.22f, visualCharge) + (perfectCounter ? 0.035f : 0f);
         float damage = Mathf.Lerp(18f, 45f, charge);
         float maxDistance = Mathf.Lerp(ImpulseMaxDistance, 15f, charge);
         if (comboFinisher)
@@ -416,7 +693,14 @@ public sealed class FairyMagic : MonoBehaviour
             damage *= 1.45f;
             maxDistance = Mathf.Max(maxDistance, 18f);
         }
-        AttackType attackType = launchFromHand ? AttackType.EmpoweredStrike : AttackType.Impulse;
+        if (perfectCounter)
+        {
+            damage *= Mathf.Max(1f, perfectCounterDamageMultiplier);
+            maxDistance = Mathf.Max(maxDistance, 18.5f);
+        }
+
+        float chargeElapsed = charge * Mathf.Max(0.1f, maximumChargeDuration);
+        int chargeStage = perfectCounter ? 3 : GetChargeStage(chargeElapsed, Mathf.Max(0.1f, maximumChargeDuration));
         bool heartProjectile = player != null && player.IsAnnaFormActive && heartMesh != null;
 
         GameObject pulse;
@@ -436,9 +720,11 @@ public sealed class FairyMagic : MonoBehaviour
             pulseRenderer = pulse.GetComponent<Renderer>();
         }
 
-        pulse.name = heartProjectile
-            ? (comboFinisher ? "Anna - Heart Combo Finisher" : (launchFromHand ? "Anna - Charged Heart Spell" : "Anna - Heart Spell"))
-            : (comboFinisher ? "Fairy Combo Finisher" : (launchFromHand ? "Charged Fairy Strike" : "Fairy Magic Impulse"));
+        pulse.name = perfectCounter
+            ? (heartProjectile ? "Anna - Perfect Dodge Heart Counter" : "Perfect Dodge Counter")
+            : (heartProjectile
+                ? (comboFinisher ? "Anna - Heart Combo Finisher" : (launchFromHand ? "Anna - Charged Heart Spell" : "Anna - Heart Spell"))
+                : (comboFinisher ? "Fairy Combo Finisher" : (launchFromHand ? "Charged Fairy Strike" : "Fairy Magic Impulse")));
         pulse.transform.position = startPosition;
         pulse.transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
         pulse.transform.localScale = GetProjectileScale(initialWidth, thickness, heartProjectile);
@@ -449,7 +735,7 @@ public sealed class FairyMagic : MonoBehaviour
             pulseCollider.enabled = false;
         }
 
-        Material pulseMaterial = CreatePulseMaterial(visualCharge, heartProjectile);
+        Material pulseMaterial = CreatePulseMaterial(visualCharge, heartProjectile, perfectCounter);
         if (pulseRenderer != null && pulseMaterial != null)
         {
             pulseRenderer.sharedMaterial = pulseMaterial;
@@ -457,9 +743,11 @@ public sealed class FairyMagic : MonoBehaviour
 
         Light pulseLight = pulse.AddComponent<Light>();
         pulseLight.type = LightType.Point;
-        pulseLight.color = heartProjectile ? new Color(1f, 0.18f, 0.54f, 1f) : new Color(0.30f, 0.78f, 1f, 1f);
-        pulseLight.intensity = 1.2f + visualCharge * 4.5f + (comboFinisher ? 2f : 0f);
-        pulseLight.range = 2.2f + visualCharge * 4.8f + (comboFinisher ? 2f : 0f);
+        pulseLight.color = perfectCounter
+            ? new Color(0.74f, 0.30f, 1f, 1f)
+            : (heartProjectile ? new Color(1f, 0.18f, 0.54f, 1f) : new Color(0.30f, 0.78f, 1f, 1f));
+        pulseLight.intensity = 1.2f + visualCharge * 4.5f + (comboFinisher ? 2f : 0f) + (perfectCounter ? 2.5f : 0f);
+        pulseLight.range = 2.2f + visualCharge * 4.8f + (comboFinisher ? 2f : 0f) + (perfectCounter ? 1.8f : 0f);
         pulseLight.shadows = LightShadows.None;
 
         impulseEffects.Add(new ImpulseEffect
@@ -471,10 +759,11 @@ public sealed class FairyMagic : MonoBehaviour
             Charge = visualCharge,
             InitialWidth = initialWidth,
             Damage = damage,
+            ChargeStage = chargeStage,
             AttackType = attackType,
             ComboFinisher = comboFinisher,
             IsHeart = heartProjectile,
-            Speed = Mathf.Lerp(ImpulseSpeed, 22f, charge) + (comboFinisher ? 2f : 0f),
+            Speed = Mathf.Lerp(ImpulseSpeed, 22f, charge) + (comboFinisher ? 2f : 0f) + (perfectCounter ? 5f : 0f),
             MaxDistance = maxDistance
         });
     }
@@ -500,6 +789,7 @@ public sealed class FairyMagic : MonoBehaviour
                     Mathf.Max(0.24f, effect.InitialWidth * 0.5f),
                     effect.Damage,
                     effect.AttackType,
+                    effect.ChargeStage,
                     effect.ComboFinisher);
                 if (hitTarget)
                 {
@@ -518,7 +808,7 @@ public sealed class FairyMagic : MonoBehaviour
                         && hit.collider.transform != transform
                         && !hit.collider.transform.IsChildOf(transform))
                     {
-                        ApplyDamage(hit.collider, effect.Damage, effect.AttackType, effect.ComboFinisher);
+                        ApplyDamage(hit.collider, effect.Damage, effect.AttackType, effect.ChargeStage, effect.ComboFinisher);
                         effect.Transform.position = hit.point - effect.Direction * 0.04f;
                         effect.HitSurface = true;
                     }
@@ -537,21 +827,30 @@ public sealed class FairyMagic : MonoBehaviour
             effect.Transform.localScale = GetProjectileScale(width, thickness, effect.IsHeart);
 
             float brightness = 1f + effect.Charge * 1.8f;
+            bool perfectCounter = effect.AttackType == AttackType.PerfectCounter;
             if (effect.Material != null)
             {
-                Color projectileColor = effect.IsHeart
-                    ? new Color(1f * brightness, 0.27f * brightness, 0.66f * brightness, 0.86f * fade)
-                    : new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f * fade);
-                Color projectileEmission = effect.IsHeart
-                    ? new Color(1.1f * brightness, 0.06f * brightness, 0.48f * brightness, fade)
-                    : new Color(0.04f * brightness, 0.42f * brightness, 1f * brightness, fade);
+                Color projectileColor = perfectCounter
+                    ? new Color(0.68f * brightness, 0.28f * brightness, 1f * brightness, 0.92f * fade)
+                    : (effect.IsHeart
+                        ? new Color(1f * brightness, 0.27f * brightness, 0.66f * brightness, 0.86f * fade)
+                        : new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f * fade));
+                Color projectileEmission = perfectCounter
+                    ? new Color(0.46f * brightness, 0.08f * brightness, 1.25f * brightness, fade)
+                    : (effect.IsHeart
+                        ? new Color(1.1f * brightness, 0.06f * brightness, 0.48f * brightness, fade)
+                        : new Color(0.04f * brightness, 0.42f * brightness, 1f * brightness, fade));
                 effect.Material.color = projectileColor;
                 effect.Material.SetColor("_EmissionColor", projectileEmission);
             }
             if (effect.Light != null)
             {
-                effect.Light.intensity = (1.2f + effect.Charge * 4.5f) * fade;
-                effect.Light.range = 2.2f + effect.Charge * 4.8f;
+                effect.Light.intensity = (1.2f + effect.Charge * 4.5f + (perfectCounter ? 2.5f : 0f)) * fade;
+                effect.Light.range = 2.2f + effect.Charge * 4.8f + (perfectCounter ? 1.8f : 0f);
+                if (perfectCounter)
+                {
+                    effect.Light.color = new Color(0.74f, 0.30f, 1f, 1f);
+                }
             }
 
             if (effect.Travelled >= effect.MaxDistance || effect.HitSurface || effect.Age >= 1.1f)
@@ -665,17 +964,22 @@ public sealed class FairyMagic : MonoBehaviour
             !float.IsNaN(magnitudeSquared) && !float.IsInfinity(magnitudeSquared);
     }
 
-    private Material CreatePulseMaterial(float charge, bool heartProjectile)
+    private Material CreatePulseMaterial(float charge, bool heartProjectile, bool perfectCounter)
     {
         float brightness = 1f + Mathf.Clamp01(charge) * 1.8f;
-        Color color = heartProjectile
-            ? new Color(1f * brightness, 0.24f * brightness, 0.62f * brightness, 0.88f)
-            : new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f);
-        Color emission = heartProjectile
-            ? new Color(1.1f * brightness, 0.05f * brightness, 0.46f * brightness, 1f)
-            : new Color(0.08f * brightness, 0.48f * brightness, 1f * brightness, 1f);
+        Color color = perfectCounter
+            ? new Color(0.68f * brightness, 0.26f * brightness, 1f * brightness, 0.92f)
+            : (heartProjectile
+                ? new Color(1f * brightness, 0.24f * brightness, 0.62f * brightness, 0.88f)
+                : new Color(0.32f * brightness, 0.78f * brightness, 1f * brightness, 0.72f));
+        Color emission = perfectCounter
+            ? new Color(0.42f * brightness, 0.06f * brightness, 1.25f * brightness, 1f)
+            : (heartProjectile
+                ? new Color(1.1f * brightness, 0.05f * brightness, 0.46f * brightness, 1f)
+                : new Color(0.08f * brightness, 0.48f * brightness, 1f * brightness, 1f));
         Material material = CreateStandardMaterial(
-            heartProjectile ? "Anna Pink Heart Material" : "Fairy Impulse Material",
+            perfectCounter ? "Perfect Dodge Counter Material" :
+                (heartProjectile ? "Anna Pink Heart Material" : "Fairy Impulse Material"),
             color,
             emission,
             0f,
@@ -759,6 +1063,10 @@ public sealed class FairyMagic : MonoBehaviour
         isMouseAttackHeld = false;
         mouseAttackChargeCancelled = false;
         CancelChargedAttack();
+        if (abilityAudioSource != null)
+        {
+            abilityAudioSource.Stop();
+        }
     }
 
     private void OnDestroy()
@@ -782,6 +1090,14 @@ public sealed class FairyMagic : MonoBehaviour
         if (heartMesh != null)
         {
             Destroy(heartMesh);
+        }
+
+        for (int i = 0; i < ownedAudioClips.Count; i++)
+        {
+            if (ownedAudioClips[i] != null)
+            {
+                Destroy(ownedAudioClips[i]);
+            }
         }
     }
 }

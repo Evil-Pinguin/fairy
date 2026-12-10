@@ -11,6 +11,24 @@ public sealed class CombatFeedback : MonoBehaviour
     private const float HitFlashDuration = 0.24f;
     private const float DeathSlowMotionScale = 0.22f;
     private const float DeathSlowMotionDuration = 1.05f;
+    private static readonly Color[] ChargeParticlePalette =
+    {
+        new Color(0.34f, 0.88f, 1f, 1f),
+        new Color(0.66f, 0.66f, 1f, 1f),
+        new Color(0.88f, 0.78f, 1f, 1f)
+    };
+    private static readonly Color[] PerfectDodgeParticlePalette =
+    {
+        new Color(0.72f, 0.30f, 1f, 1f),
+        new Color(0.90f, 0.72f, 1f, 1f),
+        new Color(0.48f, 0.70f, 1f, 1f)
+    };
+    private static readonly Color[] CounterParticlePalette =
+    {
+        new Color(0.80f, 0.24f, 1f, 1f),
+        new Color(1f, 0.52f, 0.92f, 1f),
+        new Color(0.56f, 0.72f, 1f, 1f)
+    };
 
     private sealed class RendererTintState
     {
@@ -43,10 +61,10 @@ public sealed class CombatFeedback : MonoBehaviour
     private Material particleMaterial;
     private bool dissolveOnDeath;
     private bool deathStarted;
-    private bool changedTimeScale;
     private bool renderersHidden;
-    private float previousTimeScale = 1f;
+    private CombatTimeEffects.Handle deathTimeEffectHandle;
     private float hitFlashEndsAt;
+    private float perfectDodgeFlashEndsAt;
     private float warningGlow;
     private Color warningGlowColor = new Color(1f, 0.035f, 0.10f, 1f);
 
@@ -81,9 +99,14 @@ public sealed class CombatFeedback : MonoBehaviour
         }
 
         float hitStrength = Mathf.Clamp01((hitFlashEndsAt - Time.unscaledTime) / HitFlashDuration);
+        float dodgeFlashStrength = Mathf.Clamp01((perfectDodgeFlashEndsAt - Time.unscaledTime) / 0.32f);
         float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 15f);
         float warningStrength = deathStarted ? 0f : warningGlow * pulse;
-        if (hitStrength >= warningStrength)
+        if (dodgeFlashStrength >= hitStrength && dodgeFlashStrength >= warningStrength)
+        {
+            ApplyTint(dodgeFlashStrength, new Color(0.74f, 0.34f, 1f, 1f));
+        }
+        else if (hitStrength >= warningStrength)
         {
             ApplyTint(hitStrength, new Color(1f, 0.78f, 0.92f, 1f));
         }
@@ -114,13 +137,71 @@ public sealed class CombatFeedback : MonoBehaviour
     public void PlayMagicBurst(int particleCount, bool stronger, float shakeMagnitude = 0f, float shakeDuration = 0f)
     {
         EmitImpactBurst(particleCount, stronger);
-        if (cameraRig == null)
-        {
-            cameraRig = FindObjectOfType<ThirdPersonCamera>();
-        }
+        EnsureCameraRig();
         if (cameraRig != null && shakeMagnitude > 0f && shakeDuration > 0f)
         {
             cameraRig.AddCameraShake(shakeMagnitude, shakeDuration);
+        }
+    }
+
+    public void PlayPerfectDodge(float shakeMagnitude, float shakeDuration)
+    {
+        perfectDodgeFlashEndsAt = Time.unscaledTime + 0.32f;
+        EmitImpactBurst(22, true, PerfectDodgeParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null && shakeMagnitude > 0f && shakeDuration > 0f)
+        {
+            cameraRig.AddCameraShake(shakeMagnitude, shakeDuration);
+        }
+    }
+
+    public void PlayChargeStage(int stage)
+    {
+        int safeStage = Mathf.Clamp(stage, 1, 3);
+        EmitImpactBurst(2 + safeStage * 3, true, ChargeParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null && safeStage >= 2)
+        {
+            cameraRig.AddCameraShake(0.012f * safeStage, 0.08f + safeStage * 0.015f);
+        }
+    }
+
+    public void PlayChargedAttackImpact(int stage)
+    {
+        int safeStage = Mathf.Clamp(stage, 1, 3);
+        EmitImpactBurst(12 + safeStage * 6, true, ChargeParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.07f + safeStage * 0.025f, 0.13f + safeStage * 0.025f);
+        }
+    }
+
+    public void PlayFullCharge()
+    {
+        EmitImpactBurst(18, true, ChargeParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.045f, 0.12f);
+        }
+    }
+
+    public void PlayPerfectCounterImpact()
+    {
+        EmitImpactBurst(28, true, CounterParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.15f, 0.20f);
+        }
+    }
+
+    private void EnsureCameraRig()
+    {
+        if (cameraRig == null)
+        {
+            cameraRig = FindObjectOfType<ThirdPersonCamera>();
         }
     }
 
@@ -584,9 +665,12 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private IEnumerator PlayDeathSequence()
     {
-        previousTimeScale = Time.timeScale;
-        changedTimeScale = true;
-        Time.timeScale = Mathf.Min(previousTimeScale, DeathSlowMotionScale);
+        deathTimeEffectHandle = CombatTimeEffects.RequestSlowMotion(
+            this,
+            DeathSlowMotionScale,
+            DeathSlowMotionDuration,
+            0.04f,
+            0.20f);
 
         EmitDeathBurst();
         yield return new WaitForSecondsRealtime(0.28f);
@@ -610,7 +694,7 @@ public sealed class CombatFeedback : MonoBehaviour
         }
     }
 
-    private void EmitImpactBurst(int particleCount, bool stronger)
+    private void EmitImpactBurst(int particleCount, bool stronger, Color[] customPalette = null)
     {
         if (impactParticles == null)
         {
@@ -619,7 +703,7 @@ public sealed class CombatFeedback : MonoBehaviour
 
         Bounds bounds = GetBodyBounds();
         Vector3 extents = bounds.extents;
-        Color[] palette = stronger
+        Color[] palette = customPalette ?? (stronger
             ? new[]
             {
                 new Color(1f, 0.30f, 0.57f, 1f),
@@ -630,7 +714,7 @@ public sealed class CombatFeedback : MonoBehaviour
             {
                 new Color(1f, 0.58f, 0.77f, 1f),
                 new Color(0.56f, 0.87f, 1f, 1f)
-            };
+            });
 
         impactParticles.transform.position = bounds.center;
         for (int i = 0; i < particleCount; i++)
@@ -837,13 +921,8 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private void RestoreTimeScale()
     {
-        if (!changedTimeScale)
-        {
-            return;
-        }
-
-        Time.timeScale = previousTimeScale;
-        changedTimeScale = false;
+        CombatTimeEffects.Release(deathTimeEffectHandle);
+        deathTimeEffectHandle = new CombatTimeEffects.Handle();
     }
 
     private void OnDisable()

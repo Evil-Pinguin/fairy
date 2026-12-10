@@ -18,6 +18,7 @@ public sealed class GameHUD : MonoBehaviour
     private bool battleOutcomeTimerStarted;
     private Texture2D panelTexture;
     private Texture2D accentTexture;
+    private Texture2D perfectDodgeVignetteTexture;
     private GUIStyle titleStyle;
     private GUIStyle captionStyle;
     private GUIStyle panelTitleStyle;
@@ -29,6 +30,8 @@ public sealed class GameHUD : MonoBehaviour
     private GUIStyle enemyNameStyle;
     private GUIStyle targetLockStyle;
     private GUIStyle cinematicTitleStyle;
+    private GUIStyle perfectDodgeStyle;
+    private GUIStyle perfectDodgeHintStyle;
 
     private void Awake()
     {
@@ -44,6 +47,7 @@ public sealed class GameHUD : MonoBehaviour
 
         panelTexture = MakeTexture(new Color(0.035f, 0.065f, 0.085f, 0.88f));
         accentTexture = MakeTexture(new Color(0.40f, 0.91f, 0.81f, 1f));
+        perfectDodgeVignetteTexture = MakePerfectDodgeVignette();
     }
 
     private void Start()
@@ -130,9 +134,16 @@ public sealed class GameHUD : MonoBehaviour
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 4f : 9f), statusRect.width - 42f, compactLayout ? 20f : 26f), formStatus, statusStyle);
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 29f : 39f), statusRect.width - 42f, compactLayout ? 16f : 20f),
             abilities != null ? "ЩИТ [R]: " + abilities.ShieldStatus : "ЩИТ [R]", captionStyle);
+        string combatStatus = abilities != null && abilities.IsChargingAttack
+            ? "ЗАРЯД " + abilities.ChargeStage + "/3  ·  " + Mathf.RoundToInt(abilities.ChargeProgress * 100f) + "%"
+            : (abilities != null ? "КОМБО " + abilities.ComboStatus + "  ·  УКЛОН Q" : "УКЛОН Q  ·  ЩИТ [R]");
         GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 48f : 64f), statusRect.width - 42f, compactLayout ? 16f : 20f),
-            abilities != null ? "КОМБО " + abilities.ComboStatus + "  ·  УКЛОН Q" : "УКЛОН Q  ·  ЩИТ [R]",
+            combatStatus,
             captionStyle);
+        if (abilities != null && abilities.IsChargingAttack)
+        {
+            DrawChargeMeter(statusRect, abilities.ChargeProgress, abilities.ChargeStage);
+        }
 
         DrawEnemyHealthBar();
         DrawDarkFayaHealthBar();
@@ -155,6 +166,8 @@ public sealed class GameHUD : MonoBehaviour
         {
             DrawControlPanels(margin);
         }
+
+        DrawPerfectDodgeFeedback();
     }
 
     private void DrawPlayerHealthPanel(float x, float y, float width, float height)
@@ -179,6 +192,24 @@ public sealed class GameHUD : MonoBehaviour
             healthValueStyle);
         DrawHealthTrack(new Rect(panel.x + 14f, panel.y + trackY, contentWidth, trackHeight), playerHealth.NormalizedHealth,
             new Color(0.34f, 0.90f, 0.76f, 1f));
+    }
+
+    private void DrawChargeMeter(Rect statusRect, float amount, int stage)
+    {
+        Rect track = new Rect(statusRect.x + 32f, statusRect.y + statusRect.height - 8f,
+            Mathf.Max(1f, statusRect.width - 44f), 4f);
+        GUI.DrawTexture(track, panelTexture);
+        Color fillColor = stage == 1
+            ? new Color(0.36f, 0.84f, 1f, 1f)
+            : (stage == 2 ? new Color(0.65f, 0.58f, 1f, 1f) : new Color(0.88f, 0.44f, 1f, 1f));
+        Color previousColor = GUI.color;
+        GUI.color = fillColor;
+        float fillWidth = Mathf.Max(0f, (track.width - 2f) * Mathf.Clamp01(amount));
+        if (fillWidth > 0f)
+        {
+            GUI.DrawTexture(new Rect(track.x + 1f, track.y + 1f, fillWidth, track.height - 2f), accentTexture);
+        }
+        GUI.color = previousColor;
     }
 
     private void DrawEnemyHealthBar()
@@ -343,6 +374,43 @@ public sealed class GameHUD : MonoBehaviour
         cinematicTitleStyle.normal.textColor = previousTextColor;
     }
 
+    private void DrawPerfectDodgeFeedback()
+    {
+        if (player == null)
+        {
+            return;
+        }
+
+        float strength = player.PerfectDodgeFeedbackStrength;
+        if (strength <= 0f)
+        {
+            return;
+        }
+
+        EnsureStyles();
+        Color previousColor = GUI.color;
+        if (perfectDodgeVignetteTexture != null)
+        {
+            GUI.color = new Color(1f, 1f, 1f, strength * 0.82f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), perfectDodgeVignetteTexture);
+        }
+
+        perfectDodgeStyle.fontSize = Screen.height < 420f ? 18 : 24;
+        perfectDodgeStyle.normal.textColor = new Color(0.85f, 0.66f, 1f, strength);
+        GUI.color = new Color(1f, 1f, 1f, strength);
+        float bannerY = Screen.height * 0.30f;
+        GUI.Label(new Rect(0f, bannerY, Screen.width, 38f), "PERFECT DODGE", perfectDodgeStyle);
+
+        if (player.IsPerfectDodgeCounterActive)
+        {
+            perfectDodgeHintStyle.fontSize = Screen.height < 420f ? 10 : 12;
+            perfectDodgeHintStyle.normal.textColor = new Color(0.78f, 0.68f, 1f, strength);
+            string hint = "ЛКМ · КОНТРАТАКА · " + player.PerfectDodgeCounterRemaining.ToString("0.0") + "с";
+            GUI.Label(new Rect(0f, bannerY + 34f, Screen.width, 20f), hint, perfectDodgeHintStyle);
+        }
+        GUI.color = previousColor;
+    }
+
     private void DrawAimCrosshair(bool locked)
     {
         const float gap = 4f;
@@ -477,18 +545,23 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(leftPanel, rowStart + rowSpacing * 3f, "TAB", "переключить полёт");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 4f, "SPACE / CTRL", "держать: вверх / вниз в полёте");
         DrawControlRow(leftPanel, rowStart + rowSpacing * 5f, "SPACE", "прыжок на земле");
-        string dodgeStatus = player.IsDodging
-            ? (player.IsFairyFormActive ? "рывок феи" : "короткий рывок")
-            : (!player.IsDodgeReady
-                ? "готов через " + player.DodgeCooldownRemaining.ToString("0.0") + "с"
-                : (player.IsFairyFormActive ? "быстрый + эффект" : "короткий, без эффекта"));
+        string dodgeStatus = player.IsPerfectDodgeCounterActive
+            ? "PERFECT DODGE · ЛКМ (" + player.PerfectDodgeCounterRemaining.ToString("0.0") + "с)"
+            : (player.IsDodging
+                ? (player.IsFairyFormActive ? "рывок феи" : "короткий рывок")
+                : (!player.IsDodgeReady
+                    ? "готов через " + player.DodgeCooldownRemaining.ToString("0.0") + "с"
+                    : (player.IsFairyFormActive ? "рывок феи · perfect тайминг" : "уклон · perfect тайминг")));
         DrawControlRow(leftPanel, rowStart + rowSpacing * 6f, "Q", dodgeStatus);
 
         DrawControlRow(rightPanel, rowStart, "1 / 2", "1 = Фая · 2 = Анна");
         DrawControlRow(rightPanel, rowStart + rowSpacing, "T", "трансформация Фаи в фею");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 2f, "ЛКМ", "атака / быстрый импульс");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 3f, "4", "магический импульс");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", "заряд сильной атаки");
+        string chargeStatus = abilities != null && abilities.IsChargingAttack
+            ? "стадия " + abilities.ChargeStage + "/3 · " + Mathf.RoundToInt(abilities.ChargeProgress * 100f) + "%"
+            : (player.IsFairyFormActive ? "заряд до 3 стадий · макс. 2,5 с" : "заряд доступен в форме феи");
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", chargeStatus);
         DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "2 импульса → заряд ЛКМ");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "R", "щит: 40 прочности, 8,5 с");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "ПРИЦЕЛ", "захват и помощь в наведении");
@@ -604,6 +677,49 @@ public sealed class GameHUD : MonoBehaviour
             alignment = TextAnchor.MiddleCenter
         };
         cinematicTitleStyle.normal.textColor = new Color(0.91f, 0.99f, 0.96f, 1f);
+
+        perfectDodgeStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 24,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        perfectDodgeStyle.normal.textColor = new Color(0.85f, 0.66f, 1f, 1f);
+
+        perfectDodgeHintStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 12,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        perfectDodgeHintStyle.normal.textColor = new Color(0.78f, 0.68f, 1f, 1f);
+    }
+
+    private Texture2D MakePerfectDodgeVignette()
+    {
+        const int size = 64;
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = "FAYA Perfect Dodge Vignette",
+            hideFlags = HideFlags.HideAndDontSave,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            float normalizedY = Mathf.Abs(((y + 0.5f) / size) * 2f - 1f);
+            for (int x = 0; x < size; x++)
+            {
+                float normalizedX = Mathf.Abs(((x + 0.5f) / size) * 2f - 1f);
+                float edge = Mathf.Max(normalizedX, normalizedY);
+                float alpha = Mathf.SmoothStep(0.32f, 1f, edge) * 0.14f;
+                pixels[y * size + x] = new Color(0.36f, 0.10f, 0.70f, alpha);
+            }
+        }
+        texture.SetPixels(pixels);
+        texture.Apply();
+        return texture;
     }
 
     private Texture2D MakeTexture(Color color)
@@ -627,6 +743,11 @@ public sealed class GameHUD : MonoBehaviour
         if (accentTexture != null)
         {
             Destroy(accentTexture);
+        }
+
+        if (perfectDodgeVignetteTexture != null)
+        {
+            Destroy(perfectDodgeVignetteTexture);
         }
     }
 }

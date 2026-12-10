@@ -26,6 +26,7 @@ public sealed class CombatHealth : MonoBehaviour
     public float ShieldCapacity => shieldCapacity;
 
     public event Action<CombatHealth, float> Damaged;
+    public event Action<CombatHealth, float> DamageAvoided;
     public event Action<CombatHealth, float, float> Shielded;
     public event Action<CombatHealth, float, float> ShieldChanged;
     public event Action<CombatHealth> Depleted;
@@ -102,8 +103,18 @@ public sealed class CombatHealth : MonoBehaviour
 
     public bool TakeDamage(float amount)
     {
-        if (!damageEnabled || !IsAlive || amount <= 0f || IsInvulnerable)
+        if (!damageEnabled || !IsAlive || amount <= 0f)
         {
+            return false;
+        }
+
+        if (IsInvulnerable)
+        {
+            Action<CombatHealth, float> avoided = DamageAvoided;
+            if (avoided != null)
+            {
+                avoided(this, amount);
+            }
             return false;
         }
 

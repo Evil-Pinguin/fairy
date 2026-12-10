@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Small third-person controller for the fairy-world prototype.
-/// WASD moves, Shift sprints with the imported run clip, Space jumps or climbs while flying, and Tab toggles flight. Q is a short, unadorned human dodge or a faster fairy dash with a magical burst and trail.
+/// WASD moves, Shift sprints with the imported run clip, Space jumps or climbs while flying, and Tab toggles flight. Q dodges in either form; an attack evaded at the start of the dodge opens a brief perfect-dodge counter.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public sealed class Player : MonoBehaviour
@@ -50,6 +50,15 @@ public sealed class Player : MonoBehaviour
     [SerializeField, Min(0f)] private float fairyDodgeInvulnerabilityDuration = 0.48f;
     [SerializeField, Min(0f)] private float fairyDodgeCooldown = 0.82f;
 
+    [Header("Perfect Dodge")]
+    [SerializeField, Range(0.18f, 0.25f)] private float perfectDodgeWindow = 0.22f;
+    [SerializeField, Min(0.1f)] private float perfectDodgeCounterWindow = 1.15f;
+    [SerializeField, Range(0.05f, 0.8f)] private float perfectDodgeSlowMotionScale = 0.28f;
+    [SerializeField, Min(0.05f)] private float perfectDodgeSlowMotionDuration = 0.72f;
+    [SerializeField, Min(0f)] private float perfectDodgeSlowMotionFadeIn = 0.06f;
+    [SerializeField, Min(0f)] private float perfectDodgeSlowMotionFadeOut = 0.18f;
+    [SerializeField, Min(0.1f)] private float perfectDodgeFeedbackDuration = 0.78f;
+
     [Header("Visual")]
     [SerializeField] private Transform visualRoot;
     [SerializeField] private string characterName = "Фая";
@@ -65,6 +74,10 @@ public sealed class Player : MonoBehaviour
     private Camera mainCamera;
     private CombatHealth combatHealth;
     private CombatFeedback combatFeedback;
+    private FairyMagic fairyMagic;
+    private DialogueManager dialogueManager;
+    private BattleDirector battleDirector;
+    private DarkFayaEncounter darkFayaEncounter;
     private TrailRenderer dodgeTrail;
     private Material dodgeTrailMaterial;
     private ProceduralHeroine heroine;
@@ -109,11 +122,36 @@ public sealed class Player : MonoBehaviour
     private float activeDodgeSpeed;
     private float dodgeEndsAt;
     private float nextDodgeTime;
+    private float perfectDodgeWindowEndsAt;
+    private float perfectDodgeCounterExpiresAt;
+    private float perfectDodgeFeedbackStartedAt = -1f;
+    private float perfectDodgeTrailEmissionEndsAt;
+    private bool perfectDodgeTriggeredThisDodge;
+    private bool perfectDodgeTrailActive;
+    private CombatTimeEffects.Handle perfectDodgeTimeHandle;
 
     public bool IsFlying => isFlying;
     public bool IsDodging => isDodging;
     public bool IsDodgeReady => Time.time >= nextDodgeTime;
     public float DodgeCooldownRemaining => Mathf.Max(0f, nextDodgeTime - Time.time);
+    public bool IsPerfectDodgeCounterActive => Time.unscaledTime < perfectDodgeCounterExpiresAt;
+    public float PerfectDodgeCounterRemaining => Mathf.Max(0f, perfectDodgeCounterExpiresAt - Time.unscaledTime);
+    public bool IsPerfectDodgeWindowActive => perfectDodgeWindowEndsAt > 0f &&
+        !perfectDodgeTriggeredThisDodge && Time.time <= perfectDodgeWindowEndsAt;
+    public float PerfectDodgeFeedbackStrength
+    {
+        get
+        {
+            if (perfectDodgeFeedbackStartedAt < 0f)
+            {
+                return 0f;
+            }
+            float elapsed = Time.unscaledTime - perfectDodgeFeedbackStartedAt;
+            return elapsed < perfectDodgeFeedbackDuration
+                ? Mathf.Clamp01(1f - elapsed / Mathf.Max(0.01f, perfectDodgeFeedbackDuration))
+                : 0f;
+        }
+    }
     public bool IsFairyFormActive => isFairyFormActive;
     public bool IsAnnaFormActive => isAnnaFormActive;
     public string CharacterName => characterName;
@@ -186,6 +224,18 @@ public sealed class Player : MonoBehaviour
         isAnnaFormActive = annaFormActive;
     }
 
+    public bool TryConsumePerfectDodgeCounter()
+    {
+        if (!IsPerfectDodgeCounterActive || IsGameplayControlBlocked() ||
+            (combatHealth != null && !combatHealth.IsAlive))
+        {
+            return false;
+        }
+
+        perfectDodgeCounterExpiresAt = 0f;
+        return true;
+    }
+
     public void SetFairyFormActive(bool active)
     {
         isFairyFormActive = active;
@@ -216,7 +266,11 @@ public sealed class Player : MonoBehaviour
         mainCamera = Camera.main;
         combatHealth = GetComponent<CombatHealth>();
         combatFeedback = GetComponent<CombatFeedback>();
+        fairyMagic = GetComponent<FairyMagic>();
         heroine = GetComponent<ProceduralHeroine>();
+        dialogueManager = DialogueManager.Instance;
+        battleDirector = FindObjectOfType<BattleDirector>();
+        darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
         CacheRunAnimationClip();
 
         if (visualRoot == null && transform.childCount > 0)
@@ -236,6 +290,19 @@ public sealed class Player : MonoBehaviour
         }
     }
 
+    private void OnEnable()
+    {
+        if (combatHealth == null)
+        {
+            combatHealth = GetComponent<CombatHealth>();
+        }
+        if (combatHealth != null)
+        {
+            combatHealth.DamageAvoided -= HandleDamageAvoided;
+            combatHealth.DamageAvoided += HandleDamageAvoided;
+        }
+    }
+
     private void Start()
     {
         if (combatHealth == null)
@@ -246,11 +313,25 @@ public sealed class Player : MonoBehaviour
         {
             combatHealth = gameObject.AddComponent<CombatHealth>();
         }
-
+        if (combatHealth != null)
+        {
+            combatHealth.DamageAvoided -= HandleDamageAvoided;
+            combatHealth.DamageAvoided += HandleDamageAvoided;
+        }
     }
 
     private void Update()
     {
+        if (IsGameplayControlBlocked())
+        {
+            if (isDodging)
+            {
+                EndDodge();
+            }
+            UpdatePerfectDodgeTrail();
+            return;
+        }
+
         if (mainCamera == null)
         {
             mainCamera = Camera.main;
@@ -294,6 +375,7 @@ public sealed class Player : MonoBehaviour
 
         UpdateLocomotionAnimation();
         AnimateVisual();
+        UpdatePerfectDodgeTrail();
     }
 
     private void BeginDodge(Vector3 requestedDirection)
@@ -325,20 +407,27 @@ public sealed class Player : MonoBehaviour
 
         isDodging = true;
         dodgeEndsAt = Time.time + duration;
+        perfectDodgeWindowEndsAt = Time.time + Mathf.Clamp(perfectDodgeWindow, 0.18f, 0.25f);
+        perfectDodgeTriggeredThisDodge = false;
+        perfectDodgeCounterExpiresAt = 0f;
         nextDodgeTime = Time.time + cooldown;
         if (combatHealth == null)
         {
             combatHealth = GetComponent<CombatHealth>();
         }
-        if (combatHealth != null && invulnerabilityDuration > 0f)
+        float activeInvulnerabilityDuration = Mathf.Max(
+            invulnerabilityDuration,
+            Mathf.Clamp(perfectDodgeWindow, 0.18f, 0.25f));
+        if (combatHealth != null && activeInvulnerabilityDuration > 0f)
         {
-            combatHealth.GrantTemporaryInvulnerability(invulnerabilityDuration);
+            combatHealth.GrantTemporaryInvulnerability(activeInvulnerabilityDuration);
         }
 
         transform.rotation = Quaternion.LookRotation(dodgeDirection, Vector3.up);
         if (fairyDodge)
         {
             CreateDodgeTrail();
+            SetDodgeTrailAppearance(false);
             if (dodgeTrail != null)
             {
                 dodgeTrail.Clear();
@@ -395,10 +484,132 @@ public sealed class Player : MonoBehaviour
     private void EndDodge()
     {
         isDodging = false;
-        if (dodgeTrail != null)
+        if (dodgeTrail != null && !perfectDodgeTrailActive)
         {
             dodgeTrail.emitting = false;
         }
+    }
+
+    private void HandleDamageAvoided(CombatHealth source, float amount)
+    {
+        if (source != combatHealth || !isActiveAndEnabled || perfectDodgeTriggeredThisDodge ||
+            perfectDodgeWindowEndsAt <= 0f || Time.time > perfectDodgeWindowEndsAt ||
+            (combatHealth != null && !combatHealth.IsAlive))
+        {
+            return;
+        }
+
+        perfectDodgeTriggeredThisDodge = true;
+        perfectDodgeCounterExpiresAt = Time.unscaledTime + Mathf.Max(0.1f, perfectDodgeCounterWindow);
+        perfectDodgeFeedbackStartedAt = Time.unscaledTime;
+        CombatTimeEffects.Release(perfectDodgeTimeHandle);
+        perfectDodgeTimeHandle = CombatTimeEffects.RequestSlowMotion(
+            this,
+            perfectDodgeSlowMotionScale,
+            perfectDodgeSlowMotionDuration,
+            perfectDodgeSlowMotionFadeIn,
+            perfectDodgeSlowMotionFadeOut);
+
+        if (combatFeedback == null)
+        {
+            combatFeedback = GetComponent<CombatFeedback>();
+        }
+        if (combatFeedback != null)
+        {
+            combatFeedback.PlayPerfectDodge(0.055f, 0.18f);
+        }
+
+        if (fairyMagic == null)
+        {
+            fairyMagic = GetComponent<FairyMagic>();
+        }
+        if (fairyMagic != null)
+        {
+            fairyMagic.PlayPerfectDodgeCue();
+        }
+
+        TriggerPerfectDodgeTrail();
+    }
+
+    private void TriggerPerfectDodgeTrail()
+    {
+        CreateDodgeTrail();
+        if (dodgeTrail == null)
+        {
+            return;
+        }
+
+        SetDodgeTrailAppearance(true);
+        dodgeTrail.Clear();
+        dodgeTrail.emitting = true;
+        perfectDodgeTrailActive = true;
+        perfectDodgeTrailEmissionEndsAt = Time.unscaledTime + 0.24f;
+    }
+
+    private void SetDodgeTrailAppearance(bool perfectDodge)
+    {
+        if (dodgeTrail == null)
+        {
+            return;
+        }
+
+        dodgeTrail.startWidth = perfectDodge ? 0.62f : 0.54f;
+        dodgeTrail.startColor = perfectDodge
+            ? new Color(0.78f, 0.50f, 1f, 0.98f)
+            : new Color(0.24f, 1f, 0.92f, 0.98f);
+        dodgeTrail.endColor = perfectDodge
+            ? new Color(0.46f, 0.16f, 0.92f, 0f)
+            : new Color(0.54f, 0.42f, 1f, 0f);
+        if (dodgeTrailMaterial != null)
+        {
+            dodgeTrailMaterial.color = perfectDodge
+                ? new Color(0.70f, 0.28f, 1f, 0.92f)
+                : new Color(0.32f, 0.92f, 1f, 0.86f);
+        }
+    }
+
+    private void UpdatePerfectDodgeTrail()
+    {
+        if (perfectDodgeTrailActive && Time.unscaledTime >= perfectDodgeTrailEmissionEndsAt)
+        {
+            perfectDodgeTrailActive = false;
+            if (dodgeTrail != null)
+            {
+                dodgeTrail.emitting = false;
+            }
+        }
+    }
+
+    private bool IsGameplayControlBlocked()
+    {
+        if (Time.timeScale <= 0.001f)
+        {
+            return true;
+        }
+
+        if (dialogueManager == null)
+        {
+            dialogueManager = DialogueManager.Instance;
+        }
+        if (dialogueManager != null && dialogueManager.IsDialogueActive)
+        {
+            return true;
+        }
+
+        if (battleDirector == null)
+        {
+            battleDirector = FindObjectOfType<BattleDirector>();
+        }
+        if (battleDirector != null && battleDirector.IsCutscenePlaying)
+        {
+            return true;
+        }
+
+        if (darkFayaEncounter == null)
+        {
+            darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
+        }
+        return darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying;
     }
 
     private static bool IsUsableDirection(Vector3 direction)
@@ -884,7 +1095,22 @@ public sealed class Player : MonoBehaviour
 
     private void OnDisable()
     {
+        if (combatHealth != null)
+        {
+            combatHealth.DamageAvoided -= HandleDamageAvoided;
+        }
+        CombatTimeEffects.Release(perfectDodgeTimeHandle);
+        perfectDodgeTimeHandle = new CombatTimeEffects.Handle();
+        perfectDodgeCounterExpiresAt = 0f;
+        perfectDodgeWindowEndsAt = 0f;
+        perfectDodgeFeedbackStartedAt = -1f;
+        perfectDodgeTrailActive = false;
         EndDodge();
+        if (dodgeTrail != null)
+        {
+            dodgeTrail.emitting = false;
+            dodgeTrail.Clear();
+        }
         if (walkAnimation != null)
         {
             walkAnimation.Stop();

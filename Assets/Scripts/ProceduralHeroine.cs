@@ -663,9 +663,12 @@ public sealed class ProceduralHeroine : MonoBehaviour
         rightArmPivot.localRotation = Quaternion.Euler(0f, 0f, finalAngle);
     }
 
-    public void SetAttackCharge(float amount, float time)
+    public void SetAttackCharge(float amount, float time, int stage = 1)
     {
         float charge = Mathf.Clamp01(amount);
+        int safeStage = Mathf.Clamp(stage, 1, 3);
+        float stageBlend = (safeStage - 1) / 2f;
+        Color stageColor = Color.Lerp(new Color(0.30f, 0.78f, 1f, 1f), new Color(0.76f, 0.43f, 1f, 1f), stageBlend);
         float pulse = 0.88f + 0.12f * Mathf.Sin(time * 10f);
 
         for (int i = 0; i < chargeAuraRings.Count; i++)
@@ -678,8 +681,10 @@ public sealed class ProceduralHeroine : MonoBehaviour
             float alpha = charge * pulse;
             ring.startWidth = 0.014f + 0.026f * charge;
             ring.endWidth = 0.010f + 0.018f * charge;
-            ring.startColor = new Color(0.38f + 0.30f * charge, 0.82f + 0.16f * charge, 1f, alpha);
-            ring.endColor = new Color(0.62f + 0.22f * charge, 0.55f + 0.24f * charge, 1f, alpha * 0.42f);
+            Color ringColor = Color.Lerp(stageColor, Color.white, charge * 0.28f);
+            Color ringEndColor = Color.Lerp(stageColor, new Color(1f, 0.57f, 0.86f, 1f), 0.34f + charge * 0.22f);
+            ring.startColor = new Color(ringColor.r, ringColor.g, ringColor.b, alpha);
+            ring.endColor = new Color(ringEndColor.r, ringEndColor.g, ringEndColor.b, alpha * 0.42f);
 
             float baseRadius = i == 1 ? 0.64f : (i == 0 ? 0.48f : 0.43f);
             float centerY = i == 0 ? 0.36f : (i == 1 ? 1.02f : 1.66f);
@@ -699,13 +704,13 @@ public sealed class ProceduralHeroine : MonoBehaviour
         {
             chargeAuraLight.intensity = charge * (2.0f + pulse * 2.4f);
             chargeAuraLight.range = 2.5f + charge * 4.5f;
-            chargeAuraLight.color = Color.Lerp(new Color(0.28f, 0.76f, 1f, 1f), new Color(0.78f, 0.91f, 1f, 1f), charge);
+            chargeAuraLight.color = Color.Lerp(stageColor, Color.white, charge * 0.32f);
         }
 
-        float brightness = 1f + charge * 2.6f;
+        float brightness = 1f + charge * (2.6f + stageBlend * 0.65f);
         if (chestGemMaterial != null)
         {
-            chestGemMaterial.SetColor("_EmissionColor", new Color(0.05f * brightness, 0.52f * brightness, 0.76f * brightness, 1f));
+            chestGemMaterial.SetColor("_EmissionColor", stageColor * (0.66f + charge * 2.1f));
         }
         if (outfitMaterial != null)
         {

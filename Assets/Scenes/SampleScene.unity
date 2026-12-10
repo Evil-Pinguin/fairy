@@ -300,6 +300,13 @@ MonoBehaviour:
   fairyDodgeDuration: 0.3
   fairyDodgeInvulnerabilityDuration: 0.48
   fairyDodgeCooldown: 0.82
+  perfectDodgeWindow: 0.22
+  perfectDodgeCounterWindow: 1.15
+  perfectDodgeSlowMotionScale: 0.28
+  perfectDodgeSlowMotionDuration: 0.72
+  perfectDodgeSlowMotionFadeIn: 0.06
+  perfectDodgeSlowMotionFadeOut: 0.18
+  perfectDodgeFeedbackDuration: 0.78
   visualRoot: {fileID: 1110002}
   characterName: "\u0424\u0430\u044F"
   flightPoseBlendSpeed: 3.5
@@ -319,6 +326,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f3a9d8b2c4e41f0a7b5d6e8c9f10234, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  chargedAttackStartThreshold: 0.30
+  chargeStageTwoThreshold: 0.70
+  chargeStageThreeThreshold: 1.50
+  maximumChargeDuration: 2.50
+  perfectCounterDamageMultiplier: 1.70
+  chargedAttackHitStopDuration: 0.075
+  perfectCounterHitStopDuration: 0.11
+  hitStopTimeScale: 0.12
+  hitStopFadeOutDuration: 0.045
+  chargeStageOneClip: {fileID: 0}
+  chargeStageTwoClip: {fileID: 0}
+  chargeStageThreeClip: {fileID: 0}
+  fullChargeClip: {fileID: 0}
+  perfectDodgeClip: {fileID: 0}
+  perfectCounterClip: {fileID: 0}
+  useProceduralChargeAudio: 1
 --- !u!114 &1100006
 MonoBehaviour:
   m_ObjectHideFlags: 0
