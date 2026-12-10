@@ -100,7 +100,7 @@ public sealed class FairyDomain : MonoBehaviour
         Renderer domeRenderer = dome.GetComponent<Renderer>();
         domeMaterial = new Material(shader);
         ConfigureTransparent(domeMaterial, new Color(0.34f, 0.58f, 1f, 0.09f));
-        domeRenderer.material = domeMaterial;
+        domeRenderer.sharedMaterial = domeMaterial;
 
         runeMaterial = new Material(shader);
         ConfigureTransparent(runeMaterial, new Color(0.62f, 0.78f, 1f, 0.9f));
@@ -128,7 +128,7 @@ public sealed class FairyDomain : MonoBehaviour
             crystal.transform.localRotation = Quaternion.Euler(0f, i * 31f, 45f);
             Collider crystalCollider = crystal.GetComponent<Collider>();
             if (crystalCollider != null) Destroy(crystalCollider);
-            crystal.GetComponent<Renderer>().material = runeMaterial;
+            crystal.GetComponent<Renderer>().sharedMaterial = runeMaterial;
             orbiters.Add(crystal.transform);
         }
 
