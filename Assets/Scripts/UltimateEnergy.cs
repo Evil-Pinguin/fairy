@@ -32,7 +32,7 @@ public sealed class UltimateEnergy : MonoBehaviour
 
     public void AddEnergy(float amount)
     {
-        if (amount <= 0f) return;
+        if (amount <= 0f || FairyDomain.IsActive) return;
         Energy = Mathf.Clamp(Energy + amount, 0f, maximumEnergy);
     }
 
