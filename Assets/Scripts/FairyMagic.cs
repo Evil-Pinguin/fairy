@@ -133,6 +133,8 @@ public sealed class FairyMagic : MonoBehaviour
 
     private Mesh heartMesh;
     private Mesh projectileMesh;
+    private Mesh twinCometMesh;
+    private Mesh astralNovaMesh;
     private Material projectileMaterial;
     private Material projectileTrailMaterial;
     private MaterialPropertyBlock projectilePropertyBlock;
@@ -234,6 +236,8 @@ public sealed class FairyMagic : MonoBehaviour
 
         heartMesh = CreateHeartMesh();
         projectileMesh = CreateArcaneProjectileMesh();
+        twinCometMesh = CreateTwinCometMesh();
+        astralNovaMesh = CreateAstralNovaMesh();
         projectileMaterial = CreateArcaneProjectileMaterial();
         projectileTrailMaterial = CreateProjectileTrailMaterial();
         projectilePropertyBlock = new MaterialPropertyBlock();
@@ -1187,7 +1191,11 @@ public sealed class FairyMagic : MonoBehaviour
         visual.Root.transform.localScale = Vector3.one;
         visual.Core.localPosition = Vector3.zero;
         visual.Core.localRotation = Quaternion.identity;
-        visual.MeshFilter.sharedMesh = isHeart ? heartMesh : projectileMesh;
+        visual.MeshFilter.sharedMesh = isHeart
+            ? heartMesh
+            : (style == ProjectileStyle.TwinComet
+                ? twinCometMesh
+                : (style == ProjectileStyle.AstralNova ? astralNovaMesh : projectileMesh));
         visual.Renderer.sharedMaterial = projectileMaterial;
         visual.Renderer.enabled = true;
         visual.Trail.Clear();
@@ -1229,7 +1237,7 @@ public sealed class FairyMagic : MonoBehaviour
                 new Color(0.72f, 0.53f, 1f, 0.72f);
             ring.startColor = ringColor;
             ring.endColor = new Color(ringColor.r, ringColor.g, ringColor.b, ringColor.a * 0.48f);
-            ring.transform.localRotation = Quaternion.Euler(i == 0 ? 0f : 52f, 0f, shotIndex * 24f);
+            ring.transform.localRotation = Quaternion.Euler(i == 0 ? 0f : (i == 1 ? 52f : -38f), 0f, shotIndex * 24f);
         }
 
         ImpulseEffect effect = new ImpulseEffect
@@ -1296,12 +1304,12 @@ public sealed class FairyMagic : MonoBehaviour
         light.range = 2.8f;
         light.intensity = 0f;
 
-        LineRenderer[] rings = new LineRenderer[2];
+        LineRenderer[] rings = new LineRenderer[3];
         for (int i = 0; i < rings.Length; i++)
         {
             GameObject ringObject = new GameObject("Nova orbit " + i);
             ringObject.transform.SetParent(root.transform, false);
-            ringObject.transform.localPosition = new Vector3(0f, 0f, i == 0 ? 0.05f : -0.04f);
+            ringObject.transform.localPosition = new Vector3(0f, 0f, i == 0 ? 0.05f : (i == 1 ? -0.04f : 0.02f));
             LineRenderer ring = ringObject.AddComponent<LineRenderer>();
             ring.useWorldSpace = false;
             ring.loop = true;
@@ -1310,7 +1318,7 @@ public sealed class FairyMagic : MonoBehaviour
             ring.shadowCastingMode = ShadowCastingMode.Off;
             ring.receiveShadows = false;
             ring.enabled = false;
-            float radius = i == 0 ? 0.43f : 0.52f;
+            float radius = i == 0 ? 0.43f : (i == 1 ? 0.52f : 0.61f);
             for (int point = 0; point < ring.positionCount; point++)
             {
                 float angle = point * Mathf.PI * 2f / (ring.positionCount - 1);
@@ -1481,11 +1489,12 @@ public sealed class FairyMagic : MonoBehaviour
                 new Color(0.72f, 0.55f, 1f, 0.72f * fade);
             ring.startColor = ringColor;
             ring.endColor = new Color(ringColor.r, ringColor.g, ringColor.b, ringColor.a * 0.48f);
-            ring.transform.localRotation *= Quaternion.Euler(0f, 0f, (i == 0 ? 96f : -74f) * Time.deltaTime);
+            float orbitSpeed = i == 0 ? 112f : (i == 1 ? -86f : 58f);
+            ring.transform.localRotation *= Quaternion.Euler(0f, 0f, orbitSpeed * Time.deltaTime);
         }
     }
 
-    private void EmitArcaneSparks(Vector3 position, Color color, int count, Vector3 forward)
+    private void EmitArcaneSparks(Vector3 position, Color color, int count, Vector3 forward, bool radialBurst = false)
     {
         if (projectileParticles == null || count <= 0)
         {
@@ -1502,14 +1511,28 @@ public sealed class FairyMagic : MonoBehaviour
             projectileParticles.Play(false);
         }
 
+        Vector3 radialRight = Vector3.Cross(forward, Vector3.up);
+        if (!IsUsableDirection(radialRight)) radialRight = Vector3.Cross(forward, Vector3.right);
+        radialRight.Normalize();
+        Vector3 radialUp = Vector3.Cross(forward, radialRight).normalized;
         for (int i = 0; i < count; i++)
         {
-            Vector3 randomDirection = UnityEngine.Random.insideUnitSphere;
+            Vector3 randomDirection;
+            if (radialBurst)
+            {
+                float angle = (i / (float)count) * Mathf.PI * 2f + UnityEngine.Random.Range(-0.12f, 0.12f);
+                randomDirection = radialRight * Mathf.Cos(angle) + radialUp * Mathf.Sin(angle) +
+                    forward * UnityEngine.Random.Range(-0.12f, 0.12f);
+            }
+            else
+            {
+                randomDirection = UnityEngine.Random.insideUnitSphere;
+            }
             if (!IsUsableDirection(randomDirection))
             {
                 randomDirection = forward;
             }
-            Vector3 direction = randomDirection * 0.72f + forward * 0.28f;
+            Vector3 direction = radialBurst ? randomDirection.normalized : randomDirection * 0.72f + forward * 0.28f;
             if (!IsUsableDirection(direction))
             {
                 direction = forward;
@@ -1522,7 +1545,9 @@ public sealed class FairyMagic : MonoBehaviour
                 velocityDirection = forward;
             }
             velocityDirection.Normalize();
-            float particleSpeed = UnityEngine.Random.Range(1.2f, 2.8f);
+            float particleSpeed = radialBurst
+                ? UnityEngine.Random.Range(1.8f, 3.6f)
+                : UnityEngine.Random.Range(1.2f, 2.8f);
             ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
             {
                 position = position + UnityEngine.Random.insideUnitSphere * 0.06f,
@@ -1665,10 +1690,10 @@ public sealed class FairyMagic : MonoBehaviour
         effect.Visual.Trail.emitting = false;
         if (impact)
         {
-            int sparkCount = effect.Style == ProjectileStyle.AstralNova ? 16 :
-                (effect.Style == ProjectileStyle.TwinComet ? 7 : 5);
+            bool novaImpact = effect.Style == ProjectileStyle.AstralNova || effect.IsHeart;
+            int sparkCount = novaImpact ? 30 : (effect.Style == ProjectileStyle.TwinComet ? 10 : 6);
             EmitArcaneSparks(position, GetProjectileColor(effect.Style, effect.IsHeart, effect.ShotIndex),
-                sparkCount, effect.Direction);
+                sparkCount, effect.Direction, novaImpact);
         }
     }
 
@@ -1729,6 +1754,100 @@ public sealed class FairyMagic : MonoBehaviour
         mesh.vertices = vertices;
         mesh.triangles = triangles;
         mesh.normals = normals;
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+
+    private Mesh CreateTwinCometMesh()
+    {
+        const int longitudeSegments = 12;
+        const int latitudeSegments = 8;
+        Vector3[] vertices = new Vector3[(longitudeSegments + 1) * (latitudeSegments + 1)];
+        int[] triangles = new int[longitudeSegments * latitudeSegments * 6];
+        int vertexIndex = 0;
+        for (int latitude = 0; latitude <= latitudeSegments; latitude++)
+        {
+            float v = latitude / (float)latitudeSegments;
+            float phi = v * Mathf.PI;
+            for (int longitude = 0; longitude <= longitudeSegments; longitude++)
+            {
+                float u = longitude / (float)longitudeSegments;
+                float theta = u * Mathf.PI * 2f;
+                float sinPhi = Mathf.Sin(phi);
+                vertices[vertexIndex++] = new Vector3(
+                    Mathf.Cos(theta) * sinPhi * 0.43f,
+                    Mathf.Cos(phi) * 0.43f,
+                    Mathf.Sin(theta) * sinPhi * 0.43f);
+            }
+        }
+
+        int triangleIndex = 0;
+        for (int latitude = 0; latitude < latitudeSegments; latitude++)
+        {
+            for (int longitude = 0; longitude < longitudeSegments; longitude++)
+            {
+                int current = latitude * (longitudeSegments + 1) + longitude;
+                int next = current + longitudeSegments + 1;
+                triangles[triangleIndex++] = current;
+                triangles[triangleIndex++] = next;
+                triangles[triangleIndex++] = current + 1;
+                triangles[triangleIndex++] = current + 1;
+                triangles[triangleIndex++] = next;
+                triangles[triangleIndex++] = next + 1;
+            }
+        }
+
+        Mesh mesh = new Mesh { name = "FAYA Twin Comet Luminous Orb" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private Mesh CreateAstralNovaMesh()
+    {
+        const int points = 8;
+        Vector3[] vertices = new Vector3[points * 2 + 2];
+        int frontCenter = points * 2;
+        int backCenter = frontCenter + 1;
+        const float depth = 0.15f;
+        for (int i = 0; i < points; i++)
+        {
+            float angle = i * Mathf.PI * 2f / points;
+            float radius = i % 2 == 0 ? 0.62f : 0.28f;
+            float x = Mathf.Cos(angle) * radius;
+            float y = Mathf.Sin(angle) * radius;
+            vertices[i] = new Vector3(x, y, depth);
+            vertices[i + points] = new Vector3(x, y, -depth);
+        }
+        vertices[frontCenter] = new Vector3(0f, 0f, depth);
+        vertices[backCenter] = new Vector3(0f, 0f, -depth);
+
+        int[] triangles = new int[points * 12];
+        int index = 0;
+        for (int i = 0; i < points; i++)
+        {
+            int next = (i + 1) % points;
+            triangles[index++] = frontCenter;
+            triangles[index++] = i;
+            triangles[index++] = next;
+            triangles[index++] = backCenter;
+            triangles[index++] = next + points;
+            triangles[index++] = i + points;
+            triangles[index++] = i;
+            triangles[index++] = i + points;
+            triangles[index++] = next;
+            triangles[index++] = next;
+            triangles[index++] = i + points;
+            triangles[index++] = next + points;
+        }
+
+        Mesh mesh = new Mesh { name = "FAYA Astral Nova Eight Point Star" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
         mesh.RecalculateBounds();
         return mesh;
     }
@@ -1994,6 +2113,14 @@ public sealed class FairyMagic : MonoBehaviour
         if (projectileMesh != null)
         {
             Destroy(projectileMesh);
+        }
+        if (twinCometMesh != null)
+        {
+            Destroy(twinCometMesh);
+        }
+        if (astralNovaMesh != null)
+        {
+            Destroy(astralNovaMesh);
         }
 
         for (int i = 0; i < ownedAudioClips.Count; i++)
