@@ -267,7 +267,7 @@ public sealed class EnemyAgent : MonoBehaviour
 
     private void Update()
     {
-        float deltaTime = Time.deltaTime;
+        float deltaTime = Time.deltaTime * FairyDomain.GetEnemyTimeMultiplier(transform.position, false);
         LoopWalkClipIfNeeded();
         UpdateMagicProjectile(deltaTime);
         if (!combatActive || target == null || targetHealth == null || !targetHealth.IsAlive || health == null || !health.IsAlive)
