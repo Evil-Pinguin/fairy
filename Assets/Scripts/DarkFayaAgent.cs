@@ -1471,6 +1471,7 @@ public sealed class DarkFayaAgent : MonoBehaviour
         attackStartedAt = Time.time - Mathf.Max(0f, recoveryDuration - Mathf.Max(0.1f, duration));
         attackHitApplied = true;
         SetWarningGlow(0.12f, new Color(0.35f, 0.85f, 1f, 1f));
+        if (combatFeedback != null) combatFeedback.PlayMagicBurst(18, true, 0.07f, 0.11f);
     }
 
     private void BeginAttackRecovery(bool showImpact)
