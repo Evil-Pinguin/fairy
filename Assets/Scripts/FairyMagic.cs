@@ -63,6 +63,8 @@ public sealed class FairyMagic : MonoBehaviour
         Starfall,
         TwinComet,
         AstralNova,
+        CrescentArc,
+        PrismLance,
         ChargedStrike,
         PerfectCounter
     }
@@ -135,6 +137,8 @@ public sealed class FairyMagic : MonoBehaviour
     private Mesh projectileMesh;
     private Mesh twinCometMesh;
     private Mesh astralNovaMesh;
+    private Mesh crescentArcMesh;
+    private Mesh prismLanceMesh;
     private Material projectileMaterial;
     private Material projectileTrailMaterial;
     private MaterialPropertyBlock projectilePropertyBlock;
@@ -238,6 +242,8 @@ public sealed class FairyMagic : MonoBehaviour
         projectileMesh = CreateArcaneProjectileMesh();
         twinCometMesh = CreateTwinCometMesh();
         astralNovaMesh = CreateAstralNovaMesh();
+        crescentArcMesh = CreateCrescentArcMesh();
+        prismLanceMesh = CreatePrismLanceMesh();
         projectileMaterial = CreateArcaneProjectileMaterial();
         projectileTrailMaterial = CreateProjectileTrailMaterial();
         projectilePropertyBlock = new MaterialPropertyBlock();
@@ -813,7 +819,7 @@ public sealed class FairyMagic : MonoBehaviour
     {
         get
         {
-            return comboStep == 2 && Time.time - comboLastHitAt < ComboWindowSeconds;
+            return comboStep == 4 && Time.time - comboLastHitAt < ComboWindowSeconds;
         }
     }
 
@@ -827,7 +833,7 @@ public sealed class FairyMagic : MonoBehaviour
         switch (attackType)
         {
             case AttackType.Impulse:
-                comboStep = Mathf.Min(comboStep + 1, 2);
+                comboStep = Mathf.Min(comboStep + 1, 4);
                 comboLastHitAt = Time.time;
                 break;
             case AttackType.EmpoweredStrike:
@@ -863,6 +869,16 @@ public sealed class FairyMagic : MonoBehaviour
             }
         }
         else if (group.Stage == 3 && comboStep == 2)
+        {
+            comboStep = 3;
+            comboLastHitAt = Time.time;
+        }
+        else if (group.Stage == 4 && comboStep == 3)
+        {
+            comboStep = 4;
+            comboLastHitAt = Time.time;
+        }
+        else if (group.Stage == 5 && comboStep == 4)
         {
             ResetComboState();
         }
@@ -965,10 +981,8 @@ public sealed class FairyMagic : MonoBehaviour
             ResetComboState();
         }
 
-        int stage = Mathf.Clamp(comboStep + 1, 1, 3);
-        ProjectileStyle style = stage == 1
-            ? ProjectileStyle.Starfall
-            : (stage == 2 ? ProjectileStyle.TwinComet : ProjectileStyle.AstralNova);
+        int stage = Mathf.Clamp(comboStep + 1, 1, 5);
+        ProjectileStyle style = GetComboProjectileStyle(stage);
         nextImpulseTime = Time.time + ImpulseCooldown;
         NotifyAbilityUsed("IMPULSE");
 
@@ -976,14 +990,14 @@ public sealed class FairyMagic : MonoBehaviour
         attackReleasedAt = Time.time;
         if (heroine != null)
         {
-            heroine.SetAttackPose(0f, 1f);
+            heroine.SetAttackPose(0f, 1f, stage);
         }
         if (player != null)
         {
             player.SetMagicCastPose(0f, 1f);
         }
 
-        float maxDistance = ImpulseMaxDistance;
+        float maxDistance = stage >= 4 ? 16.5f : ImpulseMaxDistance;
         Vector3 launchOrigin = handAnchor != null
             ? handAnchor.position
             : transform.position + Vector3.up * 1.08f;
@@ -1011,7 +1025,7 @@ public sealed class FairyMagic : MonoBehaviour
             SideDirection = GetProjectileSide(direction),
             AimPoint = aimPoint,
             AimTarget = aimTarget,
-            Damage = 18f,
+            Damage = stage == 5 ? 34f : (stage == 4 ? 22f : 18f),
             MaxDistance = maxDistance,
             IsHeartProjectile = heartProjectile
         };
@@ -1081,9 +1095,12 @@ public sealed class FairyMagic : MonoBehaviour
         }
         direction.Normalize();
 
-        float initialWidth = group.Stage == 3 ? 1.02f : (group.Stage == 2 ? 0.62f : 0.68f);
-        float maxWidth = group.Stage == 3 ? 1.30f : (group.Stage == 2 ? 0.82f : 0.94f);
+        float initialWidth = group.Stage == 5 ? 1.16f :
+            (group.Stage == 4 ? 0.82f : (group.Stage == 3 ? 1.02f : (group.Stage == 2 ? 0.62f : 0.68f)));
+        float maxWidth = group.Stage == 5 ? 1.55f :
+            (group.Stage == 4 ? 1.08f : (group.Stage == 3 ? 1.30f : (group.Stage == 2 ? 0.82f : 0.94f)));
         float damage = group.Stage == 2 ? group.Damage * 0.5f : group.Damage;
+        bool comboFinisher = group.Stage == 5;
         LaunchProjectile(
             launchOrigin,
             direction,
@@ -1099,10 +1116,8 @@ public sealed class FairyMagic : MonoBehaviour
             damage,
             1,
             AttackType.Impulse,
-            group.Stage == 1
-                ? ProjectileStyle.Starfall
-                : (group.Stage == 2 ? ProjectileStyle.TwinComet : ProjectileStyle.AstralNova),
-            false,
+            GetComboProjectileStyle(group.Stage),
+            comboFinisher,
             group.IsHeartProjectile,
             group,
             shotIndex,
@@ -1198,7 +1213,11 @@ public sealed class FairyMagic : MonoBehaviour
             ? heartMesh
             : (style == ProjectileStyle.TwinComet
                 ? twinCometMesh
-                : (style == ProjectileStyle.AstralNova ? astralNovaMesh : projectileMesh));
+                : (style == ProjectileStyle.AstralNova
+                    ? astralNovaMesh
+                    : (style == ProjectileStyle.CrescentArc
+                        ? crescentArcMesh
+                        : (style == ProjectileStyle.PrismLance ? prismLanceMesh : projectileMesh))));
         visual.Renderer.sharedMaterial = projectileMaterial;
         visual.Renderer.enabled = true;
         visual.Trail.Clear();
@@ -1381,6 +1400,14 @@ public sealed class FairyMagic : MonoBehaviour
         {
             return isHeart ? "Anna - Astral Nova Heart" : "Astral Nova";
         }
+        if (style == ProjectileStyle.CrescentArc)
+        {
+            return isHeart ? "Anna - Crescent Arc Heart" : "Crescent Arc";
+        }
+        if (style == ProjectileStyle.PrismLance)
+        {
+            return isHeart ? "Anna - Prism Lance Heart" : "Prism Lance Finisher";
+        }
         if (style == ProjectileStyle.TwinComet)
         {
             return isHeart ? "Anna - Twin Comet Heart" : "Twin Comet";
@@ -1406,6 +1433,14 @@ public sealed class FairyMagic : MonoBehaviour
         {
             return new Color(1f, 0.72f, 0.94f, 1f);
         }
+        if (style == ProjectileStyle.CrescentArc)
+        {
+            return new Color(0.42f, 0.88f, 1f, 1f);
+        }
+        if (style == ProjectileStyle.PrismLance)
+        {
+            return new Color(1f, 0.82f, 0.48f, 1f);
+        }
         if (style == ProjectileStyle.TwinComet)
         {
             return shotIndex == 0
@@ -1429,6 +1464,14 @@ public sealed class FairyMagic : MonoBehaviour
         if (style == ProjectileStyle.AstralNova)
         {
             return new Color(1.25f, 0.30f, 1.55f, 1f);
+        }
+        if (style == ProjectileStyle.CrescentArc)
+        {
+            return color * 1.55f;
+        }
+        if (style == ProjectileStyle.PrismLance)
+        {
+            return color * 1.9f;
         }
         if (style == ProjectileStyle.TwinComet)
         {
@@ -1723,6 +1766,84 @@ public sealed class FairyMagic : MonoBehaviour
 
         float heartScale = width * 0.52f;
         return new Vector3(heartScale, heartScale, Mathf.Max(thickness, 0.16f));
+    }
+
+    private Mesh CreateCrescentArcMesh()
+    {
+        const int segments = 20;
+        const float startAngle = -2.35f;
+        const float endAngle = 2.35f;
+        Vector3[] vertices = new Vector3[(segments + 1) * 2];
+        int[] triangles = new int[segments * 12];
+        for (int i = 0; i <= segments; i++)
+        {
+            float t = i / (float)segments;
+            float angle = Mathf.Lerp(startAngle, endAngle, t);
+            float outerRadius = 0.62f;
+            float innerRadius = 0.36f;
+            vertices[i * 2] = new Vector3(Mathf.Cos(angle) * outerRadius, Mathf.Sin(angle) * outerRadius, 0.06f);
+            vertices[i * 2 + 1] = new Vector3(0.13f + Mathf.Cos(angle) * innerRadius,
+                Mathf.Sin(angle) * innerRadius, -0.06f);
+        }
+
+        int index = 0;
+        for (int i = 0; i < segments; i++)
+        {
+            int a = i * 2;
+            int b = a + 1;
+            int c = a + 2;
+            int d = a + 3;
+            triangles[index++] = a; triangles[index++] = c; triangles[index++] = b;
+            triangles[index++] = b; triangles[index++] = c; triangles[index++] = d;
+            triangles[index++] = b; triangles[index++] = c; triangles[index++] = a;
+            triangles[index++] = d; triangles[index++] = c; triangles[index++] = b;
+        }
+
+        Mesh mesh = new Mesh { name = "FAYA Crescent Arc" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private Mesh CreatePrismLanceMesh()
+    {
+        Vector3[] vertices =
+        {
+            new Vector3(0f, 0f, 0.92f),
+            new Vector3(0.30f, 0f, 0.08f),
+            new Vector3(0f, 0.22f, 0.08f),
+            new Vector3(-0.30f, 0f, 0.08f),
+            new Vector3(0f, -0.22f, 0.08f),
+            new Vector3(0f, 0f, -0.72f),
+            new Vector3(0f, 0.10f, 0.0f)
+        };
+        int[] triangles =
+        {
+            0,1,6, 0,2,6, 0,3,6, 0,4,6,
+            5,6,1, 5,6,2, 5,6,3, 5,6,4,
+            0,2,1, 0,3,2, 0,4,3, 0,1,4,
+            5,1,2, 5,2,3, 5,3,4, 5,4,1
+        };
+        Mesh mesh = new Mesh { name = "FAYA Prism Lance" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private static ProjectileStyle GetComboProjectileStyle(int stage)
+    {
+        switch (Mathf.Clamp(stage, 1, 5))
+        {
+            case 1: return ProjectileStyle.Starfall;
+            case 2: return ProjectileStyle.TwinComet;
+            case 3: return ProjectileStyle.AstralNova;
+            case 4: return ProjectileStyle.CrescentArc;
+            default: return ProjectileStyle.PrismLance;
+        }
     }
 
     private Mesh CreateArcaneProjectileMesh()
@@ -2109,6 +2230,8 @@ public sealed class FairyMagic : MonoBehaviour
             }
         }
 
+        if (crescentArcMesh != null) Destroy(crescentArcMesh);
+        if (prismLanceMesh != null) Destroy(prismLanceMesh);
         if (heartMesh != null)
         {
             Destroy(heartMesh);
