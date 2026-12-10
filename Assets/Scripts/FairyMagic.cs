@@ -767,7 +767,8 @@ public sealed class FairyMagic : MonoBehaviour
             return false;
         }
 
-        bool hit = targetHealth.TakeDamage(damage);
+        float domainMultiplier = FairyDomain.GetPlayerDamageMultiplier(transform.position);
+        bool hit = targetHealth.TakeDamage(damage * domainMultiplier);
         if (hit)
         {
             if (comboGroup != null)
