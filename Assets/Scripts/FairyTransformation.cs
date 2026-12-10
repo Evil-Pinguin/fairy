@@ -19,6 +19,7 @@ public sealed class FairyTransformation : MonoBehaviour
     private readonly List<LineRenderer> circleLines = new List<LineRenderer>();
     private readonly List<LineRenderer> energyThreads = new List<LineRenderer>();
     private readonly List<LineRenderer> transformationBands = new List<LineRenderer>();
+    private readonly List<LineRenderer> awakeningShockwaveRings = new List<LineRenderer>();
     private readonly List<Material> ownedMaterials = new List<Material>();
 
     private Player player;
@@ -158,8 +159,8 @@ public sealed class FairyTransformation : MonoBehaviour
 
         player.SetVisualRoot(annaVisualRoot);
         player.SetCharacterForm("Анна", true);
-        // Anna's fairy form is wingless; this enables flight and charged magic without changing her model.
-        player.SetFairyFormActive(true);
+        // Anna is a mage, not a fairy: she can charge spells, but cannot fly or reveal wings.
+        player.SetFairyFormActive(false);
         if (fairyMagic != null)
         {
             fairyMagic.SetHandAnchor(FindOrCreateAnnaHandAnchor(annaVisualRoot));
@@ -370,6 +371,7 @@ public sealed class FairyTransformation : MonoBehaviour
             float flash = FlashEnvelope(t);
             UpdateCore(t, lift, awakening, heartbeat, flash);
             UpdateFlash(t, lift, flash);
+            UpdateAwakeningShockwave(t, lift);
 
             float sigilOpacity = Ease(t, 1.65f, 2.3f) * (1f - Ease(t, 8.0f, 9.2f));
             UpdateMagicCircle(t, startingGroundY, sigilOpacity);
@@ -454,6 +456,7 @@ public sealed class FairyTransformation : MonoBehaviour
         CreateMagicCircle();
         CreateEnergyThreads();
         CreateTransformationBands();
+        CreateAwakeningShockwave();
         CreateCore();
         CreateFlash();
         ambientMotes = CreateParticleSystem("Gathering ether motes", true);
@@ -524,6 +527,58 @@ public sealed class FairyTransformation : MonoBehaviour
             LineRenderer band = CreateLine("Clothing transformation wave " + i, fxRoot, 49, true, i == 0 ? 0.034f : 0.021f);
             band.loop = true;
             transformationBands.Add(band);
+        }
+    }
+
+    private void CreateAwakeningShockwave()
+    {
+        for (int ringIndex = 0; ringIndex < 3; ringIndex++)
+        {
+            GameObject ringObject = new GameObject("Awakening shockwave " + ringIndex);
+            ringObject.transform.SetParent(fxRoot, false);
+            LineRenderer ring = ringObject.AddComponent<LineRenderer>();
+            ring.useWorldSpace = false;
+            ring.loop = true;
+            ring.positionCount = 65;
+            ring.startWidth = 0.042f - ringIndex * 0.006f;
+            ring.endWidth = 0.009f;
+            ring.sharedMaterial = lineMaterial;
+            ring.shadowCastingMode = ShadowCastingMode.Off;
+            ring.receiveShadows = false;
+            ring.enabled = false;
+            awakeningShockwaveRings.Add(ring);
+        }
+    }
+
+    private void UpdateAwakeningShockwave(float time, float lift)
+    {
+        for (int ringIndex = 0; ringIndex < awakeningShockwaveRings.Count; ringIndex++)
+        {
+            LineRenderer ring = awakeningShockwaveRings[ringIndex];
+            if (ring == null) continue;
+
+            float progress = (time - 6.28f - ringIndex * 0.16f) / 1.05f;
+            bool active = progress > 0f && progress < 1f;
+            ring.enabled = active;
+            if (!active) continue;
+
+            float eased = Mathf.SmoothStep(0f, 1f, progress);
+            float radius = Mathf.Lerp(0.18f, 2.45f, eased);
+            float alpha = Mathf.Sin(progress * Mathf.PI) * 0.82f;
+            Color tint = ringIndex == 1
+                ? new Color(0.56f, 0.86f, 1f, alpha)
+                : new Color(1f, 0.38f, 0.78f, alpha);
+            ring.startColor = tint;
+            ring.endColor = new Color(0.72f, 0.56f, 1f, alpha * 0.18f);
+
+            for (int point = 0; point < ring.positionCount; point++)
+            {
+                float angle = point * Mathf.PI * 2f / (ring.positionCount - 1);
+                ring.SetPosition(point, new Vector3(
+                    Mathf.Cos(angle) * radius,
+                    0.72f + lift * 0.45f + ringIndex * 0.045f,
+                    Mathf.Sin(angle) * radius));
+            }
         }
     }
 
