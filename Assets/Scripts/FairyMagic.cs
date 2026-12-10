@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 public sealed class FairyMagic : MonoBehaviour
 {
     private const float ImpulseSpeed = 14f;
-    private const float ImpulseMaxDistance = 9f;
+    private const float ImpulseMaxDistance = 13.5f;
     private const float ImpulseCooldown = 0.65f;
     private const float AttackPoseRecoveryDuration = 0.28f;
     private const float ComboWindowSeconds = 3.5f;
@@ -25,11 +25,11 @@ public sealed class FairyMagic : MonoBehaviour
 
     [Header("Target-aware magic aim")]
     [SerializeField, Min(0.1f), Tooltip("Maximum world-space distance from the camera aim ray for automatic target selection.")]
-    private float autoAimRadius = 4.5f;
+    private float autoAimRadius = 7.0f;
     [SerializeField, Range(1f, 60f), Tooltip("Maximum camera angle for an automatically selected target.")]
-    private float autoAimAngle = 18f;
+    private float autoAimAngle = 25f;
     [SerializeField, Min(0.1f), Tooltip("Maximum range for automatic target selection; the attack's own range still applies.")]
-    private float autoAimMaxDistance = 18.5f;
+    private float autoAimMaxDistance = 24f;
     [SerializeField, Range(0f, 1f), Tooltip("Weights camera-centre alignment against distance when ranking automatic targets.")]
     private float targetSelectionPriority = 0.78f;
     [SerializeField, Min(1f), Tooltip("Maximum projectile turn rate while tracking a moving target, in degrees per second.")]
@@ -203,7 +203,7 @@ public sealed class FairyMagic : MonoBehaviour
             {
                 return "—";
             }
-            return comboStep + "/3";
+            return comboStep + "/5";
         }
     }
 
