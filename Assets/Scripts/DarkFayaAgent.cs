@@ -1458,8 +1458,19 @@ public sealed class DarkFayaAgent : MonoBehaviour
         }
         if (targetHealth != null)
         {
-            targetHealth.TakeDamage(damage * (phaseTwo ? phaseTwoDamageMultiplier : 1f));
+            targetHealth.TakeDamage(damage * (phaseTwo ? phaseTwoDamageMultiplier : 1f), this, true);
         }
+    }
+
+    public void ApplyParryStagger(float duration)
+    {
+        if (storyStage != StoryStage.Boss || health == null || !health.IsAlive || IsWarningPhase(attackPhase))
+            return;
+
+        attackPhase = AttackPhase.Recovery;
+        attackStartedAt = Time.time - Mathf.Max(0f, recoveryDuration - Mathf.Max(0.1f, duration));
+        attackHitApplied = true;
+        SetWarningGlow(0.12f, new Color(0.35f, 0.85f, 1f, 1f));
     }
 
     private void BeginAttackRecovery(bool showImpact)
