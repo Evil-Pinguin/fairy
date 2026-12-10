@@ -1,0 +1,98 @@
+using System.Collections;
+using UnityEngine;
+
+/// <summary>Controls the cinematic activation and lifetime of FAYA's Eden ultimate.</summary>
+public sealed class UltimateController : MonoBehaviour
+{
+    [SerializeField] private KeyCode activationKey = KeyCode.G;
+    [SerializeField, Min(0.5f)] private float domainRadius = 12f;
+    [SerializeField, Min(1f)] private float domainDuration = 12f;
+    [SerializeField, Min(0.1f)] private float cinematicDuration = 2.5f;
+
+    private Player player;
+    private UltimateEnergy energy;
+    private CombatHealth health;
+    private ThirdPersonCamera gameCamera;
+    private bool isPlaying;
+
+    public bool IsPlaying => isPlaying;
+    public bool IsDomainActive => FairyDomain.IsActive;
+    public float DomainDuration => domainDuration;
+
+    private void Awake()
+    {
+        player = GetComponent<Player>();
+        energy = GetComponent<UltimateEnergy>();
+        health = GetComponent<CombatHealth>();
+        gameCamera = FindObjectOfType<ThirdPersonCamera>();
+    }
+
+    private void Update()
+    {
+        if (!Input.GetKeyDown(activationKey) || isPlaying || player == null || energy == null ||
+            health == null || !health.IsAlive || !player.IsFairyFormActive || player.IsAnnaFormActive)
+            return;
+
+        if (energy.TrySpendAll())
+            StartCoroutine(PlayUltimate());
+    }
+
+    private IEnumerator PlayUltimate()
+    {
+        isPlaying = true;
+        Vector3 center = player.transform.position;
+        Quaternion originalRotation = player.transform.rotation;
+        player.SetUltimateCinematicLock(true);
+
+        if (gameCamera == null) gameCamera = FindObjectOfType<ThirdPersonCamera>();
+        if (gameCamera != null)
+        {
+            gameCamera.BeginCutscene();
+            Vector3 back = -player.transform.forward;
+            gameCamera.SetCutsceneShot(center + back * 4.2f + Vector3.up * 2.0f, center + Vector3.up * 1.2f);
+        }
+
+        float elapsed = 0f;
+        while (elapsed < cinematicDuration * 0.35f)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        if (gameCamera != null)
+            gameCamera.SetCutsceneShot(center + player.transform.right * 1.8f + Vector3.up * 1.55f + player.transform.forward * 1.2f, center + Vector3.up * 1.45f);
+
+        elapsed = 0f;
+        while (elapsed < cinematicDuration * 0.25f)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        if (gameCamera != null)
+            gameCamera.SetCutsceneShot(center - player.transform.forward * 7f + Vector3.up * 4.3f, center + Vector3.up * 2f);
+
+        elapsed = 0f;
+        while (elapsed < cinematicDuration * 0.40f)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        GameObject domainObject = new GameObject("FAYA Ultimate - Eden Celestial Domain");
+        FairyDomain domain = domainObject.AddComponent<FairyDomain>();
+        domain.Initialize(center, domainRadius, domainDuration);
+
+        if (gameCamera != null) gameCamera.EndCutscene();
+        player.transform.rotation = originalRotation;
+        player.SetUltimateCinematicLock(false);
+        isPlaying = false;
+    }
+
+    private void OnDisable()
+    {
+        if (player != null) player.SetUltimateCinematicLock(false);
+        if (gameCamera != null) gameCamera.EndCutscene();
+        isPlaying = false;
+    }
+}
