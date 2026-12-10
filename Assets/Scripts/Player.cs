@@ -31,8 +31,11 @@ public sealed class Player : MonoBehaviour
     [Header("Movement")]
     [SerializeField] private float walkSpeed = 4.8f;
     [SerializeField] private float sprintSpeed = 7.4f;
-    [SerializeField] private float flightSpeed = 7.8f;
-    [SerializeField] private float flightVerticalSpeed = 5.4f;
+    [SerializeField, Min(0.1f)] private float flightSpeed = 8.2f;
+    [SerializeField, Min(0.1f)] private float flightVerticalSpeed = 4.6f;
+    [SerializeField, Min(0.1f)] private float flightAcceleration = 18f;
+    [SerializeField, Min(0.1f)] private float flightDeceleration = 24f;
+    [SerializeField, Min(0.1f)] private float flightVerticalAcceleration = 13f;
     [SerializeField] private float jumpHeight = 1.15f;
     [SerializeField] private float gravity = 22f;
     [SerializeField] private float turnSpeed = 720f;
@@ -115,6 +118,8 @@ public sealed class Player : MonoBehaviour
     private float damageReactionStartedAt = -1f;
     private float damageReactionStrength;
     private float verticalVelocity;
+    private Vector3 flightPlanarVelocity;
+    private float flightVerticalVelocity;
     private float locomotionAnimationSpeed = 1f;
     private bool isFlying;
     private bool isFairyFormActive;
@@ -272,6 +277,8 @@ public sealed class Player : MonoBehaviour
             {
                 isFlying = false;
                 verticalVelocity = -2f;
+                flightPlanarVelocity = Vector3.zero;
+                flightVerticalVelocity = 0f;
             }
         }
     }
@@ -689,19 +696,30 @@ public sealed class Player : MonoBehaviour
 
     private void MoveInFlight(Vector3 moveDirection)
     {
+        float deltaTime = Time.deltaTime;
+        Vector3 targetPlanarVelocity = IsUsableDirection(moveDirection)
+            ? moveDirection.normalized * flightSpeed
+            : Vector3.zero;
+        float planarResponse = targetPlanarVelocity.sqrMagnitude > 0.001f
+            ? flightAcceleration
+            : flightDeceleration;
+        flightPlanarVelocity = Vector3.MoveTowards(
+            flightPlanarVelocity,
+            targetPlanarVelocity,
+            planarResponse * deltaTime);
+
         float verticalInput = 0f;
-        if (Input.GetKey(KeyCode.Space))
-        {
-            verticalInput += 1f;
-        }
+        if (Input.GetKey(KeyCode.Space)) verticalInput += 1f;
+        if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) verticalInput -= 1f;
 
-        if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-        {
-            verticalInput -= 1f;
-        }
+        float targetVerticalVelocity = verticalInput * flightVerticalSpeed;
+        flightVerticalVelocity = Mathf.MoveTowards(
+            flightVerticalVelocity,
+            targetVerticalVelocity,
+            flightVerticalAcceleration * deltaTime);
 
-        Vector3 velocity = moveDirection * flightSpeed + Vector3.up * (verticalInput * flightVerticalSpeed);
-        controller.Move(velocity * Time.deltaTime);
+        Vector3 velocity = flightPlanarVelocity + Vector3.up * flightVerticalVelocity;
+        controller.Move(velocity * deltaTime);
         verticalVelocity = 0f;
     }
 
@@ -710,11 +728,18 @@ public sealed class Player : MonoBehaviour
         if (!isFairyFormActive)
         {
             isFlying = false;
+            flightPlanarVelocity = Vector3.zero;
+            flightVerticalVelocity = 0f;
             return;
         }
 
         isFlying = !isFlying;
         verticalVelocity = isFlying ? 0f : -2f;
+        if (!isFlying)
+        {
+            flightPlanarVelocity = Vector3.zero;
+            flightVerticalVelocity = 0f;
+        }
     }
 
     private void AnimateVisual()
