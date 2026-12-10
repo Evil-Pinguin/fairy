@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -68,6 +69,15 @@ public sealed class Player : MonoBehaviour
     [SerializeField, Min(0.1f)] private float parryCounterWindow = 1.0f;
     [SerializeField, Range(0.05f, 0.8f)] private float parrySlowMotionScale = 0.22f;
     [SerializeField, Min(0.03f)] private float parryHitStopDuration = 0.10f;
+
+    [Header("Ground Jump Aerial Combat")]
+    [SerializeField, Min(0.1f)] private float aerialDashSpeed = 15f;
+    [SerializeField, Min(0.05f)] private float aerialDashDuration = 0.18f;
+    [SerializeField, Min(0.1f)] private float aerialDashCooldown = 0.75f;
+    [SerializeField, Min(0.1f)] private float diveStrikeSpeed = 19f;
+    [SerializeField, Min(0.1f)] private float diveStrikeDamage = 28f;
+    [SerializeField, Min(0.1f)] private float diveStrikeRadius = 3.2f;
+    [SerializeField, Min(0f)] private float diveStrikeMinHeight = 1.0f;
 
     [Header("Visual")]
     [SerializeField] private Transform visualRoot;
@@ -148,9 +158,18 @@ public sealed class Player : MonoBehaviour
     private float nextParryTime;
     private float parryCounterExpiresAt;
     private bool parryTriggered;
+    private bool isAerialDashing;
+    private Vector3 aerialDashDirection;
+    private float aerialDashEndsAt;
+    private float nextAerialDashTime;
+    private bool isDiveStriking;
+    private float diveStartHeight;
+    private bool aerialActionUsedSinceGrounded;
 
     public bool IsFlying => isFlying;
     public bool IsParrying => parryWindowEndsAt > 0f && Time.time <= parryWindowEndsAt && !parryTriggered;
+    public bool IsAerialDashing => isAerialDashing;
+    public bool IsDiveStriking => isDiveStriking;
     public bool IsDodging => isDodging;
     public bool IsDodgeReady => Time.time >= nextDodgeTime;
     public float DodgeCooldownRemaining => Mathf.Max(0f, nextDodgeTime - Time.time);
@@ -396,6 +415,14 @@ public sealed class Player : MonoBehaviour
         {
             BeginParry();
         }
+        if (!isFlying && !controller.isGrounded && Input.GetKeyDown(KeyCode.E))
+        {
+            BeginAerialDash(moveDirection);
+        }
+        if (!isFlying && !controller.isGrounded && Input.GetKeyDown(KeyCode.LeftControl))
+        {
+            BeginDiveStrike();
+        }
 
         if (IsUsableDirection(moveDirection) && !isDodging)
         {
@@ -409,6 +436,14 @@ public sealed class Player : MonoBehaviour
         if (isDodging)
         {
             UpdateDodge();
+        }
+        else if (isDiveStriking)
+        {
+            UpdateDiveStrike();
+        }
+        else if (isAerialDashing)
+        {
+            UpdateAerialDash();
         }
         else if (isFlying)
         {
@@ -467,6 +502,102 @@ public sealed class Player : MonoBehaviour
         if (fairyMagic == null) fairyMagic = GetComponent<FairyMagic>();
         if (fairyMagic != null) fairyMagic.PlayPerfectParryCue();
         return true;
+    }
+
+
+    private void BeginAerialDash(Vector3 requestedDirection)
+    {
+        if (isAerialDashing || isDiveStriking || aerialActionUsedSinceGrounded ||
+            Time.time < nextAerialDashTime || controller == null)
+            return;
+
+        Vector3 direction = requestedDirection;
+        if (!IsUsableDirection(direction))
+            direction = mainCamera != null ? mainCamera.transform.forward : transform.forward;
+        if (!IsUsableDirection(direction)) direction = transform.forward;
+
+        aerialDashDirection = direction.normalized;
+        isAerialDashing = true;
+        aerialActionUsedSinceGrounded = true;
+        aerialDashEndsAt = Time.time + Mathf.Max(0.05f, aerialDashDuration);
+        nextAerialDashTime = Time.time + Mathf.Max(0.1f, aerialDashCooldown);
+        verticalVelocity = Mathf.Max(0f, verticalVelocity);
+        if (combatFeedback == null) combatFeedback = GetComponent<CombatFeedback>();
+        if (combatFeedback != null) combatFeedback.PlayMagicBurst(12, true, 0.035f, 0.06f);
+    }
+
+    private void UpdateAerialDash()
+    {
+        if (controller == null || !controller.enabled)
+        {
+            isAerialDashing = false;
+            return;
+        }
+
+        controller.Move(aerialDashDirection * aerialDashSpeed * Time.deltaTime);
+        if (Time.time >= aerialDashEndsAt || controller.isGrounded)
+            isAerialDashing = false;
+    }
+
+    private void BeginDiveStrike()
+    {
+        if (isDiveStriking || isAerialDashing || controller == null || controller.isGrounded)
+            return;
+
+        RaycastHit groundHit;
+        if (!Physics.Raycast(transform.position + Vector3.up * 0.2f, Vector3.down, out groundHit,
+            100f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+            transform.position.y - groundHit.point.y < diveStrikeMinHeight)
+            return;
+
+        isDiveStriking = true;
+        isAerialDashing = false;
+        aerialActionUsedSinceGrounded = true;
+        diveStartHeight = transform.position.y;
+        verticalVelocity = -Mathf.Max(6f, diveStrikeSpeed);
+        if (combatFeedback == null) combatFeedback = GetComponent<CombatFeedback>();
+        if (combatFeedback != null) combatFeedback.PlayMagicBurst(14, true, 0.045f, 0.07f);
+    }
+
+    private void UpdateDiveStrike()
+    {
+        if (controller == null || !controller.enabled)
+        {
+            isDiveStriking = false;
+            return;
+        }
+
+        verticalVelocity = -Mathf.Max(6f, diveStrikeSpeed);
+        CollisionFlags flags = controller.Move(Vector3.down * diveStrikeSpeed * Time.deltaTime);
+        if ((flags & CollisionFlags.Below) != 0 || controller.isGrounded)
+        {
+            ResolveDiveStrikeImpact();
+            isDiveStriking = false;
+            verticalVelocity = -2f;
+        }
+    }
+
+    private void ResolveDiveStrikeImpact()
+    {
+        float height = Mathf.Max(0f, diveStartHeight - transform.position.y);
+        float damage = diveStrikeDamage * Mathf.Lerp(1f, 1.35f, Mathf.Clamp01(height / 10f));
+        Collider[] hits = Physics.OverlapSphere(transform.position + Vector3.up * 0.35f,
+            diveStrikeRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        HashSet<CombatHealth> damagedTargets = new HashSet<CombatHealth>();
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (hits[i] == null) continue;
+            EnemyAgent enemy = hits[i].GetComponentInParent<EnemyAgent>();
+            DarkFayaAgent darkBoss = hits[i].GetComponentInParent<DarkFayaAgent>();
+            CombatHealth targetHealth = enemy != null ? enemy.Health : (darkBoss != null ? darkBoss.Health : null);
+            if (targetHealth != null && targetHealth != combatHealth && damagedTargets.Add(targetHealth))
+                targetHealth.TakeDamage(damage, this, false);
+        }
+
+        if (combatFeedback == null) combatFeedback = GetComponent<CombatFeedback>();
+        if (combatFeedback != null) combatFeedback.PlayMagicBurst(30, true, 0.14f, 0.20f);
+        CombatTimeEffects.RequestHitStop(this, 0.07f, 0.12f, 0.08f);
     }
 
     private void BeginDodge(Vector3 requestedDirection)
