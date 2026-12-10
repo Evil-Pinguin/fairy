@@ -42,6 +42,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private Material chargeAuraMaterial;
     private Light chargeAuraLight;
     private float armPoseAmount;
+    private int activeComboPoseStage;
 
     private readonly Color humanOutfitColor = new Color(0.12f, 0.15f, 0.21f, 1f);
     private readonly Color fairyOutfitColor = new Color(0.10f, 0.35f, 0.43f, 1f);
@@ -657,10 +658,27 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         float charge = Mathf.Clamp01(chargeAmount);
         float strike = Mathf.Clamp01(strikeAmount);
+        if (charge <= 0.001f && strike <= 0.001f)
+        {
+            activeComboPoseStage = 0;
+        }
+        else if (strike > 0.001f && activeComboPoseStage == 0)
+        {
+            activeComboPoseStage = 1;
+        }
+
         float baseAngle = Mathf.Lerp(7f, 125f, armPoseAmount);
         float chargedAngle = baseAngle + 12f * charge;
-        float finalAngle = Mathf.Lerp(chargedAngle, 58f, strike);
+        float strikeAngle = activeComboPoseStage == 3 ? 92f :
+            (activeComboPoseStage == 2 ? 38f : 58f);
+        float finalAngle = Mathf.Lerp(chargedAngle, strikeAngle, strike);
         rightArmPivot.localRotation = Quaternion.Euler(0f, 0f, finalAngle);
+    }
+
+    public void SetAttackPose(float chargeAmount, float strikeAmount, int comboStage)
+    {
+        activeComboPoseStage = Mathf.Clamp(comboStage, 0, 3);
+        SetAttackPose(chargeAmount, strikeAmount);
     }
 
     public void SetAttackCharge(float amount, float time, int stage = 1)
