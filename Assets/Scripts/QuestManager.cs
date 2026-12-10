@@ -284,10 +284,22 @@ public sealed class QuestManager : MonoBehaviour
     {
         QuestProgress progress;
         QuestData definition = FindDefinition(questId);
-        if (definition == null || !progressById.TryGetValue(questId, out progress) || progress.status != QuestStatus.Locked)
+        if (definition == null || !progressById.TryGetValue(questId, out progress))
         {
             return false;
         }
+
+        // Dialogue choices may be revisited after a save or a repeated conversation.
+        // Availability is an idempotent state: an already available quest is still a valid result.
+        if (progress.status == QuestStatus.Available)
+        {
+            return true;
+        }
+        if (progress.status != QuestStatus.Locked)
+        {
+            return false;
+        }
+
         SetStatus(definition, progress, QuestStatus.Available);
         SetNotification("Новое задание доступно: " + definition.title);
         return true;
