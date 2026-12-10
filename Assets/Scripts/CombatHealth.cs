@@ -27,6 +27,7 @@ public sealed class CombatHealth : MonoBehaviour
 
     public event Action<CombatHealth, float> Damaged;
     public event Action<CombatHealth, float> DamageAvoided;
+    public event Action<CombatHealth, Component> DamageParried;
     public event Action<CombatHealth, float, float> Shielded;
     public event Action<CombatHealth, float, float> ShieldChanged;
     public event Action<CombatHealth> Depleted;
@@ -103,8 +104,21 @@ public sealed class CombatHealth : MonoBehaviour
 
     public bool TakeDamage(float amount)
     {
+        return TakeDamage(amount, null, false);
+    }
+
+    public bool TakeDamage(float amount, Component attacker, bool parryable)
+    {
         if (!damageEnabled || !IsAlive || amount <= 0f)
         {
+            return false;
+        }
+
+        Player player = GetComponent<Player>();
+        if (player != null && player.TryHandleParry(attacker, parryable))
+        {
+            Action<CombatHealth, Component> parried = DamageParried;
+            if (parried != null) parried(this, attacker);
             return false;
         }
 
