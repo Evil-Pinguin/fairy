@@ -419,7 +419,7 @@ public sealed class Player : MonoBehaviour
         {
             BeginAerialDash(moveDirection);
         }
-        if (!isFlying && !controller.isGrounded && Input.GetKeyDown(KeyCode.LeftControl))
+        if (!isFlying && !controller.isGrounded && (Input.GetKeyDown(KeyCode.LeftControl) || Input.GetKeyDown(KeyCode.RightControl)))
         {
             BeginDiveStrike();
         }
