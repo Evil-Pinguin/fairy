@@ -512,7 +512,7 @@ public sealed class Player : MonoBehaviour
 
     private void BeginAerialDash(Vector3 requestedDirection)
     {
-        if (isAerialDashing || isDiveStriking || aerialActionUsedSinceGrounded ||
+        if (isDodging || isAerialDashing || isDiveStriking || aerialActionUsedSinceGrounded ||
             Time.time < nextAerialDashTime || controller == null)
             return;
 
@@ -549,7 +549,7 @@ public sealed class Player : MonoBehaviour
 
     private void BeginDiveStrike()
     {
-        if (isDiveStriking || isAerialDashing || controller == null || controller.isGrounded)
+        if (isDodging || isDiveStriking || isAerialDashing || controller == null || controller.isGrounded)
             return;
 
         RaycastHit groundHit;
