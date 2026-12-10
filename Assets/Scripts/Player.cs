@@ -203,7 +203,7 @@ public sealed class Player : MonoBehaviour
         ultimateCinematicLock = locked;
         if (locked)
         {
-            isDodging = false;
+            if (isDodging) EndDodge();
             isAerialDashing = false;
             isDiveStriking = false;
             parryWindowEndsAt = 0f;
