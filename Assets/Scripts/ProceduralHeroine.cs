@@ -45,7 +45,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private float armPoseAmount;
     private float wingRevealAmount;
     private float wingModelScale = 1f;
-    private float wingAnchorHeight = 1.31f;
+    private Vector3 wingAnchorPosition = new Vector3(0f, 1.31f, 0f);
     private int activeComboPoseStage;
 
     private readonly Color humanOutfitColor = new Color(0.12f, 0.15f, 0.21f, 1f);
@@ -218,13 +218,20 @@ public sealed class ProceduralHeroine : MonoBehaviour
             }
         }
 
-        // Imported rigs often have a tiny root scale (for example 0.01) and
-        // character dimensions far larger than Unity's procedural one-unit model.
-        // Derive wing placement and size from the actual skinned-mesh bounds.
-        Bounds localCharacterBounds = GetCharacterLocalBounds(importedRenderers);
-        float characterHeight = Mathf.Max(0.5f, localCharacterBounds.size.y);
-        wingModelScale = Mathf.Clamp(characterHeight * 0.48f, 0.5f, 120f);
-        wingAnchorHeight = localCharacterBounds.min.y + characterHeight * 0.72f;
+        // Wings live on the Player root, not under the imported model. This avoids
+        // inheriting arbitrary FBX/GLB root scales (often 0.01 or 100).
+        Bounds worldCharacterBounds = GetCharacterWorldBounds(importedRenderers);
+        float characterHeight = Mathf.Max(0.5f, worldCharacterBounds.size.y);
+        float playerScaleY = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.y));
+        wingModelScale = Mathf.Clamp(characterHeight * 0.48f / playerScaleY, 0.5f, 12f);
+        Vector3 worldAnchor = new Vector3(
+            worldCharacterBounds.center.x,
+            worldCharacterBounds.min.y + characterHeight * 0.72f,
+            worldCharacterBounds.center.z);
+        wingAnchorPosition = transform.InverseTransformPoint(worldAnchor);
+        Debug.Log("[FAYA Wings] Character height: " + characterHeight.ToString("F2") +
+            "m, wing scale: " + wingModelScale.ToString("F2") +
+            ", anchor: " + wingAnchorPosition, this);
 
         CreateImportedPalette();
         CreateWings();
@@ -241,7 +248,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         }
     }
 
-    private Bounds GetCharacterLocalBounds(Renderer[] renderers)
+    private Bounds GetCharacterWorldBounds(Renderer[] renderers)
     {
         bool hasBounds = false;
         Bounds combined = new Bounds(Vector3.zero, Vector3.zero);
@@ -258,7 +265,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
                     (corner & 1) == 0 ? min.x : max.x,
                     (corner & 2) == 0 ? min.y : max.y,
                     (corner & 4) == 0 ? min.z : max.z);
-                Vector3 local = visualRoot.InverseTransformPoint(point);
+                Vector3 local = point;
                 if (!hasBounds)
                 {
                     combined = new Bounds(local, Vector3.zero);
@@ -271,7 +278,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
             }
         }
 
-        return hasBounds ? combined : new Bounds(new Vector3(0f, 1f, 0f), new Vector3(0.8f, 2f, 0.5f));
+        return hasBounds ? combined : new Bounds(transform.position + Vector3.up, new Vector3(0.8f, 2f, 0.5f));
     }
 
     private void CreateImportedPalette()
@@ -413,6 +420,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
         CreateWings();
         CreateChargeAura();
         SetArmPose(0f);
+        wingAnchorPosition = new Vector3(0f, 1.31f, 0f);
+        wingModelScale = 1f;
         SetFairyBlend(0f);
         SetWingReveal(0f);
     }
@@ -517,8 +526,14 @@ public sealed class ProceduralHeroine : MonoBehaviour
     {
         GameObject wing = new GameObject(objectName);
         Transform wingTransform = wing.transform;
-        wingTransform.SetParent(effectsRoot != null ? effectsRoot : visualRoot, false);
-        wingTransform.localPosition = new Vector3(side * wingModelScale * 0.12f, wingAnchorHeight, -wingModelScale * 0.10f);
+        wingTransform.SetParent(transform, false);
+        float characterHeightLocal = wingModelScale / 0.48f;
+        float parentScaleX = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x));
+        float parentScaleZ = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.z));
+        wingTransform.localPosition = wingAnchorPosition + new Vector3(
+            side * characterHeightLocal * 0.055f,
+            0f,
+            -characterHeightLocal * 0.10f / parentScaleZ);
         wingTransform.localScale = Vector3.one * wingModelScale * 0.002f;
 
         Mesh mesh = BuildWingMesh(side);
