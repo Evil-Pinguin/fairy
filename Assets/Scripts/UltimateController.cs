@@ -7,7 +7,7 @@ public sealed class UltimateController : MonoBehaviour
     [SerializeField] private KeyCode activationKey = KeyCode.G;
     [SerializeField, Min(0.5f)] private float domainRadius = 12f;
     [SerializeField, Min(1f)] private float domainDuration = 12f;
-    [SerializeField, Min(0.1f)] private float cinematicDuration = 2.5f;
+    [SerializeField, Min(0.1f)] private float cinematicDuration = 3.1f;
     [SerializeField] private bool freeActivationForBeta = true;
 
     private Player player;
@@ -70,37 +70,56 @@ public sealed class UltimateController : MonoBehaviour
         }
 
         float elapsed = 0f;
-        while (elapsed < cinematicDuration * 0.35f)
+        while (elapsed < cinematicDuration * 0.28f)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        // Sweep past FAYA to reveal the scale of the forming celestial crown.
+        if (gameCamera != null)
+            gameCamera.SetCutsceneShot(center + player.transform.right * 2.8f +
+                Vector3.up * 1.9f + player.transform.forward * 1.5f, center + Vector3.up * 2.0f);
+
+        elapsed = 0f;
+        while (elapsed < cinematicDuration * 0.22f)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        // A brief elevated view foreshadows the enormous invocation seal beneath the arena.
+        if (gameCamera != null)
+            gameCamera.SetCutsceneShot(center - player.transform.forward * 3.8f +
+                Vector3.up * 6.2f + player.transform.right * 1.2f, center + Vector3.up * 0.4f);
+
+        elapsed = 0f;
+        while (elapsed < cinematicDuration * 0.22f)
         {
             elapsed += Time.unscaledDeltaTime;
             yield return null;
         }
 
         if (gameCamera != null)
-            gameCamera.SetCutsceneShot(center + player.transform.right * 1.8f + Vector3.up * 1.55f + player.transform.forward * 1.2f, center + Vector3.up * 1.45f);
+            gameCamera.SetCutsceneShot(center - player.transform.forward * 8.5f +
+                Vector3.up * 5.2f, center + Vector3.up * 2.1f);
 
         elapsed = 0f;
-        while (elapsed < cinematicDuration * 0.25f)
+        while (elapsed < cinematicDuration * 0.28f)
         {
             elapsed += Time.unscaledDeltaTime;
             yield return null;
         }
 
-        if (gameCamera != null)
-            gameCamera.SetCutsceneShot(center - player.transform.forward * 7f + Vector3.up * 4.3f, center + Vector3.up * 2f);
-
-        elapsed = 0f;
-        while (elapsed < cinematicDuration * 0.40f)
-        {
-            elapsed += Time.unscaledDeltaTime;
-            yield return null;
-        }
-
-        GameObject domainObject = new GameObject("FAYA Ultimate - Eden Celestial Domain");
+        GameObject domainObject = new GameObject("FAYA Ultimate - Eden Crown of Creation");
         FairyDomain domain = domainObject.AddComponent<FairyDomain>();
         domain.Initialize(center, domainRadius, domainDuration);
 
-        if (gameCamera != null) gameCamera.EndCutscene();
+        if (gameCamera != null)
+        {
+            gameCamera.AddCameraShake(0.16f, 0.55f);
+            gameCamera.EndCutscene();
+        }
         player.transform.rotation = originalRotation;
         player.SetUltimateCinematicLock(false);
         isPlaying = false;
