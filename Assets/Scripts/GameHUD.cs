@@ -18,6 +18,8 @@ public sealed class GameHUD : MonoBehaviour
     private UltimateEnergy ultimateEnergy;
     private UltimateController ultimateController;
     private StarRiftAbility starRiftAbility;
+    private AbilitySlotUI abilitySlotUI;
+    private UltimateMeterUI ultimateMeterUI;
     private float battleOutcomeVisibleUntil;
     private Texture2D panelTexture;
     private Texture2D accentTexture;
@@ -93,6 +95,9 @@ public sealed class GameHUD : MonoBehaviour
         if (ultimateUI == null) ultimateUI = gameObject.AddComponent<UltimateMeterUI>();
         ultimateUI.Initialize(hudCanvas.transform, player);
 
+        abilitySlotUI = GetComponent<AbilitySlotUI>();
+        ultimateMeterUI = GetComponent<UltimateMeterUI>();
+
         CombatFeedbackUI feedbackUI = GetComponent<CombatFeedbackUI>();
         if (feedbackUI == null) feedbackUI = gameObject.AddComponent<CombatFeedbackUI>();
         feedbackUI.Initialize(hudCanvas.transform, player, battleDirector, darkFayaEncounter, dialogueManager);
@@ -128,6 +133,12 @@ public sealed class GameHUD : MonoBehaviour
                 : "dark-faya-player-defeated";
         }
 
+        bool dialogueActive = IsDialogueActive;
+        bool cutsceneActive = (battleDirector != null && battleDirector.IsCutscenePlaying) ||
+            (darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying);
+        if (abilitySlotUI != null) abilitySlotUI.SetVisible(!dialogueActive && !cutsceneActive);
+        if (ultimateMeterUI != null) ultimateMeterUI.SetVisible(!dialogueActive);
+
         if (nextOutcomeKey != activeOutcomeKey)
         {
             activeOutcomeKey = nextOutcomeKey;
@@ -148,7 +159,6 @@ public sealed class GameHUD : MonoBehaviour
         DrawEnemyHealthBar();
         DrawDarkFayaHealthBar();
         DrawTargetLockMarker();
-        DrawCombatWarning();
 
         bool outcomeVisible = !string.IsNullOrEmpty(activeOutcomeKey) &&
             Time.unscaledTime < battleOutcomeVisibleUntil;
