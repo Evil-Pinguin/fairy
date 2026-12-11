@@ -48,6 +48,7 @@ public sealed class FairyTransformation : MonoBehaviour
     private Material flashMaterial;
 
     private bool isPlaying;
+    public bool IsPlaying => isPlaying;
     private bool hasTransformed;
     private bool atmosphereCaptured;
     private bool originalFogEnabled;
@@ -272,6 +273,12 @@ public sealed class FairyTransformation : MonoBehaviour
             return;
         }
 
+        DarkFayaEncounter encounter = FindObjectOfType<DarkFayaEncounter>();
+        if (encounter != null && encounter.IsEncounterStarted && !encounter.IsBossFightActive)
+        {
+            return;
+        }
+
         if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
         {
             StartCoroutine(PlayAnnaSelectionAura());
@@ -400,7 +407,7 @@ public sealed class FairyTransformation : MonoBehaviour
             }
 
             UpdateAtmosphere(t);
-            elapsed += Time.deltaTime;
+            elapsed += Time.unscaledDeltaTime;
             yield return null;
         }
 
