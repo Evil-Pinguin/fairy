@@ -18,7 +18,6 @@ public sealed class GameHUD : MonoBehaviour
     private UltimateEnergy ultimateEnergy;
     private UltimateController ultimateController;
     private float battleOutcomeVisibleUntil;
-    private bool battleOutcomeTimerStarted;
     private Texture2D panelTexture;
     private Texture2D accentTexture;
     private Texture2D perfectDodgeVignetteTexture;
@@ -202,8 +201,8 @@ public sealed class GameHUD : MonoBehaviour
         DrawDarkFayaHealthBar();
         DrawTargetLockMarker();
         DrawCombatWarning();
-        bool outcomeVisible = (battleOutcomeTimerStarted && Time.unscaledTime < battleOutcomeVisibleUntil) ||
-            (darkFayaEncounter != null && darkFayaEncounter.IsOutcomeVisible);
+        bool outcomeVisible = !string.IsNullOrEmpty(activeOutcomeKey) &&
+            Time.unscaledTime < battleOutcomeVisibleUntil;
         bool cutscenePlaying = (battleDirector != null && battleDirector.IsCutscenePlaying) ||
             (darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying);
         if (cutscenePlaying)
