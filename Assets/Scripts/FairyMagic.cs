@@ -909,11 +909,12 @@ public sealed class FairyMagic : MonoBehaviour
         }
 
         charge = Mathf.Clamp01(charge);
-        nextImpulseTime = Time.time + ImpulseCooldown;
+        nextImpulseTime = Time.time + ImpulseCooldown * FairyDomain.GetAttackCooldownMultiplier(transform.position);
         bool comboFinisher = !perfectCounter && launchFromHand && IsComboFinisherReady;
         AttackType attackType = perfectCounter
             ? AttackType.PerfectCounter
             : (launchFromHand ? AttackType.EmpoweredStrike : AttackType.Impulse);
+        FairyDomain.TriggerAttackPulse(transform.position, comboFinisher ? 5 : chargeStage);
         NotifyAbilityUsed(perfectCounter
             ? "PERFECT DODGE COUNTER"
             : (launchFromHand ? "EMPOWERED STRIKE" : "IMPULSE"));
@@ -921,7 +922,7 @@ public sealed class FairyMagic : MonoBehaviour
         float visualCharge = perfectCounter ? 1f : (comboFinisher ? Mathf.Max(charge, 0.65f) : charge);
         float initialWidth = Mathf.Lerp(0.68f, 1.4f, visualCharge) * (perfectCounter ? 1.16f : 1f);
         float thickness = Mathf.Lerp(0.12f, 0.22f, visualCharge) + (perfectCounter ? 0.035f : 0f);
-        float damage = Mathf.Lerp(18f, 45f, charge);
+        float damage = Mathf.Lerp(18f, 45f, charge) * FairyDomain.GetPlayerDamageMultiplier(transform.position);
         float maxDistance = Mathf.Lerp(ImpulseMaxDistance, 15f, charge);
         if (comboFinisher)
         {
@@ -966,7 +967,7 @@ public sealed class FairyMagic : MonoBehaviour
             initialWidth,
             maxWidth,
             Mathf.Max(0.24f, initialWidth * 0.5f),
-            Mathf.Lerp(ImpulseSpeed, 22f, charge) + (comboFinisher ? 2f : 0f) + (perfectCounter ? 5f : 0f),
+            (Mathf.Lerp(ImpulseSpeed, 22f, charge) + (comboFinisher ? 2f : 0f) + (perfectCounter ? 5f : 0f)) * FairyDomain.GetProjectileSpeedMultiplier(transform.position),
             maxDistance,
             damage,
             chargeStage,
@@ -1035,7 +1036,7 @@ public sealed class FairyMagic : MonoBehaviour
             SideDirection = GetProjectileSide(direction),
             AimPoint = aimPoint,
             AimTarget = aimTarget,
-            Damage = stage == 5 ? 34f : (stage == 4 ? 22f : 18f),
+            Damage = (stage == 5 ? 34f : (stage == 4 ? 22f : 18f)) * FairyDomain.GetPlayerDamageMultiplier(transform.position),
             MaxDistance = maxDistance,
             IsHeartProjectile = heartProjectile
         };
@@ -1121,7 +1122,7 @@ public sealed class FairyMagic : MonoBehaviour
             initialWidth,
             maxWidth,
             0.34f,
-            ImpulseSpeed,
+            ImpulseSpeed * FairyDomain.GetProjectileSpeedMultiplier(transform.position),
             group.MaxDistance,
             damage,
             1,
