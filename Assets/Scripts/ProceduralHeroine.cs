@@ -283,10 +283,10 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     private void CreateImportedPalette()
     {
-        wingMaterial = CreateMaterial("Heroine - ether wings", new Color(0.42f, 0.78f, 0.96f, 0f), new Color(0.12f, 0.48f, 1.2f, 1f), 0f, 0.72f);
-        MakeTransparent(wingMaterial);
-        wingFeatherMaterial = CreateMaterial("Heroine - celestial feather layers", new Color(0.66f, 0.88f, 1f, 0f), new Color(0.28f, 0.72f, 1.65f, 1f), 0f, 0.82f);
-        MakeTransparent(wingFeatherMaterial);
+        wingMaterial = CreateMaterial("Heroine - ether wings", new Color(0.30f, 0.68f, 0.94f, 1f), new Color(0.12f, 0.48f, 1.2f, 1f), 0.05f, 0.72f);
+        wingFeatherMaterial = CreateMaterial("Heroine - celestial feather layers", new Color(0.72f, 0.90f, 1f, 1f), new Color(0.28f, 0.72f, 1.65f, 1f), 0.02f, 0.82f);
+        SetOpaque(wingMaterial);
+        SetOpaque(wingFeatherMaterial);
         wingLineMaterial = CreateLineMaterial("Heroine - wing filaments");
         chargeAuraMaterial = CreateLineMaterial("Heroine - charged aura rings");
     }
@@ -517,7 +517,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     private void CreateWings()
     {
-        wingMaterial = SetTransparent(wingMaterial);
+        SetOpaque(wingMaterial);
+        SetOpaque(wingFeatherMaterial);
         leftWingRoot = CreateWing("Left ether wing", -1);
         rightWingRoot = CreateWing("Right ether wing", 1);
     }
@@ -989,12 +990,12 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         if (wingMaterial != null)
         {
-            wingMaterial.color = new Color(0.42f, 0.78f, 0.96f, 0.48f * reveal);
+            wingMaterial.color = new Color(0.30f, 0.68f, 0.94f, 1f);
             wingMaterial.SetColor("_EmissionColor", new Color(0.12f, 0.48f, 1.2f, 1.25f * reveal));
         }
         if (wingFeatherMaterial != null)
         {
-            wingFeatherMaterial.color = new Color(0.72f, 0.90f, 1f, 0.82f * reveal);
+            wingFeatherMaterial.color = new Color(0.78f, 0.93f, 1f, 1f);
             wingFeatherMaterial.SetColor("_EmissionColor", new Color(0.28f, 0.72f, 1.65f, 1.65f * reveal));
         }
 
@@ -1099,6 +1100,19 @@ public sealed class ProceduralHeroine : MonoBehaviour
         Material material = new Material(shader) { name = name, color = Color.white };
         runtimeMaterials.Add(material);
         return material;
+    }
+
+    private void SetOpaque(Material material)
+    {
+        if (material == null) return;
+        if (material.HasProperty("_Mode")) material.SetFloat("_Mode", 0f);
+        if (material.HasProperty("_SrcBlend")) material.SetInt("_SrcBlend", (int)BlendMode.One);
+        if (material.HasProperty("_DstBlend")) material.SetInt("_DstBlend", (int)BlendMode.Zero);
+        if (material.HasProperty("_ZWrite")) material.SetInt("_ZWrite", 1);
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.DisableKeyword("_ALPHABLEND_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.renderQueue = -1;
     }
 
     private Material SetTransparent(Material material)
