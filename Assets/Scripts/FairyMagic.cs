@@ -2053,6 +2053,7 @@ public sealed class FairyMagic : MonoBehaviour
         GameObject particleObject = new GameObject("FAYA Projectile Sparks");
         particleObject.transform.SetParent(transform, false);
         ParticleSystem particles = particleObject.AddComponent<ParticleSystem>();
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         ParticleSystem.MainModule main = particles.main;
         main.loop = false;
         main.duration = 0.8f;
