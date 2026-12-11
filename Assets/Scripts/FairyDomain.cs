@@ -14,6 +14,7 @@ public sealed class FairyDomain : MonoBehaviour
     [SerializeField] private float magicDamageMultiplier = 1.30f;
     [SerializeField] private float parryPulseDamage = 12f;
     [SerializeField] private float parryPulseRadius = 4f;
+    [SerializeField, Min(0.5f)] private float resonanceSurgeDuration = 3.2f;
 
     private readonly HashSet<CombatHealth> pulseHits = new HashSet<CombatHealth>();
     private readonly List<Transform> orbiters = new List<Transform>();
@@ -29,6 +30,7 @@ public sealed class FairyDomain : MonoBehaviour
     private Transform boundaryRoot;
     private ParticleSystem boundaryMotes;
     private ParticleSystem fallingStars;
+    private ParticleSystem starfield;
 
     public static bool IsActive => activeDomain != null;
     public static float ResonanceNormalized => activeDomain != null ? Mathf.Clamp01(activeDomain.resonance / 100f) : 0f;
@@ -70,7 +72,7 @@ public sealed class FairyDomain : MonoBehaviour
         if (activeDomain.resonance >= 100f)
         {
             activeDomain.resonance = 0f;
-            activeDomain.resonanceSurgeExpiresAt = Time.time + 5.5f;
+            activeDomain.resonanceSurgeExpiresAt = Time.time + activeDomain.resonanceSurgeDuration;
             activeDomain.EmitResonanceSurge(position);
         }
     }
@@ -118,15 +120,31 @@ public sealed class FairyDomain : MonoBehaviour
         }
 
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 2.2f);
-        if (domeMaterial != null)
-            domeMaterial.SetColor("_Color", new Color(0.34f, 0.58f, 1f, 0.055f + pulse * 0.025f));
-        if (domainLight != null)
-            domainLight.intensity = 1.25f + pulse * 0.55f;
         bool surgeActive = resonanceSurgeExpiresAt > Time.time;
+        float surgePulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 17f);
+        if (domeMaterial != null)
+        {
+            Color canopyColor = surgeActive
+                ? Color.Lerp(new Color(0.42f, 0.66f, 1f, 0.095f), new Color(0.78f, 0.86f, 1f, 0.15f), surgePulse)
+                : new Color(0.34f, 0.58f, 1f, 0.07f + pulse * 0.025f);
+            domeMaterial.SetColor("_Color", canopyColor);
+            SetEmission(domeMaterial, surgeActive ? new Color(0.42f, 0.62f, 1f) : new Color(0.12f, 0.28f, 0.8f),
+                surgeActive ? 0.95f + surgePulse * 0.75f : 0.35f);
+        }
+        if (runeMaterial != null)
+            runeMaterial.color = surgeActive
+                ? Color.Lerp(new Color(0.68f, 0.86f, 1f, 1f), new Color(1f, 0.91f, 0.68f, 1f), surgePulse)
+                : new Color(0.55f, 0.82f, 1f, 0.95f);
+        if (accentMaterial != null)
+            accentMaterial.color = surgeActive
+                ? Color.Lerp(new Color(1f, 0.88f, 0.64f, 1f), new Color(1f, 1f, 1f, 1f), surgePulse)
+                : new Color(1f, 0.82f, 0.55f, 0.95f);
+        if (domainLight != null)
+            domainLight.intensity = surgeActive ? 3.0f + surgePulse * 1.6f : 1.35f + pulse * 0.6f;
         if (starRoot != null)
         {
-            starRoot.Rotate(Vector3.up, (surgeActive ? 58f : 12f) * Time.deltaTime, Space.Self);
-            float starPulse = surgeActive ? 1.12f + 0.12f * Mathf.Sin(Time.time * 15f) : 1f;
+            starRoot.Rotate(Vector3.up, (surgeActive ? 112f : 12f) * Time.deltaTime, Space.Self);
+            float starPulse = surgeActive ? 1.18f + 0.20f * surgePulse : 1f;
             starRoot.localScale = Vector3.one * starPulse;
         }
         if (boundaryRoot != null)
@@ -139,11 +157,20 @@ public sealed class FairyDomain : MonoBehaviour
         if (boundaryMotes != null)
         {
             var emission = boundaryMotes.emission;
-            emission.rateOverTime = surgeActive ? 125f : 48f;
+            emission.rateOverTime = surgeActive ? 190f : 48f;
             var main = boundaryMotes.main;
             main.startSpeed = surgeActive
                 ? new ParticleSystem.MinMaxCurve(0.25f, 0.85f)
                 : new ParticleSystem.MinMaxCurve(0.08f, 0.34f);
+        }
+        if (starfield != null)
+        {
+            var starEmission = starfield.emission;
+            starEmission.rateOverTime = surgeActive ? 120f : 42f;
+            var starMain = starfield.main;
+            starMain.startSize = surgeActive
+                ? new ParticleSystem.MinMaxCurve(0.06f, 0.19f)
+                : new ParticleSystem.MinMaxCurve(0.035f, 0.13f);
         }
         if (fallingStars != null)
         {
@@ -301,6 +328,23 @@ public sealed class FairyDomain : MonoBehaviour
         innerStar[pointCount] = innerStar[0];
         CreateLine("Eden Star Inner Geometry", innerStar, 0.045f, runeMaterial, false, starRoot);
 
+        // Three luminous orbital halos turn the central star into a celestial crown.
+        for (int halo = 0; halo < 3; halo++)
+        {
+            Vector3[] haloPoints = new Vector3[97];
+            float haloRadius = 2.35f + halo * 0.22f;
+            for (int point = 0; point < haloPoints.Length; point++)
+            {
+                float angle = point * Mathf.PI * 2f / (haloPoints.Length - 1);
+                Vector3 p = new Vector3(Mathf.Cos(angle) * haloRadius, Mathf.Sin(angle) * haloRadius, 0f);
+                if (halo == 1) p = new Vector3(0f, Mathf.Sin(angle) * haloRadius, Mathf.Cos(angle) * haloRadius);
+                if (halo == 2) p = new Vector3(Mathf.Cos(angle) * haloRadius, 0f, Mathf.Sin(angle) * haloRadius);
+                haloPoints[point] = p;
+            }
+            CreateLine("Eden Celestial Crown Halo", haloPoints, halo == 1 ? 0.045f : 0.028f,
+                halo == 1 ? accentMaterial : runeMaterial, false, starRoot);
+        }
+
         for (int i = 0; i < 8; i++)
         {
             float angle = i * Mathf.PI * 2f / 8f;
@@ -366,7 +410,8 @@ public sealed class FairyDomain : MonoBehaviour
         GameObject starsObject = new GameObject("Eden Starfield Particles");
         starsObject.transform.SetParent(visualRoot, false);
         starsObject.transform.localPosition = Vector3.up * 3f;
-        ParticleSystem particles = starsObject.AddComponent<ParticleSystem>();
+        starfield = starsObject.AddComponent<ParticleSystem>();
+        ParticleSystem particles = starfield;
         var main = particles.main;
         main.loop = true;
         main.startLifetime = 6f;
