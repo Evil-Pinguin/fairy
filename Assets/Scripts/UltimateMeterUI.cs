@@ -15,6 +15,8 @@ public sealed class UltimateMeterUI : MonoBehaviour
     private CanvasGroup group;
     private bool initialized;
     private float pulse;
+    private float displayedEnergy;
+    private bool hasEnergyValue;
 
     public void Initialize(Transform parent, Player target)
     {
@@ -75,9 +77,18 @@ public sealed class UltimateMeterUI : MonoBehaviour
         bool playing = controller != null && controller.IsPlaying;
         float amount = energy != null ? energy.NormalizedEnergy : 0f;
         if (active) amount = 1f;
+        if (!hasEnergyValue)
+        {
+            displayedEnergy = amount;
+            hasEnergyValue = true;
+        }
+        else
+        {
+            displayedEnergy = Mathf.Lerp(displayedEnergy, amount, 1f - Mathf.Exp(-7f * Time.unscaledDeltaTime));
+        }
         pulse += Time.unscaledDeltaTime * (active ? 5f : 2.4f);
         bool ready = energy != null && energy.IsFull;
-        ring.Progress = amount;
+        ring.Progress = displayedEnergy;
         ring.ProgressColor = player.IsAnnaFormActive ? Violet :
             (active ? new Color(0.92f, 0.84f, 1f, 1f) :
             (ready ? new Color(0.9f, 0.83f, 1f, 1f) : Blue));
