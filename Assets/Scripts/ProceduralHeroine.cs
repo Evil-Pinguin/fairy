@@ -528,10 +528,9 @@ public sealed class ProceduralHeroine : MonoBehaviour
         Transform wingTransform = wing.transform;
         wingTransform.SetParent(transform, false);
         float characterHeightLocal = wingModelScale / 0.48f;
-        float parentScaleX = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x));
         float parentScaleZ = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.z));
         wingTransform.localPosition = wingAnchorPosition + new Vector3(
-            side * characterHeightLocal * 0.055f,
+            side * characterHeightLocal * 0.055f / Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x)),
             0f,
             -characterHeightLocal * 0.10f / parentScaleZ);
         wingTransform.localScale = Vector3.one * wingModelScale * 0.002f;
