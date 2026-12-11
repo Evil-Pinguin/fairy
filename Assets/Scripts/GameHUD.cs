@@ -61,31 +61,48 @@ public sealed class GameHUD : MonoBehaviour
         if (player != null)
         {
             playerHealth = player.GetComponent<CombatHealth>();
+            abilities = player.GetComponent<FairyMagic>();
             targetLockOn = player.GetComponent<TargetLockOn>();
             ultimateEnergy = player.GetComponent<UltimateEnergy>();
             ultimateController = player.GetComponent<UltimateController>();
             starRiftAbility = player.GetComponent<StarRiftAbility>();
         }
+
         battleDirector = FindObjectOfType<BattleDirector>();
         darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
-        if (dialogueManager == null)
-        {
-            dialogueManager = DialogueManager.Instance != null
-                ? DialogueManager.Instance
-                : FindObjectOfType<DialogueManager>();
-        }
+        if (dialogueManager == null) dialogueManager = DialogueManager.Instance;
+        if (dialogueManager == null) dialogueManager = FindObjectOfType<DialogueManager>();
+
+        if (player == null) return;
+
+        Canvas effectsCanvas = FayaUIFactory.CreateCanvas("FAYA Celestial Effects Canvas", transform, 90);
+        CelestialEffects effects = GetComponent<CelestialEffects>();
+        if (effects == null) effects = gameObject.AddComponent<CelestialEffects>();
+        effects.Initialize(effectsCanvas.transform, player);
+
+        Canvas hudCanvas = FayaUIFactory.CreateCanvas("FAYA Celestial HUD Canvas", transform, 100);
+        HealthBarUI healthUI = GetComponent<HealthBarUI>();
+        if (healthUI == null) healthUI = gameObject.AddComponent<HealthBarUI>();
+        healthUI.Initialize(hudCanvas.transform, player);
+
+        AbilitySlotUI abilityUI = GetComponent<AbilitySlotUI>();
+        if (abilityUI == null) abilityUI = gameObject.AddComponent<AbilitySlotUI>();
+        abilityUI.Initialize(hudCanvas.transform, player);
+
+        UltimateMeterUI ultimateUI = GetComponent<UltimateMeterUI>();
+        if (ultimateUI == null) ultimateUI = gameObject.AddComponent<UltimateMeterUI>();
+        ultimateUI.Initialize(hudCanvas.transform, player);
+
+        CombatFeedbackUI feedbackUI = GetComponent<CombatFeedbackUI>();
+        if (feedbackUI == null) feedbackUI = gameObject.AddComponent<CombatFeedbackUI>();
+        feedbackUI.Initialize(hudCanvas.transform, player, battleDirector, darkFayaEncounter, dialogueManager);
     }
 
     private bool IsDialogueActive
     {
         get
         {
-            if (dialogueManager == null)
-            {
-                dialogueManager = DialogueManager.Instance != null
-                    ? DialogueManager.Instance
-                    : FindObjectOfType<DialogueManager>();
-            }
+            if (dialogueManager == null) dialogueManager = DialogueManager.Instance;
             return dialogueManager != null && dialogueManager.IsDialogueActive;
         }
     }
@@ -94,15 +111,6 @@ public sealed class GameHUD : MonoBehaviour
 
     private void Update()
     {
-        if (darkFayaEncounter == null)
-        {
-            darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
-        }
-        if (battleDirector == null)
-        {
-            battleDirector = FindObjectOfType<BattleDirector>();
-        }
-
         // A later MISS GALAXY result must replace an earlier DARK FAYA result.
         string nextOutcomeKey = string.Empty;
         if (battleDirector != null && battleDirector.IsPlayerDefeated)
@@ -132,98 +140,25 @@ public sealed class GameHUD : MonoBehaviour
 
     private void OnGUI()
     {
-        if (player == null)
-        {
-            return;
-        }
+        if (player == null || IsDialogueActive) return;
 
         EnsureStyles();
         GUI.depth = 0;
-
-        float margin = Mathf.Clamp(Screen.width * 0.03f, 12f, 24f);
-        bool compactLayout = Screen.height < 420f;
-        float identityHeight = compactLayout ? 56f : 72f;
-        float healthOffset = compactLayout ? 64f : 82f;
-        float healthHeight = compactLayout ? 46f : 58f;
-        float statusHeight = compactLayout ? 76f : 94f;
-        float availableSideWidth = Mathf.Max(1f, (Screen.width - 3f * margin - 16f) * 0.5f);
-        float sideCardWidth = Mathf.Min(250f, availableSideWidth);
-        bool narrowTopCards = sideCardWidth < 190f;
-        titleStyle.fontSize = compactLayout ? 18 : (narrowTopCards ? 16 : 23);
-        captionStyle.fontSize = compactLayout || narrowTopCards ? 8 : 10;
-        statusStyle.fontSize = compactLayout ? 11 : (narrowTopCards ? 9 : 14);
-        string identityCaption = narrowTopCards ? "ДОЛИНА ИСКР" : "ДОЛИНА ИСКР  /  ПРОТОТИП";
-
-        Rect identityRect = new Rect(margin, margin, sideCardWidth, identityHeight);
-        DrawPanel(identityRect);
-        GUI.Label(new Rect(identityRect.x + 16f, identityRect.y + (compactLayout ? 3f : 7f), identityRect.width - 28f, 31f), "F A Y A", titleStyle);
-        GUI.Label(new Rect(identityRect.x + 17f, identityRect.y + (compactLayout ? 31f : 39f), identityRect.width - 30f, 20f), identityCaption, captionStyle);
-        DrawPlayerHealthPanel(margin, margin + healthOffset, sideCardWidth, healthHeight);
-
-        float statusWidth = Mathf.Min(270f, Mathf.Max(1f, Screen.width - 3f * margin - 16f - sideCardWidth));
-        Rect statusRect = new Rect(Screen.width - margin - statusWidth, margin, statusWidth, statusHeight);
-        DrawPanel(statusRect);
-        Color stateColor = player.IsAnnaFormActive
-            ? new Color(1f, 0.48f, 0.72f, 1f)
-            : (player.IsFlying || player.IsFairyFormActive
-                ? new Color(0.43f, 0.96f, 0.84f, 1f)
-                : new Color(0.83f, 0.88f, 0.88f, 1f));
-        GUI.color = stateColor;
-        GUI.DrawTexture(new Rect(statusRect.x + 14f, statusRect.y + (compactLayout ? 12f : 17f), 9f, 9f), accentTexture);
-        GUI.color = Color.white;
-        string characterName = string.IsNullOrWhiteSpace(player.CharacterName)
-            ? "ФАЯ"
-            : player.CharacterName.ToUpperInvariant();
-        string formStatus = player.IsFlying
-            ? characterName + " · В ПОЛЁТЕ"
-            : (player.IsFairyFormActive
-                ? characterName + " · ФОРМА ФЕИ"
-                : characterName + " · ФОРМА ЧЕЛОВЕКА");
-        GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 4f : 9f), statusRect.width - 42f, compactLayout ? 20f : 26f), formStatus, statusStyle);
-        GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 29f : 39f), statusRect.width - 42f, compactLayout ? 16f : 20f),
-            abilities != null ? "ЩИТ [R]: " + abilities.ShieldStatus : "ЩИТ [R]", captionStyle);
-        string combatStatus = abilities != null && abilities.IsChargingAttack
-            ? "ЗАРЯД " + abilities.ChargeStage + "/3 · " + abilities.ChargeStageName + " · " +
-                Mathf.RoundToInt(abilities.ChargeProgress * 100f) + "%"
-            : (abilities != null ? "КОМБО " + abilities.ComboStatus + "  ·  УКЛОН Q" : "УКЛОН Q  ·  ЩИТ [R]");
-        GUI.Label(new Rect(statusRect.x + 32f, statusRect.y + (compactLayout ? 48f : 64f), statusRect.width - 42f, compactLayout ? 16f : 20f),
-            combatStatus,
-            captionStyle);
-        if (abilities != null && abilities.IsChargingAttack)
-        {
-            DrawChargeMeter(statusRect, abilities.ChargeProgress, abilities.ChargeStage);
-        }
-
-        // Keep the top health and character-status cards visible; hide only secondary HUD while speaking.
-        if (IsDialogueActive)
-        {
-            return;
-        }
 
         DrawEnemyHealthBar();
         DrawDarkFayaHealthBar();
         DrawTargetLockMarker();
         DrawCombatWarning();
+
         bool outcomeVisible = !string.IsNullOrEmpty(activeOutcomeKey) &&
             Time.unscaledTime < battleOutcomeVisibleUntil;
         bool cutscenePlaying = (battleDirector != null && battleDirector.IsCutscenePlaying) ||
             (darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying);
+
         if (cutscenePlaying)
-        {
-            DrawCutsceneCaption(margin);
-        }
+            DrawCutsceneCaption(Mathf.Clamp(Screen.width * 0.03f, 12f, 24f));
         else if (outcomeVisible)
-        {
-            DrawBattleOutcome(margin);
-        }
-
-        if (!cutscenePlaying && !outcomeVisible)
-        {
-            DrawControlPanels(margin);
-        }
-
-        DrawPerfectDodgeFeedback();
-        DrawUltimateMeter();
+            DrawBattleOutcome(Mathf.Clamp(Screen.width * 0.03f, 12f, 24f));
     }
 
     private void DrawUltimateMeter()
