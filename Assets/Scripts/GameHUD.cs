@@ -629,8 +629,8 @@ public sealed class GameHUD : MonoBehaviour
         }
 
         bool compactRows = panelHeight < 194f;
-        float rowStart = compactRows ? 24f : 34f;
-        float rowSpacing = compactRows ? 16f : 20f;
+        float rowStart = compactRows ? 20f : 28f;
+        float rowSpacing = compactRows ? 14f : 18f;
 
         Rect leftPanel = new Rect(margin, leftPanelY, panelWidth, panelHeight);
         float rightPanelX = stackVertically ? margin : Screen.width - margin - panelWidth;
