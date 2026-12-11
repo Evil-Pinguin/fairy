@@ -234,8 +234,13 @@ public sealed class DarkFayaEncounter : MonoBehaviour
         {
             return;
         }
-        encounterAttempted = true;
         CachePlayerSystems();
+        // Let FAYA's transformation finish before this encounter takes ownership of the camera.
+        if (fairyTransformation != null && fairyTransformation.IsPlaying)
+        {
+            return;
+        }
+        encounterAttempted = true;
         if (player == null || playerHealth == null || !playerHealth.IsAlive)
         {
             return;
