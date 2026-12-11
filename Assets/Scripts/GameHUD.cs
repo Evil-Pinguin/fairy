@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 /// <summary>
 /// Coordinates the modular Celestial UGUI HUD and preserves world-space combat/story overlays.
