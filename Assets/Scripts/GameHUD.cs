@@ -88,24 +88,43 @@ public sealed class GameHUD : MonoBehaviour
         }
     }
 
+    private string activeOutcomeKey = string.Empty;
+
     private void Update()
     {
         if (darkFayaEncounter == null)
         {
             darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
         }
-        if (battleOutcomeTimerStarted)
+        if (battleDirector == null)
         {
-            return;
+            battleDirector = FindObjectOfType<BattleDirector>();
         }
 
-        bool battleFinished = battleDirector != null &&
-            (battleDirector.IsPlayerDefeated || battleDirector.IsEnemyDefeated);
-        bool darkFayaFinished = darkFayaEncounter != null && darkFayaEncounter.IsOutcomeVisible;
-        if (battleFinished || darkFayaFinished)
+        // A later MISS GALAXY result must replace an earlier DARK FAYA result.
+        string nextOutcomeKey = string.Empty;
+        if (battleDirector != null && battleDirector.IsPlayerDefeated)
         {
-            battleOutcomeTimerStarted = true;
-            battleOutcomeVisibleUntil = Time.unscaledTime + BattleOutcomeDisplaySeconds;
+            nextOutcomeKey = "miss-galaxy-player-defeated";
+        }
+        else if (battleDirector != null && battleDirector.IsEnemyDefeated)
+        {
+            nextOutcomeKey = "miss-galaxy-defeated";
+        }
+        else if (darkFayaEncounter != null && darkFayaEncounter.IsOutcomeVisible)
+        {
+            nextOutcomeKey = darkFayaEncounter.IsBossDefeated
+                ? "dark-faya-defeated"
+                : "dark-faya-player-defeated";
+        }
+
+        if (nextOutcomeKey != activeOutcomeKey)
+        {
+            activeOutcomeKey = nextOutcomeKey;
+            if (!string.IsNullOrEmpty(activeOutcomeKey))
+            {
+                battleOutcomeVisibleUntil = Time.unscaledTime + BattleOutcomeDisplaySeconds;
+            }
         }
     }
 
@@ -542,19 +561,30 @@ public sealed class GameHUD : MonoBehaviour
 
     private void DrawBattleOutcome(float margin)
     {
-        bool darkOutcome = darkFayaEncounter != null && darkFayaEncounter.IsOutcomeVisible;
         string title;
         string subtitle;
-        if (darkOutcome)
+        switch (activeOutcomeKey)
         {
-            title = darkFayaEncounter.IsBossDefeated ? "DARK FAYA ПОВЕРЖЕНА" : "FAYA ПОВЕРЖЕНА";
-            subtitle = darkFayaEncounter.IsBossDefeated ? "ПОБЕДА" : "БОЙ ОКОНЧЕН";
+            case "miss-galaxy-player-defeated":
+                title = "FAYA ПОВЕРЖЕНА";
+                subtitle = "ПОРАЖЕНИЕ";
+                break;
+            case "miss-galaxy-defeated":
+                title = "MISS GALAXY ПОВЕРЖЕНА";
+                subtitle = "ПОБЕДА";
+                break;
+            case "dark-faya-defeated":
+                title = "DARK FAYA ПОВЕРЖЕНА";
+                subtitle = "ПОБЕДА";
+                break;
+            case "dark-faya-player-defeated":
+                title = "FAYA ПОВЕРЖЕНА";
+                subtitle = "ПОРАЖЕНИЕ";
+                break;
+            default:
+                return;
         }
-        else
-        {
-            title = battleDirector != null && battleDirector.IsEnemyDefeated ? "MISS GALAXY ПОВЕРЖЕНА" : "FAYA ПОВЕРЖЕНА";
-            subtitle = battleDirector != null && battleDirector.IsEnemyDefeated ? "ПОБЕДА" : "БОЙ ОКОНЧЕН";
-        }
+
         float width = Mathf.Min(390f, Screen.width - 2f * margin);
         Rect panel = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.5f - 38f, width, 76f);
         cinematicTitleStyle.fontSize = width < 350f ? 12 : 16;
