@@ -27,6 +27,8 @@ public sealed class CombatFeedbackUI : MonoBehaviour
         warningPanel = FayaUIFactory.CreatePanel("Combat Warning Panel", parent,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -142f), new Vector2(510f, 44f), new Color(16f / 255f, 27f / 255f, 53f / 255f, 0.72f));
+        FayaUIFactory.CreateGradientOverlay(warningPanel,
+            new Color(0.27f, 0.22f, 0.42f, 0.36f), new Color(0.05f, 0.07f, 0.17f, 0.58f));
         warningText = FayaUIFactory.CreateText("Combat Warning Text", warningPanel,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-22f, -8f),
             13, new Color(1f, 0.78f, 0.82f, 1f), TextAnchor.MiddleCenter);
