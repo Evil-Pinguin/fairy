@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 public sealed class AbilitySlotUI : MonoBehaviour
 {
-    private static readonly Color Navy = new Color(16f / 255f, 27f / 255f, 53f / 255f, 0.76f);
+    private static readonly Color Navy = new Color(16f / 255f, 27f / 255f, 53f / 255f, 0.4f);
     private static readonly Color Blue = new Color(130f / 255f, 155f / 255f, 206f / 255f, 1f);
     private static readonly Color Violet = new Color(185f / 255f, 166f / 255f, 232f / 255f, 1f);
 
@@ -36,7 +36,7 @@ public sealed class AbilitySlotUI : MonoBehaviour
             Vector2.one, Vector2.one, Vector2.one, new Vector2(-34f, 30f), new Vector2(444f, 94f), Navy);
         group = panel.gameObject.AddComponent<CanvasGroup>();
         FayaUIFactory.CreateGradientOverlay(panel,
-            new Color(0.2f, 0.28f, 0.48f, 0.34f), new Color(0.04f, 0.08f, 0.17f, 0.52f));
+            new Color(0.2f, 0.28f, 0.48f, 0.22f), new Color(0.04f, 0.08f, 0.17f, 0.32f));
         RectTransform topLine = FayaUIFactory.CreatePanel("Ability Bar Silver Line", panel,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
             Vector2.zero, new Vector2(-20f, 1f), new Color(0.82f, 0.84f, 0.92f, 0.52f));
