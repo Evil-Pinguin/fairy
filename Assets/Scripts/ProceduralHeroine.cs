@@ -37,6 +37,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private Material trimMaterial;
     private Material chestGemMaterial;
     private Material wingMaterial;
+    private Material wingFeatherMaterial;
     private Material wingLineMaterial;
     private Material armPatternMaterial;
     private Material chargeAuraMaterial;
@@ -232,8 +233,10 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     private void CreateImportedPalette()
     {
-        wingMaterial = CreateMaterial("Heroine - ether wings", new Color(0.22f, 0.78f, 0.90f, 0f), new Color(0.08f, 0.44f, 0.72f, 1f), 0f, 0.6f);
+        wingMaterial = CreateMaterial("Heroine - ether wings", new Color(0.42f, 0.78f, 0.96f, 0f), new Color(0.12f, 0.48f, 1.2f, 1f), 0f, 0.72f);
         MakeTransparent(wingMaterial);
+        wingFeatherMaterial = CreateMaterial("Heroine - celestial feather layers", new Color(0.66f, 0.88f, 1f, 0f), new Color(0.28f, 0.72f, 1.65f, 1f), 0f, 0.82f);
+        MakeTransparent(wingFeatherMaterial);
         wingLineMaterial = CreateLineMaterial("Heroine - wing filaments");
         chargeAuraMaterial = CreateLineMaterial("Heroine - charged aura rings");
     }
@@ -273,8 +276,10 @@ public sealed class ProceduralHeroine : MonoBehaviour
         fairyLayerMaterial = CreateMaterial("Heroine - fairy organza", new Color(0.34f, 0.77f, 0.86f, 0f), new Color(0.12f, 0.62f, 0.82f, 1f), 0f, 0.75f);
         MakeTransparent(fairyLayerMaterial);
         chestGemMaterial = CreateMaterial("Heroine - heartstone", new Color(0.12f, 0.56f, 0.67f, 1f), Color.black, 0.12f, 0.84f);
-        wingMaterial = CreateMaterial("Heroine - ether wings", new Color(0.22f, 0.78f, 0.90f, 0f), new Color(0.08f, 0.44f, 0.72f, 1f), 0f, 0.6f);
+        wingMaterial = CreateMaterial("Heroine - ether wings", new Color(0.42f, 0.78f, 0.96f, 0f), new Color(0.12f, 0.48f, 1.2f, 1f), 0f, 0.72f);
         MakeTransparent(wingMaterial);
+        wingFeatherMaterial = CreateMaterial("Heroine - celestial feather layers", new Color(0.66f, 0.88f, 1f, 0f), new Color(0.28f, 0.72f, 1.65f, 1f), 0f, 0.82f);
+        MakeTransparent(wingFeatherMaterial);
         wingLineMaterial = CreateLineMaterial("Heroine - wing filaments");
         armPatternMaterial = CreateLineMaterial("Heroine - awakening sigils");
         chargeAuraMaterial = CreateLineMaterial("Heroine - charged aura rings");
@@ -483,10 +488,98 @@ public sealed class ProceduralHeroine : MonoBehaviour
         renderer.receiveShadows = false;
         bodyRenderers.Add(renderer);
 
-        CreateWingVein(wingTransform, side, new Vector3(side * 0.18f, 0.27f, -0.01f), new Vector3(side * 0.88f, 0.98f, -0.01f));
-        CreateWingVein(wingTransform, side, new Vector3(side * 0.2f, 0.15f, -0.012f), new Vector3(side * 1.25f, 0.78f, -0.012f));
-        CreateWingVein(wingTransform, side, new Vector3(side * 0.12f, 0.04f, -0.014f), new Vector3(side * 0.82f, 0.12f, -0.014f));
+        // A layered feather fan gives the wing a readable silhouette instead of a flat membrane.
+        float[] lengths = { 0.76f, 0.98f, 1.18f, 1.24f, 1.08f, 0.86f, 0.62f };
+        float[] spreads = { 0.08f, 0.24f, 0.43f, 0.66f, 0.88f, 1.06f, 1.18f };
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            CreateWingFeather(wingTransform, side, i, lengths[i], spreads[i], 0.15f + (i < 3 ? 0.025f : 0f));
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            CreateWingFeather(wingTransform, side, 10 + i, 0.48f + i * 0.075f, 0.10f + i * 0.13f, 0.12f);
+        }
+
+        CreateWingVein(wingTransform, side, new Vector3(side * 0.10f, 0.12f, -0.045f), new Vector3(side * 0.48f, 0.88f, -0.045f));
+        CreateWingVein(wingTransform, side, new Vector3(side * 0.12f, 0.10f, -0.05f), new Vector3(side * 0.91f, 0.82f, -0.05f));
+        CreateWingVein(wingTransform, side, new Vector3(side * 0.10f, 0.08f, -0.055f), new Vector3(side * 1.20f, 0.62f, -0.055f));
         return wingTransform;
+    }
+
+    private void CreateWingFeather(Transform parent, int side, int index, float length, float spread, float width)
+    {
+        GameObject feather = new GameObject("Celestial feather " + index);
+        feather.transform.SetParent(parent, false);
+        feather.transform.localPosition = new Vector3(side * (0.04f + index * 0.012f), 0.02f + (index >= 10 ? index * 0.012f : 0f), -0.035f - index * 0.001f);
+
+        Mesh mesh = BuildWingFeatherMesh(side, length, spread, width);
+        runtimeMeshes.Add(mesh);
+        MeshFilter filter = feather.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        MeshRenderer renderer = feather.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = index >= 10 ? wingMaterial : wingFeatherMaterial;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        bodyRenderers.Add(renderer);
+
+        GameObject spineObject = new GameObject("Feather luminous spine");
+        spineObject.transform.SetParent(feather.transform, false);
+        LineRenderer spine = spineObject.AddComponent<LineRenderer>();
+        spine.useWorldSpace = false;
+        spine.positionCount = 4;
+        spine.startWidth = 0.012f;
+        spine.endWidth = 0.0025f;
+        spine.sharedMaterial = wingLineMaterial;
+        spine.startColor = new Color(0.72f, 0.94f, 1f, 0f);
+        spine.endColor = new Color(0.42f, 0.72f, 1f, 0f);
+        spine.shadowCastingMode = ShadowCastingMode.Off;
+        spine.receiveShadows = false;
+        spine.SetPosition(0, Vector3.zero);
+        spine.SetPosition(1, new Vector3(side * spread * 0.24f, length * 0.34f, -0.012f));
+        spine.SetPosition(2, new Vector3(side * spread * 0.62f, length * 0.70f, -0.012f));
+        spine.SetPosition(3, new Vector3(side * spread, length, -0.012f));
+        wingVeins.Add(spine);
+        bodyRenderers.Add(spine);
+    }
+
+    private Mesh BuildWingFeatherMesh(int side, float length, float spread, float width)
+    {
+        const int segments = 7;
+        Vector3[] vertices = new Vector3[segments * 2 + 2];
+        Vector3 tip = new Vector3(side * spread, length, 0f);
+        Vector2 direction = new Vector2(tip.x, tip.y).normalized;
+        Vector2 perpendicular = new Vector2(-direction.y, direction.x);
+        for (int i = 0; i <= segments; i++)
+        {
+            float t = i / (float)segments;
+            Vector3 center = Vector3.Lerp(Vector3.zero, tip, t);
+            center.x += side * Mathf.Sin(t * Mathf.PI) * spread * 0.12f;
+            float featherWidth = Mathf.Sin(t * Mathf.PI) * width * (0.82f + 0.18f * t);
+            Vector2 offset = perpendicular * featherWidth;
+            vertices[i * 2] = center + new Vector3(offset.x, offset.y, 0f);
+            vertices[i * 2 + 1] = center - new Vector3(offset.x, offset.y, 0f);
+        }
+
+        List<int> triangles = new List<int>();
+        for (int i = 0; i < segments; i++)
+        {
+            int a = i * 2;
+            int b = a + 1;
+            int c = a + 2;
+            int d = a + 3;
+            triangles.Add(a); triangles.Add(c); triangles.Add(b);
+            triangles.Add(b); triangles.Add(c); triangles.Add(d);
+            triangles.Add(a); triangles.Add(b); triangles.Add(c);
+            triangles.Add(b); triangles.Add(d); triangles.Add(c);
+        }
+
+        Mesh mesh = new Mesh { name = "Tapered celestial feather" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles.ToArray();
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     private Mesh BuildWingMesh(int side)
@@ -494,41 +587,34 @@ public sealed class ProceduralHeroine : MonoBehaviour
         Vector3[] outline =
         {
             new Vector3(0f, 0f, 0f),
-            new Vector3(side * 0.16f, 0.36f, 0f),
-            new Vector3(side * 0.40f, 0.76f, 0f),
-            new Vector3(side * 0.88f, 1.08f, 0f),
-            new Vector3(side * 1.30f, 1.01f, 0f),
-            new Vector3(side * 1.20f, 0.67f, 0f),
-            new Vector3(side * 0.94f, 0.32f, 0f),
-            new Vector3(side * 0.48f, -0.12f, 0f)
+            new Vector3(side * 0.20f, 0.34f, 0f),
+            new Vector3(side * 0.42f, 0.68f, 0f),
+            new Vector3(side * 0.84f, 0.96f, 0f),
+            new Vector3(side * 1.22f, 0.91f, 0f),
+            new Vector3(side * 1.12f, 0.60f, 0f),
+            new Vector3(side * 0.78f, 0.28f, 0f),
+            new Vector3(side * 0.40f, -0.10f, 0f)
         };
 
-        Vector3 center = new Vector3(side * 0.55f, 0.48f, -0.018f);
+        Vector3 center = new Vector3(side * 0.52f, 0.43f, -0.018f);
         Vector3[] vertices = new Vector3[outline.Length + 1];
         vertices[0] = center;
-        for (int i = 0; i < outline.Length; i++)
-        {
-            vertices[i + 1] = outline[i];
-        }
+        for (int i = 0; i < outline.Length; i++) vertices[i + 1] = outline[i];
 
         List<int> triangles = new List<int>();
         for (int i = 0; i < outline.Length; i++)
         {
             int current = i + 1;
             int next = ((i + 1) % outline.Length) + 1;
-            // Add both faces so the energy membrane remains visible from a moving third-person camera.
             triangles.Add(0); triangles.Add(current); triangles.Add(next);
             triangles.Add(0); triangles.Add(next); triangles.Add(current);
         }
 
-        Mesh mesh = new Mesh { name = "Ether wing membrane" };
+        Mesh mesh = new Mesh { name = "Celestial wing inner membrane" };
         mesh.vertices = vertices;
         mesh.triangles = triangles.ToArray();
         Vector3[] normals = new Vector3[vertices.Length];
-        for (int i = 0; i < normals.Length; i++)
-        {
-            normals[i] = Vector3.forward;
-        }
+        for (int i = 0; i < normals.Length; i++) normals[i] = Vector3.forward;
         mesh.normals = normals;
         mesh.RecalculateBounds();
         return mesh;
@@ -541,17 +627,17 @@ public sealed class ProceduralHeroine : MonoBehaviour
         LineRenderer vein = veinObject.AddComponent<LineRenderer>();
         vein.useWorldSpace = false;
         vein.positionCount = 4;
-        vein.startWidth = 0.022f;
-        vein.endWidth = 0.008f;
+        vein.startWidth = 0.026f;
+        vein.endWidth = 0.004f;
         vein.sharedMaterial = wingLineMaterial;
-        vein.startColor = new Color(0.45f, 0.95f, 1f, 0f);
-        vein.endColor = new Color(0.58f, 0.72f, 1f, 0f);
+        vein.startColor = new Color(0.58f, 0.90f, 1f, 0f);
+        vein.endColor = new Color(0.70f, 0.82f, 1f, 0f);
         vein.shadowCastingMode = ShadowCastingMode.Off;
         vein.receiveShadows = false;
         wingVeins.Add(vein);
         bodyRenderers.Add(vein);
 
-        Vector3 bend = new Vector3(side * 0.34f, (start.y + end.y) * 0.52f, -0.025f);
+        Vector3 bend = new Vector3(side * 0.34f, (start.y + end.y) * 0.52f, -0.06f);
         vein.SetPosition(0, start);
         vein.SetPosition(1, bend);
         vein.SetPosition(2, Vector3.Lerp(bend, end, 0.68f));
@@ -846,13 +932,18 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         if (wingMaterial != null)
         {
-            wingMaterial.color = new Color(0.22f, 0.78f, 0.90f, 0.38f * reveal);
-            wingMaterial.SetColor("_EmissionColor", new Color(0.08f, 0.44f, 0.72f, reveal));
+            wingMaterial.color = new Color(0.42f, 0.78f, 0.96f, 0.48f * reveal);
+            wingMaterial.SetColor("_EmissionColor", new Color(0.12f, 0.48f, 1.2f, 1.25f * reveal));
+        }
+        if (wingFeatherMaterial != null)
+        {
+            wingFeatherMaterial.color = new Color(0.72f, 0.90f, 1f, 0.82f * reveal);
+            wingFeatherMaterial.SetColor("_EmissionColor", new Color(0.28f, 0.72f, 1.65f, 1.65f * reveal));
         }
 
         if (wingLineMaterial != null)
         {
-            wingLineMaterial.color = new Color(0.48f, 0.90f, 1f, reveal);
+            wingLineMaterial.color = new Color(0.62f, 0.91f, 1f, reveal);
         }
         for (int i = 0; i < wingVeins.Count; i++)
         {
@@ -883,20 +974,23 @@ public sealed class ProceduralHeroine : MonoBehaviour
                 Mathf.Sin(time * 2.4f) * 6f * wind);
         }
 
-        float wingFold = Mathf.Lerp(78f, 4f, Mathf.SmoothStep(0f, 1f, wingRevealAmount));
+        float reveal = Mathf.SmoothStep(0f, 1f, wingRevealAmount);
+        float wingFold = Mathf.Lerp(78f, 8f, reveal);
+        float gentleFlap = Mathf.Sin(time * 2.35f) * (2.5f + 7.5f * wind) * reveal;
+        float secondaryFlap = Mathf.Sin(time * 2.35f + 0.45f) * (2f + 6f * wind) * reveal;
         if (leftWingRoot != null)
         {
             leftWingRoot.localRotation = Quaternion.Euler(
-                0f,
-                Mathf.Sin(time * 2f) * 7f * wind,
-                -wingFold - 8f * wind);
+                Mathf.Sin(time * 1.8f) * 3f * wind,
+                Mathf.Sin(time * 1.35f) * 5f * wind,
+                -wingFold - gentleFlap);
         }
         if (rightWingRoot != null)
         {
             rightWingRoot.localRotation = Quaternion.Euler(
-                0f,
-                Mathf.Sin(time * 2f + 0.7f) * 7f * wind,
-                wingFold + 8f * wind);
+                Mathf.Sin(time * 1.8f + 0.35f) * 3f * wind,
+                Mathf.Sin(time * 1.35f + 0.4f) * 5f * wind,
+                wingFold + secondaryFlap);
         }
     }
 
