@@ -95,6 +95,7 @@ public sealed class Player : MonoBehaviour
     private CombatHealth combatHealth;
     private CombatFeedback combatFeedback;
     private FairyMagic fairyMagic;
+    private StarRiftAbility starRiftAbility;
     private DialogueManager dialogueManager;
     private BattleDirector battleDirector;
     private DarkFayaEncounter darkFayaEncounter;
@@ -341,6 +342,8 @@ public sealed class Player : MonoBehaviour
         combatHealth = GetComponent<CombatHealth>();
         combatFeedback = GetComponent<CombatFeedback>();
         fairyMagic = GetComponent<FairyMagic>();
+        starRiftAbility = GetComponent<StarRiftAbility>();
+        if (starRiftAbility == null) starRiftAbility = gameObject.AddComponent<StarRiftAbility>();
         heroine = GetComponent<ProceduralHeroine>();
         dialogueManager = DialogueManager.Instance;
         battleDirector = FindObjectOfType<BattleDirector>();
@@ -431,7 +434,11 @@ public sealed class Player : MonoBehaviour
         {
             BeginParry();
         }
-        if (!isFlying && !controller.isGrounded && Input.GetKeyDown(KeyCode.E))
+        if (Input.GetKeyDown(KeyCode.E) && starRiftAbility != null)
+        {
+            starRiftAbility.TryActivate(moveDirection);
+        }
+        if (!isFlying && !controller.isGrounded && Input.GetKeyDown(KeyCode.LeftAlt))
         {
             BeginAerialDash(moveDirection);
         }
