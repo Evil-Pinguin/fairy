@@ -12,6 +12,7 @@ public sealed class CombatFeedbackUI : MonoBehaviour
     private Text perfectText;
     private Text counterText;
     private CanvasGroup perfectGroup;
+    private CanvasGroup counterGroup;
     private bool initialized;
 
     public void Initialize(Transform parent, Player target, BattleDirector battle, DarkFayaEncounter dark, DialogueManager dialogue)
@@ -40,7 +41,8 @@ public sealed class CombatFeedbackUI : MonoBehaviour
             new Vector2(0.5f, 0.66f), new Vector2(0.5f, 0.66f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, -27f), new Vector2(440f, 22f), 12, new Color(0.78f, 0.72f, 1f, 1f), TextAnchor.MiddleCenter);
         perfectGroup = perfectText.gameObject.AddComponent<CanvasGroup>();
-        counterText.gameObject.AddComponent<CanvasGroup>().alpha = 0f;
+        counterGroup = counterText.gameObject.AddComponent<CanvasGroup>();
+        counterGroup.alpha = 0f;
         perfectGroup.alpha = 0f;
         warningPanel.gameObject.SetActive(false);
         perfectText.gameObject.SetActive(false);
@@ -88,6 +90,7 @@ public sealed class CombatFeedbackUI : MonoBehaviour
         perfectText.gameObject.SetActive(showPerfect);
         counterText.gameObject.SetActive(showPerfect && player.IsPerfectDodgeCounterActive);
         perfectGroup.alpha = strength;
+        counterGroup.alpha = strength;
         if (player.IsPerfectDodgeCounterActive)
             counterText.text = "ЛКМ · КОНТРАТАКА · " + player.PerfectDodgeCounterRemaining.ToString("0.0") + "с";
     }
