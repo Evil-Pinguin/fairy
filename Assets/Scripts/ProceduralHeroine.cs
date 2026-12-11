@@ -223,7 +223,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         Bounds worldCharacterBounds = GetCharacterWorldBounds(importedRenderers);
         float characterHeight = Mathf.Max(0.5f, worldCharacterBounds.size.y);
         float playerScaleY = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.y));
-        wingModelScale = Mathf.Clamp(characterHeight * 0.48f / playerScaleY, 0.5f, 12f);
+        wingModelScale = Mathf.Clamp(characterHeight * 0.36f / playerScaleY, 0.5f, 12f);
         Vector3 worldAnchor = new Vector3(
             worldCharacterBounds.center.x,
             worldCharacterBounds.min.y + characterHeight * 0.72f,
@@ -421,7 +421,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         CreateChargeAura();
         SetArmPose(0f);
         wingAnchorPosition = new Vector3(0f, 1.31f, 0f);
-        wingModelScale = 1f;
+        wingModelScale = 0.78f;
         SetFairyBlend(0f);
         SetWingReveal(0f);
     }
