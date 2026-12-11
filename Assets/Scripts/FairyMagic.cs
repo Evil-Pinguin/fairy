@@ -771,6 +771,7 @@ public sealed class FairyMagic : MonoBehaviour
         bool hit = targetHealth.TakeDamage(damage * domainMultiplier);
         if (hit)
         {
+            FairyDomain.AddResonance(comboGroup != null && comboGroup.Stage == 5 ? 16f : 9f, transform.position);
             if (comboGroup != null)
             {
                 RegisterComboAttackHit(comboGroup);
