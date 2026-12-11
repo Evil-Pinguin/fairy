@@ -274,7 +274,7 @@ public sealed class FairyTransformation : MonoBehaviour
         }
 
         DarkFayaEncounter encounter = FindObjectOfType<DarkFayaEncounter>();
-        if (encounter != null && encounter.IsEncounterStarted && !encounter.IsBossFightActive)
+        if (encounter != null && encounter.IsEncounterStarted)
         {
             return;
         }
