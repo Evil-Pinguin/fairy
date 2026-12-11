@@ -1,0 +1,267 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// FAYA's Star Rift: a short charge followed by a large star-shaped magical impact.
+/// </summary>
+[DisallowMultipleComponent]
+public sealed class StarRiftAbility : MonoBehaviour
+{
+    [Header("Ability")]
+    [SerializeField, Min(0.1f)] private float cooldown = 9f;
+    [SerializeField, Min(0.1f)] private float damage = 45f;
+    [SerializeField, Min(0.5f)] private float radius = 5f;
+    [SerializeField, Range(0.1f, 1f)] private float chargeDuration = 0.22f;
+    [SerializeField, Range(0.1f, 1f)] private float impactDuration = 0.48f;
+
+    private Player player;
+    private ThirdPersonCamera battleCamera;
+    private float nextReadyTime;
+    private bool isPlaying;
+    private readonly HashSet<CombatHealth> hitTargets = new HashSet<CombatHealth>();
+
+    public float CooldownRemaining => Mathf.Max(0f, nextReadyTime - Time.time);
+    public float CooldownNormalized => cooldown > 0f ? Mathf.Clamp01(CooldownRemaining / cooldown) : 0f;
+    public bool IsReady => Time.time >= nextReadyTime;
+    public bool IsPlaying => isPlaying;
+
+    private void Awake()
+    {
+        player = GetComponent<Player>();
+        battleCamera = FindObjectOfType<ThirdPersonCamera>();
+    }
+
+    public bool TryActivate(Vector3 requestedDirection)
+    {
+        if (isPlaying || Time.time < nextReadyTime || player == null ||
+            !player.IsFairyFormActive || player.IsAnnaFormActive ||
+            !player.isActiveAndEnabled)
+            return false;
+
+        CombatHealth health = GetComponent<CombatHealth>();
+        if (health != null && !health.IsAlive) return false;
+
+        Vector3 direction = Vector3.ProjectOnPlane(requestedDirection, Vector3.up);
+        if (direction.sqrMagnitude < 0.001f) direction = transform.forward;
+        direction.Normalize();
+        transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
+
+        nextReadyTime = Time.time + cooldown;
+        hitTargets.Clear();
+        StartCoroutine(PlayStarRift(direction));
+        return true;
+    }
+
+    private IEnumerator PlayStarRift(Vector3 direction)
+    {
+        isPlaying = true;
+        player.SetMagicCastPose(0.85f, 0f);
+        CreateChargeBurst();
+        if (battleCamera == null) battleCamera = FindObjectOfType<ThirdPersonCamera>();
+        if (battleCamera != null) battleCamera.AddImpactZoom(0.9f, 0.42f);
+
+        float elapsed = 0f;
+        while (elapsed < chargeDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            player.SetMagicCastPose(1f, Mathf.Clamp01(elapsed / chargeDuration) * 0.18f);
+            yield return null;
+        }
+
+        player.SetMagicCastPose(0.2f, 1f);
+        Vector3 impactCenter = transform.position + direction * 2.15f + Vector3.up * (player.IsFlying ? 1.0f : 0.35f);
+        ResolveImpact(impactCenter, direction);
+        CreateStarImpact(impactCenter, direction);
+
+        if (battleCamera != null)
+        {
+            battleCamera.AddImpactZoom(0.45f, 0.24f);
+            battleCamera.AddCameraShake(0.24f, 0.22f);
+        }
+        CombatTimeEffects.RequestHitStop(this, 0.075f, 0.055f, 0.04f);
+
+        elapsed = 0f;
+        while (elapsed < impactDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float fade = 1f - Mathf.Clamp01(elapsed / impactDuration);
+            player.SetMagicCastPose(0f, fade);
+            yield return null;
+        }
+
+        player.SetMagicCastPose(0f, 0f);
+        isPlaying = false;
+    }
+
+    private void ResolveImpact(Vector3 center, Vector3 direction)
+    {
+        Collider[] hits = Physics.OverlapSphere(center, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        int hitCount = 0;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider hit = hits[i];
+            if (hit == null || hit.transform == transform || hit.transform.IsChildOf(transform)) continue;
+
+            CombatHealth targetHealth = hit.GetComponentInParent<CombatHealth>();
+            if (targetHealth == null || !targetHealth.IsAlive || hitTargets.Contains(targetHealth)) continue;
+
+            EnemyAgent enemy = targetHealth.GetComponent<EnemyAgent>();
+            DarkFayaAgent darkBoss = targetHealth.GetComponent<DarkFayaAgent>();
+            if (enemy == null && darkBoss == null) continue;
+
+            Vector3 toTarget = targetHealth.transform.position - transform.position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude > 0.01f && Vector3.Dot(direction, toTarget.normalized) < -0.35f) continue;
+
+            hitTargets.Add(targetHealth);
+            targetHealth.TakeDamage(damage, this, false);
+            hitCount++;
+            FairyDomain.AddResonance(12f, targetHealth.transform.position);
+        }
+
+        if (hitCount > 0 && battleCamera != null)
+        {
+            battleCamera.AddCameraShake(Mathf.Min(0.34f, 0.18f + hitCount * 0.035f), 0.26f);
+        }
+    }
+
+    private void CreateChargeBurst()
+    {
+        GameObject charge = new GameObject("FAYA Star Rift - charge");
+        charge.transform.position = transform.position + Vector3.up * 1.15f;
+        charge.transform.rotation = transform.rotation;
+        LineRenderer ring = charge.AddComponent<LineRenderer>();
+        ring.useWorldSpace = false;
+        ring.loop = true;
+        ring.positionCount = 49;
+        ring.startWidth = 0.045f;
+        ring.endWidth = 0.025f;
+        ring.material = CreateGlowMaterial(new Color(0.55f, 0.82f, 1f, 0.95f));
+        for (int i = 0; i < ring.positionCount; i++)
+        {
+            float angle = i * Mathf.PI * 2f / (ring.positionCount - 1);
+            ring.SetPosition(i, new Vector3(Mathf.Cos(angle) * 0.7f, Mathf.Sin(angle) * 0.7f, 0f));
+        }
+        Destroy(charge, chargeDuration + 0.15f);
+    }
+
+    private void CreateStarImpact(Vector3 center, Vector3 direction)
+    {
+        GameObject effect = new GameObject("FAYA Star Rift - impact");
+        effect.transform.position = center;
+        effect.transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
+
+        Material starMaterial = CreateGlowMaterial(new Color(0.55f, 0.84f, 1f, 1f));
+        LineRenderer star = effect.AddComponent<LineRenderer>();
+        star.useWorldSpace = false;
+        star.loop = true;
+        star.positionCount = 11;
+        star.startWidth = 0.13f;
+        star.endWidth = 0.075f;
+        star.numCapVertices = 4;
+        star.material = starMaterial;
+        star.startColor = new Color(0.68f, 0.9f, 1f, 1f);
+        star.endColor = new Color(1f, 0.86f, 0.56f, 0.95f);
+
+        for (int i = 0; i < 10; i++)
+        {
+            float angle = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
+            float pointRadius = i % 2 == 0 ? 2.25f : 0.92f;
+            star.SetPosition(i, new Vector3(Mathf.Cos(angle) * pointRadius, Mathf.Sin(angle) * pointRadius, 0f));
+        }
+        star.SetPosition(10, star.GetPosition(0));
+
+        for (int ray = 0; ray < 5; ray++)
+        {
+            float angle = Mathf.PI * 0.5f + ray * Mathf.PI * 2f / 5f;
+            GameObject rayObject = new GameObject("Star ray " + ray);
+            rayObject.transform.SetParent(effect.transform, false);
+            LineRenderer line = rayObject.AddComponent<LineRenderer>();
+            line.useWorldSpace = false;
+            line.positionCount = 2;
+            line.startWidth = 0.11f;
+            line.endWidth = 0.025f;
+            line.material = starMaterial;
+            line.SetPosition(0, Vector3.zero);
+            line.SetPosition(1, new Vector3(Mathf.Cos(angle) * 3.2f, Mathf.Sin(angle) * 3.2f, 0f));
+        }
+
+        CreateGroundShockwave(center, starMaterial);
+        Light glow = effect.AddComponent<Light>();
+        glow.type = LightType.Point;
+        glow.color = new Color(0.48f, 0.78f, 1f, 1f);
+        glow.intensity = 5f;
+        glow.range = 8f;
+
+        StartCoroutine(AnimateImpact(effect, star, glow, impactDuration));
+    }
+
+    private void CreateGroundShockwave(Vector3 center, Material material)
+    {
+        GameObject ringObject = new GameObject("Star Rift - ground shockwave");
+        ringObject.transform.position = new Vector3(center.x, center.y - 0.25f, center.z);
+        LineRenderer ring = ringObject.AddComponent<LineRenderer>();
+        ring.useWorldSpace = false;
+        ring.loop = true;
+        ring.positionCount = 65;
+        ring.startWidth = 0.14f;
+        ring.endWidth = 0.06f;
+        ring.material = material;
+        for (int i = 0; i < ring.positionCount; i++)
+        {
+            float angle = i * Mathf.PI * 2f / (ring.positionCount - 1);
+            ring.SetPosition(i, new Vector3(Mathf.Cos(angle) * 0.35f, 0f, Mathf.Sin(angle) * 0.35f));
+        }
+        StartCoroutine(AnimateShockwave(ringObject.transform, ring, impactDuration));
+    }
+
+    private IEnumerator AnimateImpact(GameObject effect, LineRenderer star, Light glow, float duration)
+    {
+        float elapsed = 0f;
+        while (elapsed < duration && effect != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float scale = Mathf.Lerp(0.45f, 1.15f, Mathf.SmoothStep(0f, 1f, t));
+            effect.transform.localScale = Vector3.one * scale;
+            if (glow != null) glow.intensity = Mathf.Lerp(5f, 0f, t);
+            if (star != null)
+            {
+                Color color = Color.Lerp(new Color(0.7f, 0.92f, 1f, 1f), new Color(0.45f, 0.72f, 1f, 0f), t);
+                star.startColor = color;
+                star.endColor = new Color(1f, 0.82f, 0.5f, 1f - t);
+            }
+            yield return null;
+        }
+        if (effect != null) Destroy(effect);
+    }
+
+    private IEnumerator AnimateShockwave(Transform ringTransform, LineRenderer ring, float duration)
+    {
+        float elapsed = 0f;
+        while (elapsed < duration && ringTransform != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float radiusNow = Mathf.Lerp(0.35f, radius, t);
+            ringTransform.localScale = new Vector3(radiusNow / 0.35f, 1f, radiusNow / 0.35f);
+            if (ring != null)
+            {
+                ring.startColor = new Color(0.62f, 0.86f, 1f, 1f - t);
+                ring.endColor = new Color(1f, 0.8f, 0.48f, 0.65f * (1f - t));
+            }
+            yield return null;
+        }
+        if (ringTransform != null) Destroy(ringTransform.gameObject);
+    }
+
+    private static Material CreateGlowMaterial(Color color)
+    {
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null) shader = Shader.Find("Unlit/Color");
+        Material material = new Material(shader);
+        material.color = color;
+        return material;
+    }
+}
