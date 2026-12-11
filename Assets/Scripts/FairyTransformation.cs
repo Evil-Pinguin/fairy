@@ -682,12 +682,13 @@ public sealed class FairyTransformation : MonoBehaviour
         GameObject particleObject = new GameObject(objectName);
         particleObject.transform.SetParent(fxRoot, false);
         ParticleSystem particles = particleObject.AddComponent<ParticleSystem>();
-        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
         ParticleSystem.MainModule main = particles.main;
+        // Disable automatic playback before configuring duration and other MainModule values.
+        main.playOnAwake = false;
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         main.duration = 4f;
         main.loop = looping;
-        main.playOnAwake = false;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         main.maxParticles = looping ? 220 : 180;
         main.startLifetime = looping ? new ParticleSystem.MinMaxCurve(2.0f, 4.0f) : new ParticleSystem.MinMaxCurve(0.55f, 1.35f);
