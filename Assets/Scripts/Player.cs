@@ -622,6 +622,8 @@ public sealed class Player : MonoBehaviour
                 targetHealth.TakeDamage(damage, this, false);
         }
 
+        if (damagedTargets.Count > 0)
+            FairyDomain.AddResonance(20f, transform.position);
         if (combatFeedback == null) combatFeedback = GetComponent<CombatFeedback>();
         if (combatFeedback != null) combatFeedback.PlayMagicBurst(30, true, 0.14f, 0.20f);
         CombatTimeEffects.RequestHitStop(this, 0.07f, 0.12f, 0.08f);
