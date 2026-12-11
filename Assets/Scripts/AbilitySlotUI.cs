@@ -111,7 +111,7 @@ public sealed class AbilitySlotUI : MonoBehaviour
         if (starRift == null) starRift = player.GetComponent<StarRiftAbility>();
 
         SetSlot(0, magic != null && magic.IsChargingAttack
-            ? Mathf.RoundToInt(magic.ChargeProgress * 100f) + "%"
+            ? "ЗАРЯД " + magic.ChargeStage + "/3 · " + Mathf.RoundToInt(magic.ChargeProgress * 100f) + "%"
             : (magic != null ? magic.ComboStatus : "ГОТОВО"),
             magic != null && magic.IsChargingAttack ? magic.ChargeProgress : 1f,
             magic != null && magic.IsChargingAttack);
