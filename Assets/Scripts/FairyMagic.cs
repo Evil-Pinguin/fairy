@@ -184,6 +184,9 @@ public sealed class FairyMagic : MonoBehaviour
     public bool IsChargingAttack => isChargingAttack;
     public float ChargeProgress => Mathf.Clamp01(currentChargeAmount);
     public int ChargeStage => isChargingAttack ? currentChargeStage : 0;
+    public bool IsShieldActive => combatHealth != null && combatHealth.HasShield && (shieldExpiresAt <= 0f || Time.time < shieldExpiresAt);
+    public bool IsShieldReady => Time.time >= nextShieldReadyTime;
+    public float ShieldCooldownRemaining => Mathf.Max(0f, nextShieldReadyTime - Time.time);
 
     public string ChargeStageName
     {
