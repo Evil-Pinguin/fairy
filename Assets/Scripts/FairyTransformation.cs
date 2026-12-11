@@ -347,6 +347,7 @@ public sealed class FairyTransformation : MonoBehaviour
 
         float elapsed = 0f;
         bool burstEmitted = false;
+        bool wingClimaxTriggered = false;
         while (elapsed < SequenceDuration)
         {
             float t = elapsed;
@@ -366,7 +367,7 @@ public sealed class FairyTransformation : MonoBehaviour
             }
 
             float outfitBlend = Ease(t, 3.65f, 6.3f);
-            float wingReveal = Ease(t, 4.35f, 6.45f);
+            float wingReveal = Ease(t, 4.05f, 6.82f);
             float armPose = Ease(t, 1.7f, 4.25f);
             float wind = Ease(t, 1.2f, 2.0f) * (1f - Ease(t, 8.0f, 9.5f));
 
@@ -397,6 +398,16 @@ public sealed class FairyTransformation : MonoBehaviour
                 ambientMotes.transform.position = transform.position + Vector3.up * 0.95f;
                 ParticleSystem.EmissionModule emission = ambientMotes.emission;
                 emission.rateOverTime = Mathf.Lerp(2f, 26f, Ease(t, 0.15f, 4.2f)) * (1f - 0.55f * Ease(t, 7.5f, 9.2f));
+            }
+
+            if (!wingClimaxTriggered && t >= 6.36f)
+            {
+                wingClimaxTriggered = true;
+                if (cameraRig != null)
+                {
+                    cameraRig.AddCameraShake(0.16f, 0.52f);
+                    cameraRig.AddImpactZoom(0.85f, 0.58f);
+                }
             }
 
             if (!burstEmitted && t >= 6.4f)
@@ -461,8 +472,8 @@ public sealed class FairyTransformation : MonoBehaviour
 
         lineMaterial = CreateLineMaterial("FAYA - pink aura filaments");
         particleMaterial = CreateParticleMaterial();
-        coreMaterial = CreateStandardMaterial("FAYA - awakening heart", new Color(0.96f, 0.22f, 0.56f, 1f), new Color(1.1f, 0.04f, 0.36f, 1f));
-        flashMaterial = CreateStandardMaterial("FAYA - pink transformation aura", new Color(1f, 0.58f, 0.82f, 0f), new Color(1.35f, 0.16f, 0.72f, 1f));
+        coreMaterial = CreateStandardMaterial("FAYA - awakening heart", new Color(0.34f, 0.76f, 1f, 1f), new Color(0.08f, 0.48f, 1.35f, 1f));
+        flashMaterial = CreateStandardMaterial("FAYA - pink transformation aura", new Color(0.72f, 0.90f, 1f, 0f), new Color(0.22f, 0.62f, 1.4f, 1f));
         MakeTransparent(flashMaterial);
 
         CreateMagicCircle();
@@ -657,7 +668,7 @@ public sealed class FairyTransformation : MonoBehaviour
         }
         coreLight = core.AddComponent<Light>();
         coreLight.type = LightType.Point;
-        coreLight.color = new Color(1f, 0.20f, 0.58f, 1f);
+        coreLight.color = new Color(0.38f, 0.78f, 1f, 1f);
         coreLight.range = 8f;
         coreLight.intensity = 0f;
         coreLight.shadows = LightShadows.None;
@@ -699,7 +710,7 @@ public sealed class FairyTransformation : MonoBehaviour
         main.startLifetime = looping ? new ParticleSystem.MinMaxCurve(2.0f, 4.0f) : new ParticleSystem.MinMaxCurve(0.55f, 1.35f);
         main.startSpeed = looping ? new ParticleSystem.MinMaxCurve(0.08f, 0.42f) : new ParticleSystem.MinMaxCurve(1.6f, 4.2f);
         main.startSize = looping ? new ParticleSystem.MinMaxCurve(0.018f, 0.075f) : new ParticleSystem.MinMaxCurve(0.025f, 0.085f);
-        main.startColor = new Color(1f, 0.48f, 0.76f, 0.90f);
+        main.startColor = new Color(0.68f, 0.86f, 1f, 0.90f);
 
         ParticleSystem.EmissionModule emission = particles.emission;
         emission.rateOverTime = 0f;
@@ -713,7 +724,7 @@ public sealed class FairyTransformation : MonoBehaviour
         colorOverLifetime.enabled = true;
         Gradient fade = new Gradient();
         fade.SetKeys(
-            new[] { new GradientColorKey(new Color(1f, 0.40f, 0.70f), 0f), new GradientColorKey(new Color(0.77f, 0.52f, 1f), 1f) },
+            new[] { new GradientColorKey(new Color(0.54f, 0.84f, 1f), 0f), new GradientColorKey(new Color(0.68f, 0.58f, 1f), 1f) },
             new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.88f, 0.18f), new GradientAlphaKey(0.55f, 0.72f), new GradientAlphaKey(0f, 1f) });
         colorOverLifetime.color = new ParticleSystem.MinMaxGradient(fade);
 
@@ -790,7 +801,7 @@ public sealed class FairyTransformation : MonoBehaviour
             float tint = (i % 3 == 0) ? 1f : 0.78f;
             Color color = new Color(1f * tint, 0.28f * tint, 0.62f * tint, opacity);
             line.startColor = color;
-            line.endColor = new Color(0.78f, 0.40f, 1f, opacity * 0.76f);
+            line.endColor = new Color(0.64f, 0.62f, 1f, opacity * 0.76f);
         }
     }
 
@@ -798,10 +809,10 @@ public sealed class FairyTransformation : MonoBehaviour
     {
         Color[] palette =
         {
-            new Color(1f, 0.24f, 0.62f),
-            new Color(0.98f, 0.48f, 0.82f),
-            new Color(0.76f, 0.35f, 1f),
-            new Color(1f, 0.68f, 0.84f)
+            new Color(0.30f, 0.72f, 1f),
+            new Color(0.48f, 0.86f, 1f),
+            new Color(0.62f, 0.54f, 1f),
+            new Color(0.78f, 0.88f, 1f)
         };
 
         for (int i = 0; i < energyThreads.Count; i++)
@@ -847,7 +858,7 @@ public sealed class FairyTransformation : MonoBehaviour
                 velocity = direction * Random.Range(1.6f, 4.3f),
                 startSize = Random.Range(0.025f, 0.09f),
                 startLifetime = Random.Range(0.55f, 1.35f),
-                startColor = Color.Lerp(new Color(1f, 0.25f, 0.62f, 1f), new Color(0.78f, 0.42f, 1f, 1f), Random.value)
+                startColor = Color.Lerp(new Color(0.34f, 0.76f, 1f, 1f), new Color(0.68f, 0.55f, 1f, 1f), Random.value)
             };
             burstParticles.Emit(emit, 1);
         }
