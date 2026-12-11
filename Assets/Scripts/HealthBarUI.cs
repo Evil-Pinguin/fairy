@@ -111,11 +111,11 @@ public sealed class HealthBarUI : MonoBehaviour
         if (player.IsAnnaFormActive)
             formText.text = "ANNA";
         else if (player.IsFlying)
-            formText.text = "FLIGHT";
+            formText.text = "В ПОЛЁТЕ";
         else if (player.IsFairyFormActive)
-            formText.text = "FAIRY FORM";
+            formText.text = "ФОРМА ФЕИ";
         else
-            formText.text = "HUMAN";
+            formText.text = "ЧЕЛОВЕК";
 
         shieldText.text = magic != null && magic.IsShieldActive ? "ЩИТ АКТИВЕН" :
             (magic != null ? magic.ShieldStatus : string.Empty);
