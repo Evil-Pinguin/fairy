@@ -41,6 +41,22 @@ public sealed class FairyDomain : MonoBehaviour
             ? activeDomain.magicDamageMultiplier : 1f;
     }
 
+    public static float GetAttackCooldownMultiplier(Vector3 position)
+    {
+        return activeDomain != null && activeDomain.Contains(position) ? 0.68f : 1f;
+    }
+
+    public static float GetProjectileSpeedMultiplier(Vector3 position)
+    {
+        return activeDomain != null && activeDomain.Contains(position) ? 1.35f : 1f;
+    }
+
+    public static void TriggerAttackPulse(Vector3 position, int stage)
+    {
+        if (activeDomain != null && activeDomain.Contains(position))
+            activeDomain.EmitAttackPulse(position, stage);
+    }
+
     public static void TriggerParryPulse(Vector3 position)
     {
         if (activeDomain != null && activeDomain.Contains(position))
@@ -371,6 +387,46 @@ public sealed class FairyDomain : MonoBehaviour
         line.sharedMaterial = material;
         line.numCapVertices = 2;
         line.SetPositions(points);
+    }
+
+    private void EmitAttackPulse(Vector3 position, int stage)
+    {
+        GameObject ringObject = new GameObject("Eden Resonance Strike");
+        ringObject.transform.position = new Vector3(position.x, transform.position.y + 0.18f, position.z);
+        LineRenderer ring = ringObject.AddComponent<LineRenderer>();
+        ring.useWorldSpace = false;
+        ring.loop = true;
+        ring.positionCount = 72;
+        ring.startWidth = stage >= 5 ? 0.13f : 0.065f;
+        ring.endWidth = ring.startWidth;
+        ring.sharedMaterial = stage >= 5 ? accentMaterial : runeMaterial;
+        ring.numCapVertices = 3;
+        for (int i = 0; i < ring.positionCount; i++)
+        {
+            float angle = i * Mathf.PI * 2f / ring.positionCount;
+            ring.SetPosition(i, new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)));
+        }
+        StartCoroutine(AnimateAttackPulse(ringObject, ring, stage));
+    }
+
+    private IEnumerator AnimateAttackPulse(GameObject ringObject, LineRenderer ring, int stage)
+    {
+        float elapsed = 0f;
+        float duration = stage >= 5 ? 0.42f : 0.27f;
+        float maxRadius = stage >= 5 ? 6.2f : 2.4f + stage * 0.45f;
+        while (elapsed < duration && ringObject != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float eased = 1f - Mathf.Pow(1f - t, 2f);
+            ringObject.transform.localScale = Vector3.one * Mathf.Lerp(0.35f, maxRadius, eased);
+            Color color = ring.sharedMaterial.color;
+            color.a = 1f - t;
+            ring.startColor = color;
+            ring.endColor = color;
+            yield return null;
+        }
+        if (ringObject != null) Destroy(ringObject);
     }
 
     private void EmitParryPulse(Vector3 position)
