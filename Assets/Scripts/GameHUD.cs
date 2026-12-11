@@ -207,15 +207,14 @@ public sealed class GameHUD : MonoBehaviour
 
     private void DrawUltimateMeter()
     {
-        if (ultimateEnergy == null)
-        {
-            if (player != null) ultimateEnergy = player.GetComponent<UltimateEnergy>();
-            if (ultimateEnergy == null) return;
-        }
+        if (ultimateEnergy == null && player != null)
+            ultimateEnergy = player.GetComponent<UltimateEnergy>();
+        if (ultimateEnergy == null) return;
 
         float width = Mathf.Min(300f, Screen.width * 0.42f);
         float x = (Screen.width - width) * 0.5f;
-        float y = Screen.height - 42f;
+        bool domainActive = FairyDomain.IsActive;
+        float y = Screen.height - (domainActive ? 76f : 42f);
         Rect panel = new Rect(x, y, width, 28f);
         DrawPanel(panel);
         Rect track = new Rect(x + 10f, y + 15f, width - 20f, 7f);
@@ -227,8 +226,26 @@ public sealed class GameHUD : MonoBehaviour
         GUI.color = Color.white;
         string status = ultimateController != null && ultimateController.IsPlaying
             ? "ЭДЕМ · ПРОБУЖДЕНИЕ"
-            : (FairyDomain.IsActive ? "ЭДЕМ · АКТИВЕН" : (ultimateController != null && ultimateController.FreeActivationForBeta ? "G · ТЕСТ УЛЬТЫ" : (ultimateEnergy.IsFull ? "G · ЭДЕМ ГОТОВ" : "ЭДЕМ · " + Mathf.RoundToInt(ultimateEnergy.Energy) + " / 100")));
+            : (domainActive ? "ЭДЕМ · АКТИВЕН" : (ultimateController != null && ultimateController.FreeActivationForBeta ? "G · ТЕСТ УЛЬТЫ" : (ultimateEnergy.IsFull ? "G · ЭДЕМ ГОТОВ" : "ЭДЕМ · " + Mathf.RoundToInt(ultimateEnergy.Energy) + " / 100")));
         GUI.Label(new Rect(x + 10f, y - 2f, width - 20f, 17f), status, captionStyle);
+
+        if (domainActive)
+        {
+            float resonanceY = Screen.height - 42f;
+            Rect resonancePanel = new Rect(x, resonanceY, width, 28f);
+            DrawPanel(resonancePanel);
+            Rect resonanceTrack = new Rect(x + 10f, resonanceY + 15f, width - 20f, 7f);
+            GUI.DrawTexture(resonanceTrack, panelTexture);
+            bool surge = FairyDomain.IsResonanceSurgeActive;
+            float amount = surge ? 1f : FairyDomain.ResonanceNormalized;
+            GUI.color = surge ? new Color(1f, 0.84f, 0.48f, 1f) : new Color(0.62f, 0.86f, 1f, 0.98f);
+            GUI.DrawTexture(new Rect(resonanceTrack.x, resonanceTrack.y, resonanceTrack.width * amount, resonanceTrack.height), accentTexture);
+            GUI.color = Color.white;
+            string resonanceStatus = surge
+                ? "АБСОЛЮТНЫЙ РЕЗОНАНС · " + FairyDomain.ResonanceSurgeRemaining.ToString("0.0") + "с"
+                : "РЕЗОНАНС ЭДЕМА · " + Mathf.RoundToInt(FairyDomain.ResonanceNormalized * 100f) + "%";
+            GUI.Label(new Rect(x + 10f, resonanceY - 2f, width - 20f, 17f), resonanceStatus, captionStyle);
+        }
     }
 
     private void DrawPlayerHealthPanel(float x, float y, float width, float height)
