@@ -37,6 +37,7 @@ public sealed class StarRiftAbility : MonoBehaviour
         player = GetComponent<Player>();
         battleCamera = FindObjectOfType<ThirdPersonCamera>();
         targetLockOn = GetComponent<TargetLockOn>();
+        if (targetLockOn == null) targetLockOn = gameObject.AddComponent<TargetLockOn>();
     }
 
     public bool TryActivate(Vector3 requestedDirection)
@@ -132,7 +133,11 @@ public sealed class StarRiftAbility : MonoBehaviour
 
     private Transform FindHomingTarget(Vector3 attackDirection)
     {
-        if (targetLockOn == null) targetLockOn = GetComponent<TargetLockOn>();
+        if (targetLockOn == null)
+        {
+            targetLockOn = GetComponent<TargetLockOn>();
+            if (targetLockOn == null) targetLockOn = gameObject.AddComponent<TargetLockOn>();
+        }
         Camera aimCamera = Camera.main;
         Vector3 viewDirection = aimCamera != null ? aimCamera.transform.forward : attackDirection;
         if (viewDirection.sqrMagnitude < 0.001f) viewDirection = transform.forward;
