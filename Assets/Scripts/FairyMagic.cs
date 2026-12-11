@@ -914,7 +914,6 @@ public sealed class FairyMagic : MonoBehaviour
         AttackType attackType = perfectCounter
             ? AttackType.PerfectCounter
             : (launchFromHand ? AttackType.EmpoweredStrike : AttackType.Impulse);
-        FairyDomain.TriggerAttackPulse(transform.position, comboFinisher ? 5 : chargeStage);
         NotifyAbilityUsed(perfectCounter
             ? "PERFECT DODGE COUNTER"
             : (launchFromHand ? "EMPOWERED STRIKE" : "IMPULSE"));
@@ -922,7 +921,7 @@ public sealed class FairyMagic : MonoBehaviour
         float visualCharge = perfectCounter ? 1f : (comboFinisher ? Mathf.Max(charge, 0.65f) : charge);
         float initialWidth = Mathf.Lerp(0.68f, 1.4f, visualCharge) * (perfectCounter ? 1.16f : 1f);
         float thickness = Mathf.Lerp(0.12f, 0.22f, visualCharge) + (perfectCounter ? 0.035f : 0f);
-        float damage = Mathf.Lerp(18f, 45f, charge) * FairyDomain.GetPlayerDamageMultiplier(transform.position);
+        float damage = Mathf.Lerp(18f, 45f, charge);
         float maxDistance = Mathf.Lerp(ImpulseMaxDistance, 15f, charge);
         if (comboFinisher)
         {
@@ -937,6 +936,7 @@ public sealed class FairyMagic : MonoBehaviour
 
         float chargeElapsed = charge * Mathf.Max(0.1f, maximumChargeDuration);
         int chargeStage = perfectCounter ? 3 : GetChargeStage(chargeElapsed, Mathf.Max(0.1f, maximumChargeDuration));
+        FairyDomain.TriggerAttackPulse(transform.position, comboFinisher ? 5 : chargeStage);
         Vector3 launchOrigin = launchFromHand && handAnchor != null
             ? handAnchor.position
             : transform.position + Vector3.up * 0.98f;
@@ -994,7 +994,8 @@ public sealed class FairyMagic : MonoBehaviour
 
         int stage = Mathf.Clamp(comboStep + 1, 1, 5);
         ProjectileStyle style = GetComboProjectileStyle(stage);
-        nextImpulseTime = Time.time + ImpulseCooldown;
+        nextImpulseTime = Time.time + ImpulseCooldown * FairyDomain.GetAttackCooldownMultiplier(transform.position);
+        FairyDomain.TriggerAttackPulse(transform.position, stage);
         NotifyAbilityUsed("IMPULSE");
 
         attackPoseCharge = 0f;
@@ -1036,7 +1037,7 @@ public sealed class FairyMagic : MonoBehaviour
             SideDirection = GetProjectileSide(direction),
             AimPoint = aimPoint,
             AimTarget = aimTarget,
-            Damage = (stage == 5 ? 34f : (stage == 4 ? 22f : 18f)) * FairyDomain.GetPlayerDamageMultiplier(transform.position),
+            Damage = stage == 5 ? 34f : (stage == 4 ? 22f : 18f),
             MaxDistance = maxDistance,
             IsHeartProjectile = heartProjectile
         };
@@ -1112,6 +1113,8 @@ public sealed class FairyMagic : MonoBehaviour
             (group.Stage == 4 ? 1.08f : (group.Stage == 3 ? 1.30f : (group.Stage == 2 ? 0.82f : 0.94f)));
         float damage = group.Stage == 2 ? group.Damage * 0.5f : group.Damage;
         bool comboFinisher = group.Stage == 5;
+        if (comboFinisher && FairyDomain.GetPlayerDamageMultiplier(transform.position) > 1f)
+            damage *= 1.5f;
         LaunchProjectile(
             launchOrigin,
             direction,
