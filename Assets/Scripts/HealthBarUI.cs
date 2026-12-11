@@ -27,6 +27,8 @@ public sealed class HealthBarUI : MonoBehaviour
             Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(34f, 30f), new Vector2(350f, 108f), Navy);
         Image panelImage = panel.GetComponent<Image>();
         panelImage.color = Navy;
+        FayaUIFactory.CreateGradientOverlay(panel,
+            new Color(0.22f, 0.31f, 0.52f, 0.38f), new Color(0.04f, 0.08f, 0.17f, 0.52f));
 
         RectTransform edge = FayaUIFactory.CreatePanel("Silver Edge", panel,
             new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
