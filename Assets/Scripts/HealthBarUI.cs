@@ -3,17 +3,18 @@ using UnityEngine.UI;
 
 public sealed class HealthBarUI : MonoBehaviour
 {
-    private static readonly Color Navy = new Color(16f / 255f, 27f / 255f, 53f / 255f, 0.42f);
-    private static readonly Color Blue = new Color(130f / 255f, 155f / 255f, 206f / 255f, 1f);
-    private static readonly Color Violet = new Color(185f / 255f, 166f / 255f, 232f / 255f, 1f);
+    private static readonly Color Blue = new Color(0.69f, 0.81f, 0.98f, 1f);
+    private static readonly Color Violet = new Color(0.78f, 0.67f, 0.97f, 1f);
     private Player player;
     private CombatHealth health;
     private FairyMagic magic;
+    private Text portraitInitial;
     private Text nameText;
     private Text formText;
     private Text healthText;
     private Text shieldText;
     private RectTransform healthFill;
+    private Image portraitFrame;
     private float displayedHealth = 1f;
     private bool initialized;
 
@@ -23,41 +24,54 @@ public sealed class HealthBarUI : MonoBehaviour
         initialized = true;
         player = target;
 
-        RectTransform panel = FayaUIFactory.CreatePanel("Celestial Player Status", parent,
-            Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(34f, 30f), new Vector2(350f, 108f), Navy);
-        Image panelImage = panel.GetComponent<Image>();
-        panelImage.color = Navy;
-        FayaUIFactory.CreateGradientOverlay(panel,
-            new Color(0.22f, 0.31f, 0.52f, 0.24f), new Color(0.04f, 0.08f, 0.17f, 0.34f));
+        RectTransform root = FayaUIFactory.CreatePanel("FAYA Player Portrait HUD", parent,
+            Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(34f, 34f), new Vector2(292f, 82f),
+            new Color(0.025f, 0.045f, 0.09f, 0.12f));
+        root.GetComponent<Image>().color = new Color(0.025f, 0.045f, 0.09f, 0.12f);
 
-        RectTransform edge = FayaUIFactory.CreatePanel("Silver Edge", panel,
-            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
-            new Vector2(0f, 0f), new Vector2(2f, 0f), new Color(0.82f, 0.84f, 0.92f, 0.7f));
+        RectTransform portrait = FayaUIFactory.CreatePanel("FAYA Portrait Frame", root,
+            new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(0f, 0f), new Vector2(72f, 72f), new Color(0.35f, 0.48f, 0.7f, 0.32f));
+        portraitFrame = portrait.GetComponent<Image>();
+        portraitFrame.color = new Color(0.58f, 0.72f, 0.94f, 0.72f);
 
-        nameText = FayaUIFactory.CreateText("Character Name", panel,
-            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(18f, -12f), new Vector2(170f, 26f), 23, new Color(0.93f, 0.94f, 1f, 1f), TextAnchor.MiddleLeft);
+        RectTransform inner = FayaUIFactory.CreatePanel("FAYA Portrait Placeholder", portrait,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero,
+            new Vector2(-6f, -6f), new Color(0.08f, 0.13f, 0.23f, 0.96f));
+        portraitInitial = FayaUIFactory.CreateText("FAYA Portrait Initial", inner,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero,
+            Vector2.zero, 30, new Color(0.9f, 0.94f, 1f, 1f), TextAnchor.MiddleCenter);
+        portraitInitial.text = "F";
+        portraitInitial.fontStyle = FontStyle.Bold;
+
+        nameText = FayaUIFactory.CreateText("Character Name", root,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(84f, -8f), new Vector2(-92f, 22f), 17,
+            new Color(0.95f, 0.96f, 1f, 1f), TextAnchor.MiddleLeft);
         nameText.fontStyle = FontStyle.Bold;
 
-        formText = FayaUIFactory.CreateText("Form State", panel,
+        formText = FayaUIFactory.CreateText("Character Form", root,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-16f, -14f), new Vector2(145f, 22f), 11, Blue, TextAnchor.MiddleRight);
+            new Vector2(-4f, -9f), new Vector2(112f, 18f), 9,
+            new Color(0.7f, 0.8f, 0.96f, 0.9f), TextAnchor.MiddleRight);
 
-        healthText = FayaUIFactory.CreateText("Health Value", panel,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            new Vector2(18f, -48f), new Vector2(-36f, 18f), 12, new Color(0.88f, 0.9f, 0.97f, 1f), TextAnchor.MiddleLeft);
+        healthText = FayaUIFactory.CreateText("Health Value", root,
+            new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(84f, -1f), new Vector2(-92f, 18f), 11,
+            new Color(0.88f, 0.92f, 1f, 0.95f), TextAnchor.MiddleLeft);
         healthText.fontStyle = FontStyle.Bold;
 
-        RectTransform track = FayaUIFactory.CreatePanel("Health Track", panel,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            new Vector2(18f, -70f), new Vector2(-36f, 9f), new Color(0.34f, 0.39f, 0.52f, 0.58f));
+        RectTransform track = FayaUIFactory.CreatePanel("Health Track", root,
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
+            new Vector2(84f, 19f), new Vector2(-92f, 5f), new Color(0.38f, 0.46f, 0.62f, 0.48f));
         healthFill = FayaUIFactory.CreatePanel("Health Fill", track,
             Vector2.zero, new Vector2(1f, 1f), new Vector2(0f, 0.5f),
-            Vector2.zero, Vector2.zero, new Color(0.68f, 0.82f, 1f, 1f));
+            Vector2.zero, Vector2.zero, Blue);
 
-        shieldText = FayaUIFactory.CreateText("Shield Status", panel,
+        shieldText = FayaUIFactory.CreateText("Shield Status", root,
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
-            new Vector2(18f, 8f), new Vector2(-36f, 17f), 10, new Color(0.74f, 0.72f, 0.93f, 1f), TextAnchor.MiddleLeft);
+            new Vector2(84f, 3f), new Vector2(-92f, 15f), 9,
+            new Color(0.72f, 0.77f, 0.9f, 0.82f), TextAnchor.MiddleLeft);
     }
 
     private void Update()
@@ -66,28 +80,31 @@ public sealed class HealthBarUI : MonoBehaviour
         if (health == null) health = player.GetComponent<CombatHealth>();
         if (magic == null) magic = player.GetComponent<FairyMagic>();
 
+        Color accent = player.IsAnnaFormActive ? Violet : Blue;
+        portraitFrame.color = accent;
+        portraitInitial.color = new Color(accent.r, accent.g, accent.b, 1f);
+
         if (health != null)
         {
             float target = health.NormalizedHealth;
             displayedHealth = Mathf.Lerp(displayedHealth, target, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
             healthFill.anchorMax = new Vector2(displayedHealth, 1f);
-            healthText.text = "HP   " + Mathf.CeilToInt(health.CurrentHealth) + " / " + Mathf.CeilToInt(health.MaxHealth);
-            if (health.NormalizedHealth <= 0.25f)
-                healthFill.GetComponent<Image>().color = new Color(0.94f, 0.55f, 0.72f, 1f);
-            else
-                healthFill.GetComponent<Image>().color = player.IsAnnaFormActive ? Violet : Blue;
+            healthFill.GetComponent<Image>().color = health.NormalizedHealth <= 0.25f
+                ? new Color(0.96f, 0.48f, 0.58f, 1f) : accent;
+            healthText.text = Mathf.CeilToInt(health.CurrentHealth) + " / " + Mathf.CeilToInt(health.MaxHealth) + " HP";
         }
 
         nameText.text = string.IsNullOrWhiteSpace(player.CharacterName) ? "FAYA" : player.CharacterName.ToUpperInvariant();
         if (player.IsAnnaFormActive)
             formText.text = "ANNA";
         else if (player.IsFlying)
-            formText.text = "В ПОЛЁТЕ";
+            formText.text = "FLIGHT";
         else if (player.IsFairyFormActive)
-            formText.text = "ФОРМА ФЕИ";
+            formText.text = "FAIRY FORM";
         else
-            formText.text = "ЧЕЛОВЕК";
+            formText.text = "HUMAN";
 
-        shieldText.text = magic != null ? "ЩИТ  " + magic.ShieldStatus : "ЩИТ";
+        shieldText.text = magic != null && magic.IsShieldActive ? "ЩИТ АКТИВЕН" :
+            (magic != null ? magic.ShieldStatus : string.Empty);
     }
 }
