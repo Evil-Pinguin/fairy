@@ -55,6 +55,30 @@ internal static class FayaUIFactory
         return rect;
     }
 
+    public static CelestialGradientGraphic CreateGradientOverlay(
+        RectTransform parent,
+        Color topColor,
+        Color bottomColor)
+    {
+        GameObject gradientObject = new GameObject("Celestial Gradient", typeof(RectTransform), typeof(CelestialGradientGraphic));
+        gradientObject.layer = parent.gameObject.layer;
+        gradientObject.transform.SetParent(parent, false);
+
+        RectTransform rect = gradientObject.GetComponent<RectTransform>();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = Vector2.zero;
+
+        CelestialGradientGraphic gradient = gradientObject.GetComponent<CelestialGradientGraphic>();
+        gradient.TopColor = topColor;
+        gradient.BottomColor = bottomColor;
+        gradient.raycastTarget = false;
+        rect.SetAsFirstSibling();
+        return gradient;
+    }
+
     public static Text CreateText(
         string name,
         Transform parent,
