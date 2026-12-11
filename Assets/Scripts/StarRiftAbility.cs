@@ -59,7 +59,7 @@ public sealed class StarRiftAbility : MonoBehaviour
         player.SetMagicCastPose(0.85f, 0f);
         CreateChargeBurst();
         if (battleCamera == null) battleCamera = FindObjectOfType<ThirdPersonCamera>();
-        if (battleCamera != null) battleCamera.AddImpactZoom(0.9f, 0.42f);
+        if (battleCamera != null) battleCamera.AddImpactZoom(0.35f, 0.42f);
 
         float elapsed = 0f;
         while (elapsed < chargeDuration)
@@ -76,7 +76,7 @@ public sealed class StarRiftAbility : MonoBehaviour
 
         if (battleCamera != null)
         {
-            battleCamera.AddImpactZoom(0.45f, 0.24f);
+            battleCamera.AddImpactZoom(0.95f, 0.24f);
             battleCamera.AddCameraShake(0.24f, 0.22f);
         }
         CombatTimeEffects.RequestHitStop(this, 0.075f, 0.055f, 0.04f);
@@ -106,8 +106,8 @@ public sealed class StarRiftAbility : MonoBehaviour
             CombatHealth targetHealth = hit.GetComponentInParent<CombatHealth>();
             if (targetHealth == null || !targetHealth.IsAlive || hitTargets.Contains(targetHealth)) continue;
 
-            EnemyAgent enemy = targetHealth.GetComponent<EnemyAgent>();
-            DarkFayaAgent darkBoss = targetHealth.GetComponent<DarkFayaAgent>();
+            EnemyAgent enemy = targetHealth.GetComponentInParent<EnemyAgent>();
+            DarkFayaAgent darkBoss = targetHealth.GetComponentInParent<DarkFayaAgent>();
             if (enemy == null && darkBoss == null) continue;
 
             Vector3 toTarget = targetHealth.transform.position - transform.position;
