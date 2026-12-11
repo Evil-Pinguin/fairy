@@ -35,6 +35,8 @@ public sealed class AbilitySlotUI : MonoBehaviour
         RectTransform panel = FayaUIFactory.CreatePanel("Celestial Ability Bar", parent,
             Vector2.one, Vector2.one, Vector2.one, new Vector2(-34f, 30f), new Vector2(444f, 94f), Navy);
         group = panel.gameObject.AddComponent<CanvasGroup>();
+        FayaUIFactory.CreateGradientOverlay(panel,
+            new Color(0.2f, 0.28f, 0.48f, 0.34f), new Color(0.04f, 0.08f, 0.17f, 0.52f));
         RectTransform topLine = FayaUIFactory.CreatePanel("Ability Bar Silver Line", panel,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
             Vector2.zero, new Vector2(-20f, 1f), new Color(0.82f, 0.84f, 0.92f, 0.52f));
