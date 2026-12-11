@@ -405,6 +405,18 @@ public sealed class DarkFayaEncounter : MonoBehaviour
             yield break;
         }
 
+        // Do not let the encounter cutscene take camera control while FAYA is transforming.
+        // The encounter may have started before the player pressed T, so the initial trigger
+        // guard alone is not sufficient.
+        while (fairyTransformation != null && fairyTransformation.IsPlaying && CanContinueStory())
+        {
+            yield return null;
+        }
+        if (!CanContinueStory())
+        {
+            yield break;
+        }
+
         yield return PlayRevealCutscene();
         if (!CanContinueStory())
         {
