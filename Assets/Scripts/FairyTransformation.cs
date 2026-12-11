@@ -243,6 +243,7 @@ public sealed class FairyTransformation : MonoBehaviour
         }
         if (characterController != null) characterController.enabled = controllerWasEnabled;
         if (player != null) player.enabled = playerWasEnabled;
+        if (player != null) player.SetCinematicInvulnerable(false);
         if (fairyMagic != null) fairyMagic.enabled = magicWasEnabled;
         isPlaying = false;
     }
@@ -303,6 +304,7 @@ public sealed class FairyTransformation : MonoBehaviour
     {
         isPlaying = true;
         hasTransformed = true;
+        if (player != null) player.SetCinematicInvulnerable(true);
 
         Vector3 startingPosition = transform.position;
         float startingGroundY = startingPosition.y;
@@ -966,6 +968,12 @@ public sealed class FairyTransformation : MonoBehaviour
         material.EnableKeyword("_ALPHABLEND_ON");
         material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
         material.renderQueue = 3000;
+    }
+
+    private void OnDisable()
+    {
+        if (player != null) player.SetCinematicInvulnerable(false);
+        isPlaying = false;
     }
 
     private void OnDestroy()
