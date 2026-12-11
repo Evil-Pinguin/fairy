@@ -273,8 +273,11 @@ public sealed class FairyTransformation : MonoBehaviour
             return;
         }
 
+        // Only block transformation while DARK FAYA owns the camera for her reveal cutscene.
+        // IsEncounterStarted stays true after the player leaves the corrupted area, so it must
+        // not be used as a permanent transformation lock.
         DarkFayaEncounter encounter = FindObjectOfType<DarkFayaEncounter>();
-        if (encounter != null && encounter.IsEncounterStarted)
+        if (encounter != null && encounter.IsCutscenePlaying)
         {
             return;
         }
