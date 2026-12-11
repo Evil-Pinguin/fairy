@@ -20,7 +20,6 @@ public sealed class FairyDomain : MonoBehaviour
     private float expiresAt;
     private float resonance;
     private float resonanceSurgeExpiresAt;
-    private Vector3 resonanceSurgePosition;
     private Material domeMaterial;
     private Material runeMaterial;
     private Material accentMaterial;
@@ -69,7 +68,6 @@ public sealed class FairyDomain : MonoBehaviour
         {
             activeDomain.resonance = 0f;
             activeDomain.resonanceSurgeExpiresAt = Time.time + 5.5f;
-            activeDomain.resonanceSurgePosition = position;
             activeDomain.EmitResonanceSurge(position);
         }
     }
@@ -425,32 +423,51 @@ public sealed class FairyDomain : MonoBehaviour
     private void EmitResonanceSurge(Vector3 position)
     {
         EmitAttackPulse(position, 5);
-        GameObject burst = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        burst.name = "Eden Absolute Resonance Bloom";
-        burst.transform.position = position + Vector3.up * 0.8f;
-        burst.transform.localScale = Vector3.one * 0.35f;
-        RemoveCollider(burst);
-        Renderer renderer = burst.GetComponent<Renderer>();
-        Material bloomMaterial = new Material(accentMaterial);
-        renderer.sharedMaterial = bloomMaterial;
-        StartCoroutine(ExpandResonanceBloom(burst, bloomMaterial));
+        for (int ringIndex = 0; ringIndex < 3; ringIndex++)
+        {
+            GameObject ringObject = new GameObject("Eden Absolute Resonance Ring");
+            ringObject.transform.position = position + Vector3.up * (0.20f + ringIndex * 0.08f);
+            LineRenderer ring = ringObject.AddComponent<LineRenderer>();
+            ring.useWorldSpace = false;
+            ring.loop = true;
+            ring.positionCount = 96;
+            ring.startWidth = 0.12f - ringIndex * 0.018f;
+            ring.endWidth = ring.startWidth;
+            ring.sharedMaterial = new Material(accentMaterial);
+            ring.numCapVertices = 4;
+            for (int i = 0; i < ring.positionCount; i++)
+            {
+                float angle = i * Mathf.PI * 2f / ring.positionCount;
+                ring.SetPosition(i, new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)));
+            }
+            StartCoroutine(ExpandResonanceRing(ringObject, ring, ringIndex));
+        }
     }
 
-    private IEnumerator ExpandResonanceBloom(GameObject bloom, Material material)
+    private IEnumerator ExpandResonanceRing(GameObject ringObject, LineRenderer ring, int ringIndex)
     {
+        float delay = ringIndex * 0.09f;
+        if (delay > 0f) yield return new WaitForSeconds(delay);
         float elapsed = 0f;
-        while (elapsed < 0.75f && bloom != null)
+        float duration = 0.72f;
+        float endRadius = radius * (1.05f + ringIndex * 0.12f);
+        while (elapsed < duration && ringObject != null)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / 0.75f);
-            bloom.transform.localScale = Vector3.one * Mathf.Lerp(0.35f, radius * 1.4f, t);
-            Color color = material.color;
-            color.a = 1f - t;
-            material.color = color;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float eased = 1f - Mathf.Pow(1f - t, 2f);
+            ringObject.transform.localScale = Vector3.one * Mathf.Lerp(0.45f, endRadius, eased);
+            Color color = Color.Lerp(Color.white, new Color(1f, 0.78f, 0.42f, 0f), t);
+            ring.startColor = color;
+            ring.endColor = color;
             yield return null;
         }
-        if (bloom != null) Destroy(bloom);
-        if (material != null) Destroy(material);
+        if (ringObject != null)
+        {
+            Material material = ring.sharedMaterial;
+            Destroy(ringObject);
+            if (material != null) Destroy(material);
+        }
     }
 
     private void EmitAttackPulse(Vector3 position, int stage)
