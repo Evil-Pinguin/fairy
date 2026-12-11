@@ -25,7 +25,10 @@ public sealed class FairyDomain : MonoBehaviour
     private Material accentMaterial;
     private Light domainLight;
     private Transform visualRoot;
-    private Transform crownRoot;
+    private Transform starRoot;
+    private Transform boundaryRoot;
+    private ParticleSystem boundaryMotes;
+    private ParticleSystem fallingStars;
 
     public static bool IsActive => activeDomain != null;
     public static float ResonanceNormalized => activeDomain != null ? Mathf.Clamp01(activeDomain.resonance / 100f) : 0f;
@@ -120,11 +123,36 @@ public sealed class FairyDomain : MonoBehaviour
         if (domainLight != null)
             domainLight.intensity = 1.25f + pulse * 0.55f;
         bool surgeActive = resonanceSurgeExpiresAt > Time.time;
-        if (crownRoot != null)
+        if (starRoot != null)
         {
-            crownRoot.Rotate(Vector3.up, (surgeActive ? 72f : 10f) * Time.deltaTime, Space.Self);
-            float crownPulse = surgeActive ? 1.10f + 0.10f * Mathf.Sin(Time.time * 14f) : 1f;
-            crownRoot.localScale = Vector3.one * crownPulse;
+            starRoot.Rotate(Vector3.up, (surgeActive ? 58f : 12f) * Time.deltaTime, Space.Self);
+            float starPulse = surgeActive ? 1.12f + 0.12f * Mathf.Sin(Time.time * 15f) : 1f;
+            starRoot.localScale = Vector3.one * starPulse;
+        }
+        if (boundaryRoot != null)
+        {
+            float boundaryScale = surgeActive ? 1f : 0.78f;
+            float current = boundaryRoot.localScale.x;
+            float next = Mathf.MoveTowards(current, boundaryScale, Time.deltaTime * (surgeActive ? 1.4f : 1.8f));
+            boundaryRoot.localScale = Vector3.one * next;
+        }
+        if (boundaryMotes != null)
+        {
+            var emission = boundaryMotes.emission;
+            emission.rateOverTime = surgeActive ? 125f : 48f;
+            var main = boundaryMotes.main;
+            main.startSpeed = surgeActive
+                ? new ParticleSystem.MinMaxCurve(0.25f, 0.85f)
+                : new ParticleSystem.MinMaxCurve(0.08f, 0.34f);
+        }
+        if (fallingStars != null)
+        {
+            var emission = fallingStars.emission;
+            emission.rateOverTime = surgeActive ? 42f : 0f;
+            if (surgeActive && !fallingStars.isPlaying)
+                fallingStars.Play(true);
+            else if (!surgeActive && fallingStars.isPlaying)
+                fallingStars.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
         if (surgeActive && domainLight != null)
             domainLight.intensity = 2.4f + Mathf.Sin(Time.time * 16f) * 0.45f;
@@ -161,17 +189,22 @@ public sealed class FairyDomain : MonoBehaviour
 
         CreateDome();
         CreateGroundSigil();
-        CreateCrown();
-        CreatePerimeterPillars();
+        CreateCelestialStar();
+        CreateBoundaryParticles();
         CreateCelestialLight();
         CreateStars();
+        CreateFallingStars();
     }
 
     private void CreateDome()
     {
+        boundaryRoot = new GameObject("Eden Compact Boundary").transform;
+        boundaryRoot.SetParent(visualRoot, false);
+        boundaryRoot.localScale = Vector3.one * 0.78f;
+
         GameObject dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         dome.name = "Eden Translucent Celestial Canopy";
-        dome.transform.SetParent(visualRoot, false);
+        dome.transform.SetParent(boundaryRoot, false);
         dome.transform.localPosition = Vector3.up * 0.25f;
         dome.transform.localScale = Vector3.one * radius * 2f;
         RemoveCollider(dome);
@@ -190,7 +223,7 @@ public sealed class FairyDomain : MonoBehaviour
                     0.25f + Mathf.Cos(phi) * radius,
                     Mathf.Sin(angle) * Mathf.Sin(phi) * radius);
             }
-            CreateLine("Eden Canopy Meridian", points, 0.025f, runeMaterial, false, visualRoot);
+            CreateLine("Eden Canopy Meridian", points, 0.025f, runeMaterial, false, boundaryRoot);
         }
 
         float[] latitudeHeights = { -0.42f, -0.12f, 0.18f, 0.48f };
@@ -198,7 +231,7 @@ public sealed class FairyDomain : MonoBehaviour
         {
             float y = latitudeHeights[i] * radius;
             float ringRadius = Mathf.Sqrt(Mathf.Max(0f, radius * radius - y * y));
-            CreateHorizontalRing("Eden Canopy Latitude", ringRadius, 0.018f, runeMaterial, y + 0.25f);
+            CreateHorizontalRing("Eden Canopy Latitude", ringRadius, 0.018f, runeMaterial, y + 0.25f, boundaryRoot);
         }
     }
 
@@ -239,78 +272,81 @@ public sealed class FairyDomain : MonoBehaviour
         CreateLine("Eden Central Eight Point Star", starPoints, 0.07f, accentMaterial, false, visualRoot);
     }
 
-    private void CreateCrown()
+    private void CreateCelestialStar()
     {
-        crownRoot = new GameObject("Eden Crown of Creation").transform;
-        crownRoot.SetParent(visualRoot, false);
-        crownRoot.localPosition = Vector3.up * 3.5f;
+        starRoot = new GameObject("Eden Celestial Eight Point Star").transform;
+        starRoot.SetParent(visualRoot, false);
+        starRoot.localPosition = Vector3.up * 3.65f;
 
-        const int points = 12;
-        float crownRadius = 1.45f;
-        Vector3[] lowerRing = new Vector3[points + 1];
-        Vector3[] upperRing = new Vector3[points + 1];
-        for (int i = 0; i < points; i++)
+        const int pointCount = 16;
+        Vector3[] starOutline = new Vector3[pointCount + 1];
+        for (int i = 0; i < pointCount; i++)
         {
-            float angle = i * Mathf.PI * 2f / points;
-            lowerRing[i] = new Vector3(Mathf.Cos(angle) * crownRadius, 0f, Mathf.Sin(angle) * crownRadius);
-            upperRing[i] = new Vector3(Mathf.Cos(angle) * crownRadius * 0.78f, 0.42f,
-                Mathf.Sin(angle) * crownRadius * 0.78f);
+            float angle = i * Mathf.PI * 2f / pointCount;
+            float pointRadius = (i % 2 == 0 ? 1.75f : 0.48f);
+            starOutline[i] = new Vector3(Mathf.Cos(angle) * pointRadius,
+                (i % 2 == 0 ? 0.10f : 0f), Mathf.Sin(angle) * pointRadius);
         }
-        lowerRing[points] = lowerRing[0];
-        upperRing[points] = upperRing[0];
-        CreateLine("Eden Crown Lower Halo", lowerRing, 0.075f, accentMaterial, false, crownRoot);
-        CreateLine("Eden Crown Upper Halo", upperRing, 0.045f, runeMaterial, false, crownRoot);
+        starOutline[pointCount] = starOutline[0];
+        CreateLine("Eden Star Outer Radiance", starOutline, 0.075f, accentMaterial, false, starRoot);
 
-        for (int i = 0; i < points; i++)
+        Vector3[] innerStar = new Vector3[pointCount + 1];
+        for (int i = 0; i < pointCount; i++)
         {
-            float angle = i * Mathf.PI * 2f / points;
-            float spikeHeight = (i % 2 == 0 ? 1.25f : 0.72f);
-            Vector3 basePoint = lowerRing[i];
-            Vector3 tip = new Vector3(Mathf.Cos(angle) * crownRadius * 0.88f, spikeHeight,
-                Mathf.Sin(angle) * crownRadius * 0.88f);
-            Vector3 nextBase = lowerRing[i + 1];
-            CreateLine("Eden Crown Spire", new[] { basePoint, tip, nextBase }, 0.055f,
-                i % 3 == 0 ? accentMaterial : runeMaterial, false, crownRoot);
+            float angle = i * Mathf.PI * 2f / pointCount + Mathf.PI / pointCount;
+            float pointRadius = (i % 2 == 0 ? 1.08f : 0.32f);
+            innerStar[i] = new Vector3(Mathf.Cos(angle) * pointRadius, 0.06f,
+                Mathf.Sin(angle) * pointRadius);
         }
+        innerStar[pointCount] = innerStar[0];
+        CreateLine("Eden Star Inner Geometry", innerStar, 0.045f, runeMaterial, false, starRoot);
 
-        GameObject core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        core.name = "Eden Crown Heart";
-        core.transform.SetParent(crownRoot, false);
-        core.transform.localPosition = Vector3.up * 0.58f;
-        core.transform.localScale = Vector3.one * 0.28f;
-        RemoveCollider(core);
-        core.GetComponent<Renderer>().sharedMaterial = accentMaterial;
-    }
-
-    private void CreatePerimeterPillars()
-    {
         for (int i = 0; i < 8; i++)
         {
             float angle = i * Mathf.PI * 2f / 8f;
-            Vector3 position = new Vector3(Mathf.Cos(angle) * radius * 0.82f, 0f,
-                Mathf.Sin(angle) * radius * 0.82f);
-
-            GameObject pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            pillar.name = "Eden Celestial Obelisk";
-            pillar.transform.SetParent(visualRoot, false);
-            pillar.transform.localPosition = position + Vector3.up * 1.65f;
-            pillar.transform.localScale = new Vector3(0.12f, 1.65f, 0.12f);
-            RemoveCollider(pillar);
-            pillar.GetComponent<Renderer>().sharedMaterial = runeMaterial;
-
-            GameObject crystal = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            crystal.name = "Eden Obelisk Star";
-            crystal.transform.SetParent(visualRoot, false);
-            crystal.transform.localPosition = position + Vector3.up * 3.45f;
-            crystal.transform.localScale = new Vector3(0.28f, 0.58f, 0.28f);
-            crystal.transform.localRotation = Quaternion.Euler(0f, i * 22.5f, 45f);
-            RemoveCollider(crystal);
-            crystal.GetComponent<Renderer>().sharedMaterial = accentMaterial;
-
-            Vector3 beamTop = position + Vector3.up * 5.2f;
-            CreateLine("Eden Obelisk Light Beam",
-                new[] { position + Vector3.up * 3.5f, beamTop }, 0.035f, runeMaterial, false, visualRoot);
+            Vector3 tip = new Vector3(Mathf.Cos(angle) * 2.15f, 0.02f,
+                Mathf.Sin(angle) * 2.15f);
+            CreateLine("Eden Star Radial Ray", new[] { Vector3.zero, tip },
+                0.035f, i % 2 == 0 ? accentMaterial : runeMaterial, false, starRoot);
         }
+
+        GameObject heart = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        heart.name = "Eden Star Heart";
+        heart.transform.SetParent(starRoot, false);
+        heart.transform.localScale = Vector3.one * 0.34f;
+        RemoveCollider(heart);
+        heart.GetComponent<Renderer>().sharedMaterial = accentMaterial;
+    }
+
+    private void CreateBoundaryParticles()
+    {
+        GameObject motesObject = new GameObject("Eden Perimeter Arcane Motes");
+        motesObject.transform.SetParent(visualRoot, false);
+        motesObject.transform.localPosition = Vector3.up * 0.25f;
+        boundaryMotes = motesObject.AddComponent<ParticleSystem>();
+        var main = boundaryMotes.main;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.8f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.34f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.15f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.52f, 0.78f, 1f, 0.82f), new Color(1f, 0.82f, 0.58f, 0.95f));
+        main.maxParticles = 320;
+        var emission = boundaryMotes.emission;
+        emission.rateOverTime = 48f;
+        var shape = boundaryMotes.shape;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = radius * 0.78f;
+        shape.radiusThickness = 0.08f;
+        var velocity = boundaryMotes.velocityOverLifetime;
+        velocity.enabled = true;
+        velocity.x = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
+        velocity.y = new ParticleSystem.MinMaxCurve(0.12f, 0.75f);
+        velocity.z = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
+        var renderer = boundaryMotes.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = runeMaterial;
+        boundaryMotes.Play();
     }
 
     private void CreateCelestialLight()
@@ -367,6 +403,39 @@ public sealed class FairyDomain : MonoBehaviour
         }
     }
 
+    private void CreateFallingStars()
+    {
+        GameObject rainObject = new GameObject("Eden Absolute Resonance Falling Stars");
+        rainObject.transform.SetParent(visualRoot, false);
+        rainObject.transform.localPosition = Vector3.up * (radius * 0.92f);
+        fallingStars = rainObject.AddComponent<ParticleSystem>();
+        var main = fallingStars.main;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.55f);
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.12f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.75f, 0.88f, 1f, 1f), new Color(1f, 0.78f, 0.48f, 1f));
+        main.maxParticles = 180;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        var emission = fallingStars.emission;
+        emission.rateOverTime = 0f;
+        var shape = fallingStars.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(radius * 1.8f, 0.15f, radius * 1.8f);
+        var velocity = fallingStars.velocityOverLifetime;
+        velocity.enabled = true;
+        velocity.x = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
+        velocity.y = new ParticleSystem.MinMaxCurve(-10f, -7f);
+        velocity.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
+        var renderer = fallingStars.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.StretchedBillboard;
+        renderer.lengthScale = 3.2f;
+        renderer.velocityScale = 0.15f;
+        renderer.sharedMaterial = accentMaterial;
+        fallingStars.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
+
     private IEnumerator RevealVisuals()
     {
         visualRoot.localScale = Vector3.one * 0.015f;
@@ -383,10 +452,10 @@ public sealed class FairyDomain : MonoBehaviour
         if (visualRoot != null) visualRoot.localScale = Vector3.one;
     }
 
-    private void CreateHorizontalRing(string objectName, float ringRadius, float width, Material material, float y)
+    private void CreateHorizontalRing(string objectName, float ringRadius, float width, Material material, float y, Transform parent = null)
     {
         GameObject ringObject = new GameObject(objectName);
-        ringObject.transform.SetParent(visualRoot, false);
+        ringObject.transform.SetParent(parent != null ? parent : visualRoot, false);
         ringObject.transform.localPosition = Vector3.up * y;
         LineRenderer line = ringObject.AddComponent<LineRenderer>();
         line.useWorldSpace = false;
