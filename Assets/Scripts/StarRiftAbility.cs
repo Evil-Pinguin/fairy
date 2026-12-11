@@ -15,8 +15,14 @@ public sealed class StarRiftAbility : MonoBehaviour
     [SerializeField, Range(0.1f, 1f)] private float chargeDuration = 0.22f;
     [SerializeField, Range(0.1f, 1f)] private float impactDuration = 0.48f;
 
+    [Header("Homing")]
+    [SerializeField, Min(1f)] private float autoAimRange = 32f;
+    [SerializeField, Range(5f, 85f)] private float autoAimAngle = 62f;
+    [SerializeField, Min(30f)] private float homingTurnSpeed = 540f;
+
     private Player player;
     private ThirdPersonCamera battleCamera;
+    private TargetLockOn targetLockOn;
     private float nextReadyTime;
     private bool isPlaying;
     private readonly HashSet<CombatHealth> hitTargets = new HashSet<CombatHealth>();
@@ -30,6 +36,7 @@ public sealed class StarRiftAbility : MonoBehaviour
     {
         player = GetComponent<Player>();
         battleCamera = FindObjectOfType<ThirdPersonCamera>();
+        targetLockOn = GetComponent<TargetLockOn>();
     }
 
     public bool TryActivate(Vector3 requestedDirection)
@@ -43,17 +50,30 @@ public sealed class StarRiftAbility : MonoBehaviour
         if (health != null && !health.IsAlive) return false;
 
         Vector3 direction = Vector3.ProjectOnPlane(requestedDirection, Vector3.up);
+        if (direction.sqrMagnitude < 0.001f)
+        {
+            Camera aimCamera = Camera.main;
+            direction = aimCamera != null ? Vector3.ProjectOnPlane(aimCamera.transform.forward, Vector3.up) : transform.forward;
+        }
         if (direction.sqrMagnitude < 0.001f) direction = transform.forward;
         direction.Normalize();
+
+        Transform homingTarget = FindHomingTarget(direction);
+        if (homingTarget != null)
+        {
+            Vector3 toTarget = GetTargetFocusPoint(homingTarget) - transform.position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude > 0.001f) direction = toTarget.normalized;
+        }
         transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
 
         nextReadyTime = Time.time + cooldown;
         hitTargets.Clear();
-        StartCoroutine(PlayStarRift(direction));
+        StartCoroutine(PlayStarRift(direction, homingTarget));
         return true;
     }
 
-    private IEnumerator PlayStarRift(Vector3 direction)
+    private IEnumerator PlayStarRift(Vector3 direction, Transform homingTarget)
     {
         isPlaying = true;
         player.SetMagicCastPose(0.85f, 0f);
@@ -65,12 +85,27 @@ public sealed class StarRiftAbility : MonoBehaviour
         while (elapsed < chargeDuration)
         {
             elapsed += Time.unscaledDeltaTime;
+            if (homingTarget != null && homingTarget.gameObject.activeInHierarchy &&
+                (targetLockOn == null || targetLockOn.IsValidMagicAimTarget(homingTarget)))
+            {
+                Vector3 toTarget = GetTargetFocusPoint(homingTarget) - transform.position;
+                toTarget.y = 0f;
+                if (toTarget.sqrMagnitude > 0.001f)
+                {
+                    Vector3 desired = toTarget.normalized;
+                    direction = Vector3.RotateTowards(direction, desired,
+                        homingTurnSpeed * Mathf.Deg2Rad * Time.unscaledDeltaTime, 0f).normalized;
+                    transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
+                }
+            }
             player.SetMagicCastPose(1f, Mathf.Clamp01(elapsed / chargeDuration) * 0.18f);
             yield return null;
         }
 
         player.SetMagicCastPose(0.2f, 1f);
-        Vector3 impactCenter = transform.position + direction * 2.15f + Vector3.up * (player.IsFlying ? 1.0f : 0.35f);
+        Vector3 impactCenter = homingTarget != null && homingTarget.gameObject.activeInHierarchy
+            ? GetTargetImpactPoint(homingTarget)
+            : transform.position + direction * 2.15f + Vector3.up * (player.IsFlying ? 1.0f : 0.35f);
         ResolveImpact(impactCenter, direction);
         CreateStarImpact(impactCenter, direction);
 
@@ -92,6 +127,74 @@ public sealed class StarRiftAbility : MonoBehaviour
 
         player.SetMagicCastPose(0f, 0f);
         isPlaying = false;
+    }
+
+
+    private Transform FindHomingTarget(Vector3 attackDirection)
+    {
+        if (targetLockOn == null) targetLockOn = GetComponent<TargetLockOn>();
+        Camera aimCamera = Camera.main;
+        Vector3 viewDirection = aimCamera != null ? aimCamera.transform.forward : attackDirection;
+        if (viewDirection.sqrMagnitude < 0.001f) viewDirection = transform.forward;
+        viewDirection.Normalize();
+
+        Transform locked = targetLockOn != null ? targetLockOn.CurrentTargetTransform : null;
+        if (IsHomingCandidate(locked, viewDirection)) return locked;
+
+        Collider[] nearby = Physics.OverlapSphere(
+            transform.position, autoAimRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        Transform bestTarget = null;
+        float bestScore = float.PositiveInfinity;
+        HashSet<Transform> checkedTargets = new HashSet<Transform>();
+
+        for (int i = 0; i < nearby.Length; i++)
+        {
+            Collider candidateCollider = nearby[i];
+            if (candidateCollider == null) continue;
+
+            EnemyAgent enemy = candidateCollider.GetComponentInParent<EnemyAgent>();
+            DarkFayaAgent darkBoss = candidateCollider.GetComponentInParent<DarkFayaAgent>();
+            Transform candidate = enemy != null ? enemy.transform : (darkBoss != null ? darkBoss.transform : null);
+            if (candidate == null || !checkedTargets.Add(candidate) || !IsHomingCandidate(candidate, viewDirection))
+                continue;
+
+            Vector3 point = GetTargetFocusPoint(candidate);
+            float distance = Vector3.Distance(transform.position, point);
+            Vector3 cameraOrigin = aimCamera != null ? aimCamera.transform.position : transform.position;
+            float angle = Vector3.Angle(viewDirection, point - cameraOrigin);
+            float score = angle * 1.8f + distance * 0.22f;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestTarget = candidate;
+            }
+        }
+        return bestTarget;
+    }
+
+    private bool IsHomingCandidate(Transform candidate, Vector3 viewDirection)
+    {
+        if (candidate == null || !candidate.gameObject.activeInHierarchy ||
+            targetLockOn == null || !targetLockOn.IsValidMagicAimTarget(candidate))
+            return false;
+
+        Camera aimCamera = Camera.main;
+        Vector3 cameraOrigin = aimCamera != null ? aimCamera.transform.position : transform.position;
+        Vector3 fromCamera = GetTargetFocusPoint(candidate) - cameraOrigin;
+        float distance = Vector3.Distance(transform.position, GetTargetFocusPoint(candidate));
+        return distance <= autoAimRange && fromCamera.sqrMagnitude > 0.001f &&
+            Vector3.Angle(viewDirection, fromCamera) <= autoAimAngle;
+    }
+
+    private Vector3 GetTargetFocusPoint(Transform candidate)
+    {
+        return targetLockOn != null ? targetLockOn.GetMagicAimPoint(candidate) : candidate.position + Vector3.up;
+    }
+
+    private Vector3 GetTargetImpactPoint(Transform candidate)
+    {
+        Vector3 point = GetTargetFocusPoint(candidate);
+        return point - Vector3.up * (player.IsFlying ? 0.35f : 0.75f);
     }
 
     private void ResolveImpact(Vector3 center, Vector3 direction)
