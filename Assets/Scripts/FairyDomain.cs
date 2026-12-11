@@ -429,7 +429,7 @@ public sealed class FairyDomain : MonoBehaviour
         velocity.y = new ParticleSystem.MinMaxCurve(-10f, -7f);
         velocity.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
         var renderer = fallingStars.GetComponent<ParticleSystemRenderer>();
-        renderer.renderMode = ParticleSystemRenderMode.StretchedBillboard;
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
         renderer.lengthScale = 3.2f;
         renderer.velocityScale = 0.15f;
         renderer.sharedMaterial = accentMaterial;
