@@ -175,6 +175,8 @@ public sealed class Player : MonoBehaviour
     public bool IsDodging => isDodging;
     public bool IsDodgeReady => Time.time >= nextDodgeTime;
     public float DodgeCooldownRemaining => Mathf.Max(0f, nextDodgeTime - Time.time);
+    public bool IsParryReady => Time.time >= nextParryTime;
+    public float ParryCooldownRemaining => Mathf.Max(0f, nextParryTime - Time.time);
     public bool IsPerfectDodgeCounterActive => Time.unscaledTime < perfectDodgeCounterExpiresAt;
     public float PerfectDodgeCounterRemaining => Mathf.Max(0f, perfectDodgeCounterExpiresAt - Time.unscaledTime);
     public bool IsPerfectDodgeWindowActive => perfectDodgeWindowEndsAt > 0f &&
