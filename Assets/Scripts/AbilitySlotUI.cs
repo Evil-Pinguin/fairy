@@ -31,7 +31,7 @@ public sealed class AbilitySlotUI : MonoBehaviour
         starRift = player != null ? player.GetComponent<StarRiftAbility>() : null;
 
         RectTransform root = FayaUIFactory.CreatePanel("FAYA Minimal Ability Bar", parent,
-            Vector2.one, Vector2.one, Vector2.one, new Vector2(-34f, 34f), new Vector2(390f, 82f),
+            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-34f, 34f), new Vector2(390f, 82f),
             new Color(0.025f, 0.045f, 0.09f, 0.12f));
         root.GetComponent<Image>().color = new Color(0.025f, 0.045f, 0.09f, 0.12f);
         group = root.gameObject.AddComponent<CanvasGroup>();
@@ -45,9 +45,9 @@ public sealed class AbilitySlotUI : MonoBehaviour
             float x = 35f + i * 78f;
             RectTransform holder = FayaUIFactory.CreatePanel("Ability " + keys[i], root,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(x, 0f), new Vector2(62f, 62f), new Color(0.08f, 0.12f, 0.2f, 0.2f));
+                new Vector2(x, 0f), new Vector2(62f, 62f), new Color(0.08f, 0.12f, 0.2f, 0f));
             Image holderImage = holder.GetComponent<Image>();
-            holderImage.color = new Color(0.08f, 0.12f, 0.2f, 0.2f);
+            holderImage.color = new Color(0.08f, 0.12f, 0.2f, 0f);
 
             GameObject ringObject = new GameObject("Cooldown Ring " + keys[i], typeof(RectTransform), typeof(CelestialRingGraphic));
             ringObject.layer = holder.gameObject.layer;
