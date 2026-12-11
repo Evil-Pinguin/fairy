@@ -18,6 +18,9 @@ public sealed class FairyDomain : MonoBehaviour
     private readonly HashSet<CombatHealth> pulseHits = new HashSet<CombatHealth>();
     private readonly List<Transform> orbiters = new List<Transform>();
     private float expiresAt;
+    private float resonance;
+    private float resonanceSurgeExpiresAt;
+    private Vector3 resonanceSurgePosition;
     private Material domeMaterial;
     private Material runeMaterial;
     private Material accentMaterial;
@@ -26,6 +29,9 @@ public sealed class FairyDomain : MonoBehaviour
     private Transform crownRoot;
 
     public static bool IsActive => activeDomain != null;
+    public static float ResonanceNormalized => activeDomain != null ? Mathf.Clamp01(activeDomain.resonance / 100f) : 0f;
+    public static bool IsResonanceSurgeActive => activeDomain != null && activeDomain.resonanceSurgeExpiresAt > Time.time;
+    public static float ResonanceSurgeRemaining => activeDomain != null ? Mathf.Max(0f, activeDomain.resonanceSurgeExpiresAt - Time.time) : 0f;
     public float Remaining => Mathf.Max(0f, expiresAt - Time.time);
     public float Radius => radius;
 
@@ -37,18 +43,35 @@ public sealed class FairyDomain : MonoBehaviour
 
     public static float GetPlayerDamageMultiplier(Vector3 position)
     {
-        return activeDomain != null && activeDomain.Contains(position)
-            ? activeDomain.magicDamageMultiplier : 1f;
+        if (activeDomain == null || !activeDomain.Contains(position)) return 1f;
+        return activeDomain.magicDamageMultiplier * (activeDomain.resonanceSurgeExpiresAt > Time.time ? 1.25f : 1f);
     }
 
     public static float GetAttackCooldownMultiplier(Vector3 position)
     {
-        return activeDomain != null && activeDomain.Contains(position) ? 0.68f : 1f;
+        if (activeDomain == null || !activeDomain.Contains(position)) return 1f;
+        return activeDomain.resonanceSurgeExpiresAt > Time.time ? 0.48f : 0.68f;
     }
 
     public static float GetProjectileSpeedMultiplier(Vector3 position)
     {
-        return activeDomain != null && activeDomain.Contains(position) ? 1.35f : 1f;
+        if (activeDomain == null || !activeDomain.Contains(position)) return 1f;
+        return activeDomain.resonanceSurgeExpiresAt > Time.time ? 1.65f : 1.35f;
+    }
+
+    public static void AddResonance(float amount, Vector3 position)
+    {
+        if (activeDomain == null || !activeDomain.Contains(position) || amount <= 0f ||
+            activeDomain.resonanceSurgeExpiresAt > Time.time) return;
+
+        activeDomain.resonance = Mathf.Clamp(activeDomain.resonance + amount, 0f, 100f);
+        if (activeDomain.resonance >= 100f)
+        {
+            activeDomain.resonance = 0f;
+            activeDomain.resonanceSurgeExpiresAt = Time.time + 5.5f;
+            activeDomain.resonanceSurgePosition = position;
+            activeDomain.EmitResonanceSurge(position);
+        }
     }
 
     public static void TriggerAttackPulse(Vector3 position, int stage)
@@ -60,7 +83,10 @@ public sealed class FairyDomain : MonoBehaviour
     public static void TriggerParryPulse(Vector3 position)
     {
         if (activeDomain != null && activeDomain.Contains(position))
+        {
+            activeDomain.AddResonance(20f, position);
             activeDomain.EmitParryPulse(position);
+        }
     }
 
     public void Initialize(Vector3 center, float domainRadius, float domainDuration)
@@ -95,8 +121,15 @@ public sealed class FairyDomain : MonoBehaviour
             domeMaterial.SetColor("_Color", new Color(0.34f, 0.58f, 1f, 0.055f + pulse * 0.025f));
         if (domainLight != null)
             domainLight.intensity = 1.25f + pulse * 0.55f;
+        bool surgeActive = resonanceSurgeExpiresAt > Time.time;
         if (crownRoot != null)
-            crownRoot.Rotate(Vector3.up, 10f * Time.deltaTime, Space.Self);
+        {
+            crownRoot.Rotate(Vector3.up, (surgeActive ? 72f : 10f) * Time.deltaTime, Space.Self);
+            float crownPulse = surgeActive ? 1.10f + 0.10f * Mathf.Sin(Time.time * 14f) : 1f;
+            crownRoot.localScale = Vector3.one * crownPulse;
+        }
+        if (surgeActive && domainLight != null)
+            domainLight.intensity = 2.4f + Mathf.Sin(Time.time * 16f) * 0.45f;
 
         for (int i = 0; i < orbiters.Count; i++)
         {
@@ -387,6 +420,37 @@ public sealed class FairyDomain : MonoBehaviour
         line.sharedMaterial = material;
         line.numCapVertices = 2;
         line.SetPositions(points);
+    }
+
+    private void EmitResonanceSurge(Vector3 position)
+    {
+        EmitAttackPulse(position, 5);
+        GameObject burst = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        burst.name = "Eden Absolute Resonance Bloom";
+        burst.transform.position = position + Vector3.up * 0.8f;
+        burst.transform.localScale = Vector3.one * 0.35f;
+        RemoveCollider(burst);
+        Renderer renderer = burst.GetComponent<Renderer>();
+        Material bloomMaterial = new Material(accentMaterial);
+        renderer.sharedMaterial = bloomMaterial;
+        StartCoroutine(ExpandResonanceBloom(burst, bloomMaterial));
+    }
+
+    private IEnumerator ExpandResonanceBloom(GameObject bloom, Material material)
+    {
+        float elapsed = 0f;
+        while (elapsed < 0.75f && bloom != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / 0.75f);
+            bloom.transform.localScale = Vector3.one * Mathf.Lerp(0.35f, radius * 1.4f, t);
+            Color color = material.color;
+            color.a = 1f - t;
+            material.color = color;
+            yield return null;
+        }
+        if (bloom != null) Destroy(bloom);
+        if (material != null) Destroy(material);
     }
 
     private void EmitAttackPulse(Vector3 position, int stage)
