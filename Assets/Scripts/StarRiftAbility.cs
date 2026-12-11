@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System;
 using UnityEngine;
 
 /// <summary>
@@ -26,6 +27,8 @@ public sealed class StarRiftAbility : MonoBehaviour
     private float nextReadyTime;
     private bool isPlaying;
     private readonly HashSet<CombatHealth> hitTargets = new HashSet<CombatHealth>();
+
+    public event Action<StarRiftAbility> ImpactStarted;
 
     public float CooldownRemaining => Mathf.Max(0f, nextReadyTime - Time.time);
     public float CooldownNormalized => cooldown > 0f ? Mathf.Clamp01(CooldownRemaining / cooldown) : 0f;
@@ -107,6 +110,8 @@ public sealed class StarRiftAbility : MonoBehaviour
         Vector3 impactCenter = homingTarget != null && homingTarget.gameObject.activeInHierarchy
             ? GetTargetImpactPoint(homingTarget)
             : transform.position + direction * 2.15f + Vector3.up * (player.IsFlying ? 1.0f : 0.35f);
+        Action<StarRiftAbility> impactHandler = ImpactStarted;
+        if (impactHandler != null) impactHandler(this);
         ResolveImpact(impactCenter, direction);
         CreateStarImpact(impactCenter, direction);
 
