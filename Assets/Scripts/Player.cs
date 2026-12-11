@@ -199,6 +199,12 @@ public sealed class Player : MonoBehaviour
     public bool IsGrounded => controller != null && controller.isGrounded;
     public Transform VisualRoot => visualRoot;
 
+    public void SetCinematicInvulnerable(bool enabled)
+    {
+        if (combatHealth == null) combatHealth = GetComponent<CombatHealth>();
+        if (combatHealth != null) combatHealth.SetCinematicInvulnerable(enabled);
+    }
+
     public void SetUltimateCinematicLock(bool locked)
     {
         ultimateCinematicLock = locked;
