@@ -44,6 +44,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private Light chargeAuraLight;
     private float armPoseAmount;
     private float wingRevealAmount;
+    private float wingModelScale = 1f;
+    private float wingAnchorHeight = 1.31f;
     private int activeComboPoseStage;
 
     private readonly Color humanOutfitColor = new Color(0.12f, 0.15f, 0.21f, 1f);
@@ -216,6 +218,14 @@ public sealed class ProceduralHeroine : MonoBehaviour
             }
         }
 
+        // Imported rigs often have a tiny root scale (for example 0.01) and
+        // character dimensions far larger than Unity's procedural one-unit model.
+        // Derive wing placement and size from the actual skinned-mesh bounds.
+        Bounds localCharacterBounds = GetCharacterLocalBounds(importedRenderers);
+        float characterHeight = Mathf.Max(0.5f, localCharacterBounds.size.y);
+        wingModelScale = Mathf.Clamp(characterHeight * 0.48f, 0.5f, 120f);
+        wingAnchorHeight = localCharacterBounds.min.y + characterHeight * 0.72f;
+
         CreateImportedPalette();
         CreateWings();
         CreateChargeAura();
@@ -229,6 +239,39 @@ public sealed class ProceduralHeroine : MonoBehaviour
         {
             player.SetVisualRoot(visualRoot);
         }
+    }
+
+    private Bounds GetCharacterLocalBounds(Renderer[] renderers)
+    {
+        bool hasBounds = false;
+        Bounds combined = new Bounds(Vector3.zero, Vector3.zero);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (renderer == null) continue;
+            Bounds world = renderer.bounds;
+            Vector3 min = world.min;
+            Vector3 max = world.max;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 point = new Vector3(
+                    (corner & 1) == 0 ? min.x : max.x,
+                    (corner & 2) == 0 ? min.y : max.y,
+                    (corner & 4) == 0 ? min.z : max.z);
+                Vector3 local = visualRoot.InverseTransformPoint(point);
+                if (!hasBounds)
+                {
+                    combined = new Bounds(local, Vector3.zero);
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(local);
+                }
+            }
+        }
+
+        return hasBounds ? combined : new Bounds(new Vector3(0f, 1f, 0f), new Vector3(0.8f, 2f, 0.5f));
     }
 
     private void CreateImportedPalette()
@@ -475,8 +518,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
         GameObject wing = new GameObject(objectName);
         Transform wingTransform = wing.transform;
         wingTransform.SetParent(effectsRoot != null ? effectsRoot : visualRoot, false);
-        wingTransform.localPosition = new Vector3(side * 0.19f, 1.31f, -0.17f);
-        wingTransform.localScale = Vector3.one * 0.002f;
+        wingTransform.localPosition = new Vector3(side * wingModelScale * 0.12f, wingAnchorHeight, -wingModelScale * 0.10f);
+        wingTransform.localScale = Vector3.one * wingModelScale * 0.002f;
 
         Mesh mesh = BuildWingMesh(side);
         runtimeMeshes.Add(mesh);
@@ -926,7 +969,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     {
         wingRevealAmount = Mathf.Clamp01(amount);
         float reveal = Mathf.SmoothStep(0f, 1f, wingRevealAmount);
-        Vector3 scale = Vector3.one * Mathf.Lerp(0.002f, 1f, reveal);
+        Vector3 scale = Vector3.one * (wingModelScale * Mathf.Lerp(0.002f, 1f, reveal));
         if (leftWingRoot != null) leftWingRoot.localScale = scale;
         if (rightWingRoot != null) rightWingRoot.localScale = scale;
 
