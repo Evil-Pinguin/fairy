@@ -60,6 +60,7 @@ public sealed class CelestialEffects : MonoBehaviour
             health.Shielded += HandlePlayerShielded;
         }
         if (magic != null) magic.AbilityUsed += HandleAbilityUsed;
+        if (starRift != null) starRift.ImpactStarted += HandleStarRiftImpact;
     }
 
     private Image CreateEdge(Transform parent, string name, Vector2 min, Vector2 max, Vector2 pivot, Vector2 position, Vector2 size)
@@ -87,7 +88,11 @@ public sealed class CelestialEffects : MonoBehaviour
         }
         if (ultimate == null) ultimate = player.GetComponent<UltimateController>();
         if (transformation == null) transformation = player.GetComponent<FairyTransformation>();
-        if (starRift == null) starRift = player.GetComponent<StarRiftAbility>();
+        if (starRift == null)
+        {
+            starRift = player.GetComponent<StarRiftAbility>();
+            if (starRift != null) starRift.ImpactStarted += HandleStarRiftImpact;
+        }
 
         bool isUltimatePlaying = ultimate != null && ultimate.IsPlaying;
         bool isDomainActive = ultimate != null && ultimate.IsDomainActive;
@@ -101,7 +106,7 @@ public sealed class CelestialEffects : MonoBehaviour
         for (int i = 0; i < edges.Length; i++)
             edges[i].color = new Color(theme.r, theme.g, theme.b, 0.22f + pulse * (isDomainActive ? 0.36f : 0.18f));
 
-        if (starRift != null && starRift.IsPlaying && !wasStarRiftPlaying) flashStrength = 0.34f;
+        if (starRift != null && starRift.IsPlaying && !wasStarRiftPlaying) flashStrength = 0.1f;
         wasStarRiftPlaying = starRift != null && starRift.IsPlaying;
         float dodge = player.PerfectDodgeFeedbackStrength;
         flashStrength = Mathf.Max(flashStrength, dodge * 0.16f);
@@ -119,6 +124,11 @@ public sealed class CelestialEffects : MonoBehaviour
         flashStrength = Mathf.Max(flashStrength, 0.12f);
     }
 
+    private void HandleStarRiftImpact(StarRiftAbility source)
+    {
+        flashStrength = Mathf.Max(flashStrength, 0.42f);
+    }
+
     private void HandleAbilityUsed(FairyMagic source, string abilityName)
     {
         flashStrength = Mathf.Max(flashStrength, 0.2f);
@@ -132,5 +142,6 @@ public sealed class CelestialEffects : MonoBehaviour
             health.Shielded -= HandlePlayerShielded;
         }
         if (magic != null) magic.AbilityUsed -= HandleAbilityUsed;
+        if (starRift != null) starRift.ImpactStarted -= HandleStarRiftImpact;
     }
 }
