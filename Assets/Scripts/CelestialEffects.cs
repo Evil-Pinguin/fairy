@@ -16,6 +16,7 @@ public sealed class CelestialEffects : MonoBehaviour
     private Image wash;
     private Image flash;
     private Image[] edges;
+    private Image[] cornerMarks;
     private float flashStrength;
     private bool wasStarRiftPlaying;
     private bool initialized;
@@ -54,6 +55,12 @@ public sealed class CelestialEffects : MonoBehaviour
         edges[2] = CreateEdge(root, "Left Edge", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(1f, 0f), new Vector2(2f, 0f));
         edges[3] = CreateEdge(root, "Right Edge", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-1f, 0f), new Vector2(2f, 0f));
 
+        cornerMarks = new Image[4];
+        cornerMarks[0] = CreateCorner(root, "Upper Left Star", new Vector2(0f, 1f), new Vector2(22f, -22f));
+        cornerMarks[1] = CreateCorner(root, "Upper Right Star", new Vector2(1f, 1f), new Vector2(-22f, -22f));
+        cornerMarks[2] = CreateCorner(root, "Lower Left Star", new Vector2(0f, 0f), new Vector2(22f, 22f));
+        cornerMarks[3] = CreateCorner(root, "Lower Right Star", new Vector2(1f, 0f), new Vector2(-22f, 22f));
+
         if (health != null)
         {
             health.Damaged += HandlePlayerDamaged;
@@ -61,6 +68,14 @@ public sealed class CelestialEffects : MonoBehaviour
         }
         if (magic != null) magic.AbilityUsed += HandleAbilityUsed;
         if (starRift != null) starRift.ImpactStarted += HandleStarRiftImpact;
+    }
+
+    private Image CreateCorner(Transform parent, string name, Vector2 anchor, Vector2 position)
+    {
+        RectTransform rect = FayaUIFactory.CreatePanel(name, parent, anchor, anchor, new Vector2(0.5f, 0.5f),
+            position, new Vector2(9f, 9f), new Color(0.72f, 0.82f, 1f, 0.7f));
+        rect.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        return rect.GetComponent<Image>();
     }
 
     private Image CreateEdge(Transform parent, string name, Vector2 min, Vector2 max, Vector2 pivot, Vector2 position, Vector2 size)
@@ -102,9 +117,11 @@ public sealed class CelestialEffects : MonoBehaviour
 
         Color theme = player.IsAnnaFormActive || isTransforming ? Violet : Blue;
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (isDomainActive ? 4.8f : 2.1f));
-        wash.color = new Color(Navy.r, Navy.g, Navy.b, isDomainActive ? 0.075f : (isUltimatePlaying ? 0.11f : 0.035f));
+        wash.color = new Color(Navy.r, Navy.g, Navy.b, isDomainActive ? 0.12f : (isUltimatePlaying ? 0.14f : 0.035f));
         for (int i = 0; i < edges.Length; i++)
             edges[i].color = new Color(theme.r, theme.g, theme.b, 0.22f + pulse * (isDomainActive ? 0.36f : 0.18f));
+        for (int i = 0; i < cornerMarks.Length; i++)
+            cornerMarks[i].color = new Color(theme.r, theme.g, theme.b, 0.42f + pulse * 0.42f);
 
         if (starRift != null && starRift.IsPlaying && !wasStarRiftPlaying) flashStrength = 0.1f;
         wasStarRiftPlaying = starRift != null && starRift.IsPlaying;
