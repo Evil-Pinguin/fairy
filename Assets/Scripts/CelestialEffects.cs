@@ -11,6 +11,7 @@ public sealed class CelestialEffects : MonoBehaviour
     private FairyTransformation transformation;
     private StarRiftAbility starRift;
     private CombatHealth health;
+    private FairyMagic magic;
     private CanvasGroup group;
     private Image wash;
     private Image flash;
@@ -30,6 +31,7 @@ public sealed class CelestialEffects : MonoBehaviour
             transformation = player.GetComponent<FairyTransformation>();
             starRift = player.GetComponent<StarRiftAbility>();
             health = player.GetComponent<CombatHealth>();
+            magic = player.GetComponent<FairyMagic>();
         }
 
         RectTransform root = FayaUIFactory.CreatePanel("Celestial Screen Effects", parent,
@@ -57,6 +59,7 @@ public sealed class CelestialEffects : MonoBehaviour
             health.Damaged += HandlePlayerDamaged;
             health.Shielded += HandlePlayerShielded;
         }
+        if (magic != null) magic.AbilityUsed += HandleAbilityUsed;
     }
 
     private Image CreateEdge(Transform parent, string name, Vector2 min, Vector2 max, Vector2 pivot, Vector2 position, Vector2 size)
@@ -76,6 +79,11 @@ public sealed class CelestialEffects : MonoBehaviour
                 health.Damaged += HandlePlayerDamaged;
                 health.Shielded += HandlePlayerShielded;
             }
+        }
+        if (magic == null)
+        {
+            magic = player.GetComponent<FairyMagic>();
+            if (magic != null) magic.AbilityUsed += HandleAbilityUsed;
         }
         if (ultimate == null) ultimate = player.GetComponent<UltimateController>();
         if (transformation == null) transformation = player.GetComponent<FairyTransformation>();
@@ -111,6 +119,11 @@ public sealed class CelestialEffects : MonoBehaviour
         flashStrength = Mathf.Max(flashStrength, 0.12f);
     }
 
+    private void HandleAbilityUsed(FairyMagic source, string abilityName)
+    {
+        flashStrength = Mathf.Max(flashStrength, 0.2f);
+    }
+
     private void OnDestroy()
     {
         if (health != null)
@@ -118,5 +131,6 @@ public sealed class CelestialEffects : MonoBehaviour
             health.Damaged -= HandlePlayerDamaged;
             health.Shielded -= HandlePlayerShielded;
         }
+        if (magic != null) magic.AbilityUsed -= HandleAbilityUsed;
     }
 }
