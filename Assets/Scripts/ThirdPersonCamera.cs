@@ -31,6 +31,9 @@ public sealed class ThirdPersonCamera : MonoBehaviour
     private float shakeDuration;
     private float shakeMagnitude;
     private float shakeSeed;
+    private float impactZoomAmount;
+    private float impactZoomRemaining;
+    private float impactZoomDuration;
 
     public float Yaw => yaw;
     public float Pitch => pitch;
@@ -113,8 +116,25 @@ public sealed class ThirdPersonCamera : MonoBehaviour
         shakeSeed = Random.Range(0f, 1000f);
     }
 
+    public void AddImpactZoom(float amount, float duration)
+    {
+        if (amount <= 0f || duration <= 0f) return;
+        impactZoomAmount = Mathf.Max(impactZoomAmount, amount);
+        impactZoomRemaining = Mathf.Max(impactZoomRemaining, duration);
+        impactZoomDuration = Mathf.Max(impactZoomDuration, duration);
+    }
+
     private void LateUpdate()
     {
+        if (impactZoomRemaining > 0f)
+        {
+            impactZoomRemaining = Mathf.Max(0f, impactZoomRemaining - Time.unscaledDeltaTime);
+            if (impactZoomRemaining <= 0f)
+            {
+                impactZoomAmount = 0f;
+                impactZoomDuration = 0f;
+            }
+        }
         if (scriptedShotActive)
         {
             transform.position = Vector3.SmoothDamp(
@@ -156,7 +176,10 @@ public sealed class ThirdPersonCamera : MonoBehaviour
 
         Vector3 playerFocusPoint = target.position + pivotOffset;
         Vector3 focusPoint = playerFocusPoint;
-        float cameraDistance = distance;
+        float zoomProgress = impactZoomDuration > 0f
+            ? Mathf.Clamp01(impactZoomRemaining / impactZoomDuration)
+            : 0f;
+        float cameraDistance = Mathf.Max(minDistance, distance - impactZoomAmount * zoomProgress);
         if (lockOnTarget != null)
         {
             EnemyAgent enemyAgent = lockOnTarget.GetComponent<EnemyAgent>();
@@ -171,7 +194,7 @@ public sealed class ThirdPersonCamera : MonoBehaviour
             // Bias the pivot toward the enemy without losing the player from the frame.
             focusPoint = Vector3.Lerp(playerFocusPoint, targetFocusPoint, 0.34f);
             float framingDistance = Mathf.Clamp(minDistance + 1.4f + separation * 0.62f, minDistance, maxDistance);
-            cameraDistance = Mathf.Max(distance, framingDistance);
+            cameraDistance = Mathf.Max(minDistance, Mathf.Max(distance, framingDistance) - impactZoomAmount * zoomProgress);
         }
 
         Quaternion orbitRotation = Quaternion.Euler(pitch, yaw, 0f);
