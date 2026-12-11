@@ -17,6 +17,7 @@ public sealed class GameHUD : MonoBehaviour
     private CombatHealth playerHealth;
     private UltimateEnergy ultimateEnergy;
     private UltimateController ultimateController;
+    private StarRiftAbility starRiftAbility;
     private float battleOutcomeVisibleUntil;
     private Texture2D panelTexture;
     private Texture2D accentTexture;
@@ -47,6 +48,7 @@ public sealed class GameHUD : MonoBehaviour
             abilities = player.GetComponent<FairyMagic>();
             ultimateEnergy = player.GetComponent<UltimateEnergy>();
             ultimateController = player.GetComponent<UltimateController>();
+            starRiftAbility = player.GetComponent<StarRiftAbility>();
         }
 
         panelTexture = MakeTexture(new Color(0.035f, 0.065f, 0.085f, 0.88f));
@@ -62,6 +64,7 @@ public sealed class GameHUD : MonoBehaviour
             targetLockOn = player.GetComponent<TargetLockOn>();
             ultimateEnergy = player.GetComponent<UltimateEnergy>();
             ultimateController = player.GetComponent<UltimateController>();
+            starRiftAbility = player.GetComponent<StarRiftAbility>();
         }
         battleDirector = FindObjectOfType<BattleDirector>();
         darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
@@ -672,7 +675,11 @@ public sealed class GameHUD : MonoBehaviour
         DrawControlRow(rightPanel, rowStart + rowSpacing * 4f, "УДЕРЖАТЬ ЛКМ", chargeStatus);
         DrawControlRow(rightPanel, rowStart + rowSpacing * 5f, "КОМБО", "Starfall → Twin → Astral Nova");
         DrawControlRow(rightPanel, rowStart + rowSpacing * 6f, "R", "щит: 40 прочности, 8,5 с");
-        DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "ПРИЦЕЛ", "захват и помощь в наведении");
+        string starRiftStatus = starRiftAbility == null || starRiftAbility.IsReady
+            ? "Звёздный разлом · ГОТОВ"
+            : "перезарядка · " + starRiftAbility.CooldownRemaining.ToString("0.0") + "с";
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 7f, "E", starRiftStatus);
+        DrawControlRow(rightPanel, rowStart + rowSpacing * 8f, "LEFT ALT", "воздушный рывок");
     }
 
     private void DrawPanel(Rect rect)
