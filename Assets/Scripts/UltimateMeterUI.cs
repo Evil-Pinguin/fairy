@@ -44,6 +44,7 @@ public sealed class UltimateMeterUI : MonoBehaviour
         ringRect.anchoredPosition = new Vector2(0f, 5f);
         ringRect.sizeDelta = new Vector2(74f, 74f);
         ring = ringObject.GetComponent<CelestialRingGraphic>();
+        ring.raycastTarget = false;
         ring.Thickness = 4f;
 
         keyText = FayaUIFactory.CreateText("Ultimate Key", panel,
@@ -64,7 +65,11 @@ public sealed class UltimateMeterUI : MonoBehaviour
 
     public void SetVisible(bool visible)
     {
-        if (group != null) group.alpha = visible ? 1f : 0f;
+        if (group != null)
+        {
+            group.alpha = visible ? 1f : 0f;
+            group.blocksRaycasts = visible;
+        }
     }
 
     private void Update()
