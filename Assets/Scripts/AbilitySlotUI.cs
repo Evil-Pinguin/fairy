@@ -117,16 +117,16 @@ public sealed class AbilitySlotUI : MonoBehaviour
 
         bool dodgeReady = player.IsDodgeReady;
         SetSlot(2, player.IsDodging ? "РЫВОК" : (dodgeReady ? "ГОТОВО" : player.DodgeCooldownRemaining.ToString("0.0") + "с"),
-            dodgeReady ? 1f : 0.35f, dodgeReady || player.IsDodging);
+            dodgeReady ? 1f : 0f, dodgeReady || player.IsDodging);
 
         bool parryReady = player.IsParryReady;
         SetSlot(3, player.IsParrying ? "ОКНО" : (parryReady ? "ГОТОВО" : player.ParryCooldownRemaining.ToString("0.0") + "с"),
-            parryReady ? 1f : 0.25f, parryReady || player.IsParrying);
+            parryReady ? 1f : 0f, parryReady || player.IsParrying);
 
         bool shieldActive = magic != null && magic.IsShieldActive;
         bool shieldReady = magic == null || magic.IsShieldReady;
         SetSlot(4, shieldActive ? "АКТИВЕН" : (magic != null ? magic.ShieldStatus : (shieldReady ? "ГОТОВО" : "ЗАРЯД")),
-            shieldActive ? 1f : (shieldReady ? 1f : 0.25f), shieldActive || shieldReady);
+            shieldActive || shieldReady ? 1f : 0f, shieldActive || shieldReady);
 
         Color theme = player.IsAnnaFormActive ? Violet : Blue;
         for (int i = 0; i < slots.Length; i++)
