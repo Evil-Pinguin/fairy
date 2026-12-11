@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 public sealed class HealthBarUI : MonoBehaviour
 {
-    private static readonly Color Navy = new Color(16f / 255f, 27f / 255f, 53f / 255f, 0.76f);
+    private static readonly Color Navy = new Color(16f / 255f, 27f / 255f, 53f / 255f, 0.42f);
     private static readonly Color Blue = new Color(130f / 255f, 155f / 255f, 206f / 255f, 1f);
     private static readonly Color Violet = new Color(185f / 255f, 166f / 255f, 232f / 255f, 1f);
     private Player player;
@@ -28,7 +28,7 @@ public sealed class HealthBarUI : MonoBehaviour
         Image panelImage = panel.GetComponent<Image>();
         panelImage.color = Navy;
         FayaUIFactory.CreateGradientOverlay(panel,
-            new Color(0.22f, 0.31f, 0.52f, 0.38f), new Color(0.04f, 0.08f, 0.17f, 0.52f));
+            new Color(0.22f, 0.31f, 0.52f, 0.24f), new Color(0.04f, 0.08f, 0.17f, 0.34f));
 
         RectTransform edge = FayaUIFactory.CreatePanel("Silver Edge", panel,
             new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
