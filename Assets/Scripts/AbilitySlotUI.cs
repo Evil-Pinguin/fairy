@@ -82,6 +82,7 @@ public sealed class AbilitySlotUI : MonoBehaviour
                 ringRect.anchoredPosition = new Vector2(0f, 7f);
                 ringRect.sizeDelta = new Vector2(37f, 37f);
                 slot.ring = ringObject.GetComponent<CelestialRingGraphic>();
+                slot.ring.raycastTarget = false;
                 slot.ring.Thickness = 2.2f;
                 slot.ring.TrackColor = new Color(0.48f, 0.57f, 0.76f, 0.26f);
                 slot.ring.ProgressColor = new Color(0.72f, 0.66f, 0.96f, 1f);
@@ -94,7 +95,11 @@ public sealed class AbilitySlotUI : MonoBehaviour
     public void SetVisible(bool visible)
     {
         if (group != null) group.alpha = visible ? 1f : 0f;
-        if (group != null) group.interactable = visible;
+        if (group != null)
+        {
+            group.interactable = visible;
+            group.blocksRaycasts = visible;
+        }
     }
 
     private void Update()
