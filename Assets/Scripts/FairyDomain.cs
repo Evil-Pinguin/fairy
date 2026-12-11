@@ -82,7 +82,7 @@ public sealed class FairyDomain : MonoBehaviour
     {
         if (activeDomain != null && activeDomain.Contains(position))
         {
-            activeDomain.AddResonance(20f, position);
+            FairyDomain.AddResonance(20f, position);
             activeDomain.EmitParryPulse(position);
         }
     }
