@@ -59,6 +59,7 @@ public sealed class UltimateController : MonoBehaviour
         isPlaying = true;
         Vector3 center = player.transform.position;
         Quaternion originalRotation = player.transform.rotation;
+        player.SetCinematicInvulnerable(true);
         player.SetUltimateCinematicLock(true);
 
         if (gameCamera == null) gameCamera = FindObjectOfType<ThirdPersonCamera>();
@@ -122,12 +123,17 @@ public sealed class UltimateController : MonoBehaviour
         }
         player.transform.rotation = originalRotation;
         player.SetUltimateCinematicLock(false);
+        player.SetCinematicInvulnerable(false);
         isPlaying = false;
     }
 
     private void OnDisable()
     {
-        if (player != null) player.SetUltimateCinematicLock(false);
+        if (player != null)
+        {
+            player.SetUltimateCinematicLock(false);
+            player.SetCinematicInvulnerable(false);
+        }
         if (gameCamera != null) gameCamera.EndCutscene();
         isPlaying = false;
     }
