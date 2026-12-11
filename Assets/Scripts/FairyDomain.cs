@@ -181,9 +181,6 @@ public sealed class FairyDomain : MonoBehaviour
             else if (!surgeActive && fallingStars.isPlaying)
                 fallingStars.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
-        if (surgeActive && domainLight != null)
-            domainLight.intensity = 2.4f + Mathf.Sin(Time.time * 16f) * 0.45f;
-
         for (int i = 0; i < orbiters.Count; i++)
         {
             Transform orbiter = orbiters[i];
