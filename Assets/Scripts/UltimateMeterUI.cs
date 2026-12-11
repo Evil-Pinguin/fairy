@@ -33,6 +33,8 @@ public sealed class UltimateMeterUI : MonoBehaviour
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0f, 26f), new Vector2(124f, 112f), new Color(16f / 255f, 27f / 255f, 53f / 255f, 0.45f));
         group = panel.gameObject.AddComponent<CanvasGroup>();
+        FayaUIFactory.CreateGradientOverlay(panel,
+            new Color(0.25f, 0.31f, 0.52f, 0.28f), new Color(0.04f, 0.07f, 0.16f, 0.48f));
 
         GameObject ringObject = new GameObject("Eden Energy Ring", typeof(RectTransform), typeof(CelestialRingGraphic));
         ringObject.layer = panel.gameObject.layer;
