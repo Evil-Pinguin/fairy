@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6194b975bcbd4db698704bd05186bf7b, type: 3}
+  m_Name: AnnaLiveChicken
+  m_EditorClassIdentifier:
+  questId: anna_live_chicken
+  title: Курочка для науки
+  description: Найдите неподалёку живую курицу, подберите её и принесите Анне.
+  giverNpcId: anna
+  giverDisplayName: АННА
+  initialStatus: 1
+  objectives:
+  - objectiveId: find_live_chicken
+    description: Найти и подобрать живую курицу.
+    eventId: item.live_chicken.picked_up
+    eventSourceId: live_chicken
+    requiredObjectiveIds: []
+  - objectiveId: return_to_anna
+    description: Вернуться к Анне с живой курицей.
+    eventId: npc.conversation
+    eventSourceId: anna
+    requiredObjectiveIds:
+    - find_live_chicken
+  rewards: []
