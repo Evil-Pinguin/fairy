@@ -49,7 +49,7 @@ public sealed class ClimbingSystem : MonoBehaviour
 
     public bool TryBeginClimb()
     {
-        if (isClimbing || isMantling || controller == null || !controller.enabled)
+        if (isClimbing || isMantling || controller == null || !controller.enabled || stamina <= 0.1f)
             return false;
 
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
