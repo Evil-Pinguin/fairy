@@ -21,6 +21,7 @@ public sealed class TrueAwakening : MonoBehaviour
     private Player player;
     private FairyMagic magic;
     private ProceduralHeroine heroine;
+    private FairyTransformation baseTransformation;
     private ThirdPersonCamera cameraRig;
     private Camera viewCamera;
     private CharacterController characterController;
@@ -63,6 +64,7 @@ public sealed class TrueAwakening : MonoBehaviour
         player = GetComponent<Player>();
         magic = GetComponent<FairyMagic>();
         heroine = GetComponent<ProceduralHeroine>();
+        baseTransformation = GetComponent<FairyTransformation>();
         characterController = GetComponent<CharacterController>();
         cameraRig = FindObjectOfType<ThirdPersonCamera>();
         viewCamera = Camera.main;
@@ -75,7 +77,9 @@ public sealed class TrueAwakening : MonoBehaviour
         if (playing) return;
         if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
         {
-            if (Time.time >= nextAvailableAt && player != null && player.VisualRoot != null &&
+            if (Time.time >= nextAvailableAt && player != null && player.IsFairyFormActive &&
+                !player.IsAnnaFormActive && player.VisualRoot != null &&
+                (baseTransformation == null || !baseTransformation.IsPlaying) &&
                 (heroine == null || player.VisualRoot == heroine.VisualRoot))
             {
                 DarkFayaEncounter encounter = FindObjectOfType<DarkFayaEncounter>();
