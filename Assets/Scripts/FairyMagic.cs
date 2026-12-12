@@ -278,6 +278,7 @@ public sealed class FairyMagic : MonoBehaviour
 
     private void Update()
     {
+        if (trueAwakening == null) trueAwakening = GetComponent<TrueAwakening>();
         if (IsGameplayInputBlocked())
         {
             if (!gameplayInputWasBlocked)
@@ -1280,13 +1281,16 @@ public sealed class FairyMagic : MonoBehaviour
         for (int i = 0; i < visual.OrbitRings.Length; i++)
         {
             LineRenderer ring = visual.OrbitRings[i];
-            bool showRing = style == ProjectileStyle.AstralNova || style == ProjectileStyle.PrismLance;
+            bool showRing = (trueAwakening != null && trueAwakening.IsAwakened) ||
+                style == ProjectileStyle.AstralNova || style == ProjectileStyle.PrismLance;
             ring.enabled = showRing;
             if (!showRing)
             {
                 continue;
             }
-            ring.startWidth = i == 0 ? 0.026f : 0.016f;
+            ring.startWidth = trueAwakening != null && trueAwakening.IsAwakened
+                ? (i == 0 ? 0.042f : 0.026f)
+                : (i == 0 ? 0.026f : 0.016f);
             ring.endWidth = ring.startWidth * 0.72f;
             Color ringColor = i == 0 ? new Color(1f, 0.62f, 0.88f, 0.86f) :
                 new Color(0.72f, 0.53f, 1f, 0.72f);
