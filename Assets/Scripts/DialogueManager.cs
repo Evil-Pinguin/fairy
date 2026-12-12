@@ -12,6 +12,12 @@ public sealed class DialogueManager : MonoBehaviour
     [SerializeField] private string dialogueResourcePath = "Dialogues/TelimiaDialogue";
     [SerializeField, Min(0.5f)] private float defaultInteractionRadius = 2.6f;
 
+    [Header("Anna auto-binding")]
+    [SerializeField] private string annaObjectName = "Anna";
+    [SerializeField] private string annaNpcId = "anna";
+    [SerializeField] private string annaDisplayName = "АННА";
+    [SerializeField] private string annaDialogueResourcePath = "Dialogues/AnnaDialogue";
+
     [Header("Scene systems")]
     [SerializeField] private Player player;
     [SerializeField] private QuestManager questManager;
@@ -60,6 +66,10 @@ public sealed class DialogueManager : MonoBehaviour
     {
         CacheSceneSystems();
         BindTelimiaIfPresent();
+        BindAnnaIfPresent();
+        AnnaChickenQuest chickenQuest = GetComponent<AnnaChickenQuest>();
+        if (chickenQuest == null) chickenQuest = gameObject.AddComponent<AnnaChickenQuest>();
+        chickenQuest.Configure(questManager, player, FindSceneTransform(annaObjectName));
     }
 
     private void Update()
@@ -158,6 +168,34 @@ public sealed class DialogueManager : MonoBehaviour
         if (!interaction.IsConfigured)
         {
             interaction.Configure(npcId, npcDisplayName, defaultInteractionRadius, data);
+        }
+    }
+
+
+    private void BindAnnaIfPresent()
+    {
+        DialogueData data = Resources.Load<DialogueData>(annaDialogueResourcePath);
+        Transform npcRoot = FindSceneTransform(annaObjectName);
+        if (npcRoot == null)
+        {
+            Debug.LogWarning("Anna was not found in the loaded scene. Her dialogue will remain unavailable.", this);
+            return;
+        }
+        if (data == null)
+        {
+            Debug.LogError("Anna dialogue asset was not found at Resources/" + annaDialogueResourcePath + ".asset", this);
+            return;
+        }
+
+        NPCState state = npcRoot.GetComponent<NPCState>();
+        if (state == null) state = npcRoot.gameObject.AddComponent<NPCState>();
+        state.Configure(annaNpcId);
+
+        NPCInteraction interaction = npcRoot.GetComponent<NPCInteraction>();
+        if (interaction == null) interaction = npcRoot.gameObject.AddComponent<NPCInteraction>();
+        if (!interaction.IsConfigured)
+        {
+            interaction.Configure(annaNpcId, annaDisplayName, defaultInteractionRadius, data);
         }
     }
 
@@ -273,6 +311,12 @@ public sealed class DialogueManager : MonoBehaviour
         if (questManager != null)
         {
             questManager.ReportNpcConversation(npc.NpcId);
+        }
+        if (string.Equals(npc.NpcId, "anna", System.StringComparison.Ordinal) &&
+            questManager != null && questManager.GetStatus("anna_live_chicken") == QuestStatus.Completed)
+        {
+            AnnaChickenQuest chickenQuest = GetComponent<AnnaChickenQuest>();
+            if (chickenQuest != null) chickenQuest.DeliverChicken();
         }
 
         if (!dialogueActive || activeNpc != npc || activeNpc == null || !activeNpc.isActiveAndEnabled ||
@@ -536,6 +580,11 @@ public sealed class DialogueManager : MonoBehaviour
                     return false;
                 }
                 if (activeNpc.State != null) activeNpc.State.SetFlag("quest_accepted");
+                if (string.Equals(activeNpc.NpcId, "anna", System.StringComparison.Ordinal))
+                {
+                    AnnaChickenQuest chickenQuest = GetComponent<AnnaChickenQuest>();
+                    if (chickenQuest != null) chickenQuest.BeginQuest();
+                }
                 return true;
             case DialogueActionType.DeclineQuest:
                 if (activeNpc != null && activeNpc.State != null && !string.IsNullOrEmpty(action.npcFlag))
