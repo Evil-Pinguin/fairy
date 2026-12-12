@@ -2319,7 +2319,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8771091787928289351, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
       propertyPath: m_Name
-      value: Animation_Walking_withSkin (1)
+      value: Anna
       objectReference: {fileID: 0}
     m_RemovedComponents: []
   m_SourcePrefab: {fileID: -4161369568681901532, guid: ce9fab7e1beeb0342b852c49cbd3f6a2, type: 3}
@@ -6199,6 +6199,12 @@ MonoBehaviour:
   minPitch: -8
   maxPitch: 58
   followSmoothTime: 0.14
+  automaticRecenter: 1
+  recenterDelayAfterMouse: 1.15
+  recenterDelayAfterMovement: 0.22
+  recenterSmoothTime: 0.42
+  recenterMaxSpeed: 240
+  movementDetectionThreshold: 0.012
 --- !u!1 &981964726
 GameObject:
   m_ObjectHideFlags: 0
