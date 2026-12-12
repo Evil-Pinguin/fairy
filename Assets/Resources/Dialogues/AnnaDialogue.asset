@@ -1,0 +1,249 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c67d7b31bd584f3e940aab51167930e2, type: 3}
+  m_Name: AnnaDialogue
+  m_EditorClassIdentifier:
+  npcId: anna
+  defaultEntryNodeId: intro
+  entryPoints:
+  - nodeId: completed
+    condition:
+      type: 2
+      npcFlag:
+      requiredFlagValue: 1
+      questId: anna_live_chicken
+      requiredQuestStatus: 3
+      objectiveId:
+      requiredObjectiveCompleted: 1
+  - nodeId: quest_active
+    condition:
+      type: 2
+      npcFlag:
+      requiredFlagValue: 1
+      questId: anna_live_chicken
+      requiredQuestStatus: 2
+      objectiveId:
+      requiredObjectiveCompleted: 1
+  - nodeId: offer
+    condition:
+      type: 2
+      npcFlag:
+      requiredFlagValue: 1
+      questId: anna_live_chicken
+      requiredQuestStatus: 1
+      objectiveId:
+      requiredObjectiveCompleted: 1
+  nodes:
+  - nodeId: intro
+    speakerName: АННА
+    text: О, Фая! Ты как раз вовремя. У меня к тебе дело государственной важности. Ну... почти. Мне нужна курица.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: intro_more
+    choices: []
+  - nodeId: intro_more
+    speakerName: АННА
+    text: Живая, если можно. Я, конечно, не привередничаю, но мёртвая курица в моём эксперименте будет вести себя подозрительно пассивно.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: intro_question
+    choices: []
+  - nodeId: intro_question
+    speakerName: АННА
+    text: Не смотри так. Это совершенно нормальная просьба. Ну, по моим меркам.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: offer
+    choices: []
+  - nodeId: offer
+    speakerName: АННА
+    text: Короче! Найди мне одну живую курицу и приведи её сюда. Не надо её жарить, готовить, превращать в суп или приносить в виде загадочной субстанции. Просто курицу.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices:
+    - text: Ладно. Найду тебе живую курицу.
+      nextNodeId: accepted
+      action:
+        type: 2
+        questId: anna_live_chicken
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: А зачем она тебе?
+      nextNodeId: why
+      action:
+        type: 0
+        questId:
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Я подумаю. Пока.
+      nextNodeId: declined
+      action:
+        type: 3
+        questId: anna_live_chicken
+        objectiveId:
+        npcFlag: offer_declined
+        flagValue: 1
+  - nodeId: why
+    speakerName: АННА
+    text: Для науки. Какой именно? Вот когда будет курица, тогда и узнаем. Я люблю, когда эксперимент развивается естественно.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: offer
+    choices: []
+  - nodeId: declined
+    speakerName: АННА
+    text: Конечно, подумай. Я никуда не ухожу. И курица, надеюсь, тоже.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: accepted
+    speakerName: АННА
+    text: Отлично! Я знала, что могу на тебя положиться. Курица где-то неподалёку. Если услышишь кудахтанье, не паникуй. Это не босс.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: quest_active
+    speakerName: АННА
+    text: Ну что, курица уже с тобой? Только, пожалуйста, не говори, что вы теперь лучшие подруги и ты решила оставить её себе.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
+  - nodeId: completed
+    speakerName: АННА
+    text: ТЫ ЕЁ ПРИВЕЛА! И ОНА ЖИВАЯ! Фая, я никогда в тебе не сомневалась. Ну... почти никогда. Так, теперь самое интересное. Спасибо! Я тебе кое-что расскажу, но сначала дай мне осмотреть нашу пернатую коллегу.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId:
+    choices: []
