@@ -47,6 +47,7 @@ public sealed class StarRiftAbility : MonoBehaviour
 
     public bool TryActivate(Vector3 requestedDirection)
     {
+        if (trueAwakening == null) trueAwakening = GetComponent<TrueAwakening>();
         if (isPlaying || Time.time < nextReadyTime || player == null ||
             !player.IsFairyFormActive || player.IsAnnaFormActive ||
             !player.isActiveAndEnabled)
