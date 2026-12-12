@@ -531,21 +531,41 @@ public sealed class ProceduralHeroine : MonoBehaviour
             return;
         }
 
-        Shader textureShader = Shader.Find("Sprites/Default");
+        // Prefer URP Unlit when the project uses URP. Sprites/Default is the
+        // fallback for the built-in renderer. Explicitly configure transparency
+        // and both common texture slots so the PNG is not silently rendered opaque
+        // black or with a zero-alpha base color by a pipeline-specific shader.
+        Shader textureShader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (textureShader == null) textureShader = Shader.Find("Sprites/Default");
         if (textureShader == null) textureShader = Shader.Find("Unlit/Transparent");
         if (textureShader == null)
         {
-            Debug.LogError("[FAYA Wings] No transparent unlit shader is available.", this);
+            Debug.LogError("[FAYA Wings] No compatible unlit shader is available.", this);
             return;
         }
 
-        wingTextureMaterial = new Material(textureShader)
-        {
-            name = "FAYA Pearl Wings (Unlit Transparent)",
-            mainTexture = wingTexture,
-            color = Color.white,
-            renderQueue = 3000
-        };
+        wingTextureMaterial = new Material(textureShader);
+        wingTextureMaterial.name = "FAYA Pearl Wings (Pipeline Safe Unlit)";
+        wingTextureMaterial.mainTexture = wingTexture;
+        if (wingTextureMaterial.HasProperty("_MainTex"))
+            wingTextureMaterial.SetTexture("_MainTex", wingTexture);
+        if (wingTextureMaterial.HasProperty("_BaseMap"))
+            wingTextureMaterial.SetTexture("_BaseMap", wingTexture);
+        if (wingTextureMaterial.HasProperty("_Color"))
+            wingTextureMaterial.SetColor("_Color", Color.white);
+        if (wingTextureMaterial.HasProperty("_BaseColor"))
+            wingTextureMaterial.SetColor("_BaseColor", Color.white);
+        if (wingTextureMaterial.HasProperty("_Surface"))
+            wingTextureMaterial.SetFloat("_Surface", 1f);
+        if (wingTextureMaterial.HasProperty("_Blend"))
+            wingTextureMaterial.SetFloat("_Blend", 0f);
+        if (wingTextureMaterial.HasProperty("_ZWrite"))
+            wingTextureMaterial.SetFloat("_ZWrite", 0f);
+        if (wingTextureMaterial.HasProperty("_Cull"))
+            wingTextureMaterial.SetFloat("_Cull", 0f);
+        wingTextureMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        wingTextureMaterial.EnableKeyword("_ALPHABLEND_ON");
+        wingTextureMaterial.renderQueue = (int)RenderQueue.Transparent;
         runtimeMaterials.Add(wingTextureMaterial);
 
         Debug.Log("[FAYA Wings] Using pearl texture: " + wingTexture.name +
@@ -1079,7 +1099,16 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         if (wingTextureMaterial != null)
         {
-            wingTextureMaterial.color = new Color(1f, 1f, 1f, reveal);
+            Color wingTint = new Color(1f, 1f, 1f, reveal);
+            wingTextureMaterial.color = wingTint;
+            if (wingTextureMaterial.HasProperty("_Color"))
+                wingTextureMaterial.SetColor("_Color", wingTint);
+            if (wingTextureMaterial.HasProperty("_BaseColor"))
+                wingTextureMaterial.SetColor("_BaseColor", wingTint);
+            if (wingTextureMaterial.HasProperty("_MainTex"))
+                wingTextureMaterial.SetTexture("_MainTex", wingTexture);
+            if (wingTextureMaterial.HasProperty("_BaseMap"))
+                wingTextureMaterial.SetTexture("_BaseMap", wingTexture);
         }
         if (wingFeatherMaterial != null)
         {
