@@ -194,7 +194,8 @@ public sealed class ClimbingSystem : MonoBehaviour
         RaycastHit topHit;
         if (!Physics.Raycast(probeOrigin, Vector3.down, out topHit, mantleHeight + 1.8f, surfaceMask, QueryTriggerInteraction.Ignore))
             return false;
-        if (Vector3.Dot(topHit.normal, Vector3.up) < 0.55f)
+        if (Vector3.Dot(topHit.normal, Vector3.up) < 0.55f ||
+            topHit.point.y < transform.position.y + 0.55f)
             return false;
 
         mantleStart = transform.position;
@@ -207,9 +208,19 @@ public sealed class ClimbingSystem : MonoBehaviour
 
     private void UpdateMantle()
     {
-        float t = Mathf.Clamp01((Time.time - mantleStartedAt) / 0.42f);
-        float eased = t * t * (3f - 2f * t);
-        Vector3 desired = Vector3.Lerp(mantleStart, mantleEnd, eased);
+        float t = Mathf.Clamp01((Time.time - mantleStartedAt) / 0.46f);
+        Vector3 apex = new Vector3(mantleStart.x, mantleEnd.y + 0.16f, mantleStart.z);
+        Vector3 desired;
+        if (t < 0.58f)
+        {
+            float lift = Mathf.SmoothStep(0f, 1f, t / 0.58f);
+            desired = Vector3.Lerp(mantleStart, apex, lift);
+        }
+        else
+        {
+            float forward = Mathf.SmoothStep(0f, 1f, (t - 0.58f) / 0.42f);
+            desired = Vector3.Lerp(apex, mantleEnd, forward);
+        }
         controller.Move(desired - transform.position);
         if (t >= 1f)
         {
