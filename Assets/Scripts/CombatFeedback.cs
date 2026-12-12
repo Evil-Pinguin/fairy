@@ -1,0 +1,965 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// Runtime hit flashes, magic impact particles, camera shake, and the enemy's death dissolve.
+/// </summary>
+public sealed class CombatFeedback : MonoBehaviour
+{
+    private const float HitFlashDuration = 0.24f;
+    private const float DeathSlowMotionScale = 0.22f;
+    private const float DeathSlowMotionDuration = 1.05f;
+    private static readonly Color[] ChargeParticlePalette =
+    {
+        new Color(0.34f, 0.88f, 1f, 1f),
+        new Color(0.66f, 0.66f, 1f, 1f),
+        new Color(0.88f, 0.78f, 1f, 1f)
+    };
+    private static readonly Color[] PerfectDodgeParticlePalette =
+    {
+        new Color(0.72f, 0.30f, 1f, 1f),
+        new Color(0.90f, 0.72f, 1f, 1f),
+        new Color(0.48f, 0.70f, 1f, 1f)
+    };
+    private static readonly Color[] CounterParticlePalette =
+    {
+        new Color(0.80f, 0.24f, 1f, 1f),
+        new Color(1f, 0.52f, 0.92f, 1f),
+        new Color(0.56f, 0.72f, 1f, 1f)
+    };
+
+    private sealed class RendererTintState
+    {
+        public Renderer Renderer;
+        public Material[] Materials;
+        public int[] ColorProperties;
+        public bool[] HasEmission;
+        public Color[] BaseColors;
+        public Color[] BaseEmissionColors;
+    }
+
+    private readonly List<RendererTintState> rendererStates = new List<RendererTintState>();
+    private readonly List<Renderer> bodyRenderers = new List<Renderer>();
+    private readonly List<LineRenderer> shieldCrackLines = new List<LineRenderer>();
+    private MaterialPropertyBlock propertyBlock;
+
+    private CombatHealth health;
+    private GameObject shieldObject;
+    private Renderer shieldRenderer;
+    private Material shieldMaterial;
+    private Material shieldCrackMaterial;
+    private float shieldVisualIntegrity;
+    private float shieldVisualCapacity;
+    private float shieldBreakEndsAt;
+    private int shieldCrackCount;
+    private ThirdPersonCamera cameraRig;
+    private ParticleSystem impactParticles;
+    private ParticleSystemRenderer impactParticleRenderer;
+    private GameObject particleObject;
+    private Material particleMaterial;
+    private bool dissolveOnDeath;
+    private bool deathStarted;
+    private bool renderersHidden;
+    private CombatTimeEffects.Handle deathTimeEffectHandle;
+    private float hitFlashEndsAt;
+    private float perfectDodgeFlashEndsAt;
+    private float warningGlow;
+    private Color warningGlowColor = new Color(1f, 0.035f, 0.10f, 1f);
+
+    private void Awake()
+    {
+        propertyBlock = new MaterialPropertyBlock();
+        health = GetComponent<CombatHealth>();
+        CacheRenderers();
+        CreateParticleEmitter();
+    }
+
+    private void OnEnable()
+    {
+        BindHealth();
+    }
+
+    private void Start()
+    {
+        // Some characters build their renderers during Awake, so refresh after every Awake has run.
+        CacheRenderers();
+        if (cameraRig == null)
+        {
+            cameraRig = FindObjectOfType<ThirdPersonCamera>();
+        }
+    }
+
+    private void Update()
+    {
+        if (cameraRig == null)
+        {
+            cameraRig = FindObjectOfType<ThirdPersonCamera>();
+        }
+
+        float hitStrength = Mathf.Clamp01((hitFlashEndsAt - Time.unscaledTime) / HitFlashDuration);
+        float dodgeFlashStrength = Mathf.Clamp01((perfectDodgeFlashEndsAt - Time.unscaledTime) / 0.32f);
+        float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 15f);
+        float warningStrength = deathStarted ? 0f : warningGlow * pulse;
+        if (dodgeFlashStrength >= hitStrength && dodgeFlashStrength >= warningStrength)
+        {
+            ApplyTint(dodgeFlashStrength, new Color(0.74f, 0.34f, 1f, 1f));
+        }
+        else if (hitStrength >= warningStrength)
+        {
+            ApplyTint(hitStrength, new Color(1f, 0.78f, 0.92f, 1f));
+        }
+        else
+        {
+            ApplyTint(warningStrength, warningGlowColor);
+        }
+
+        UpdateShieldVisual();
+    }
+
+    public void ConfigureDeathEffect(bool shouldDissolve)
+    {
+        dissolveOnDeath = shouldDissolve;
+    }
+
+    public void RefreshRendererCache()
+    {
+        CacheRenderers();
+    }
+
+    public void SetWarningGlow(float strength, Color color)
+    {
+        warningGlow = deathStarted ? 0f : Mathf.Clamp01(strength);
+        warningGlowColor = color;
+    }
+
+    public void PlayMagicBurst(int particleCount, bool stronger, float shakeMagnitude = 0f, float shakeDuration = 0f)
+    {
+        EmitImpactBurst(particleCount, stronger);
+        EnsureCameraRig();
+        if (cameraRig != null && shakeMagnitude > 0f && shakeDuration > 0f)
+        {
+            cameraRig.AddCameraShake(shakeMagnitude, shakeDuration);
+        }
+    }
+
+    public void PlayPerfectDodge(float shakeMagnitude, float shakeDuration)
+    {
+        perfectDodgeFlashEndsAt = Time.unscaledTime + 0.32f;
+        EmitImpactBurst(22, true, PerfectDodgeParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null && shakeMagnitude > 0f && shakeDuration > 0f)
+        {
+            cameraRig.AddCameraShake(shakeMagnitude, shakeDuration);
+        }
+    }
+
+    public void PlayChargeStage(int stage)
+    {
+        int safeStage = Mathf.Clamp(stage, 1, 3);
+        EmitImpactBurst(2 + safeStage * 3, true, ChargeParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null && safeStage >= 2)
+        {
+            cameraRig.AddCameraShake(0.012f * safeStage, 0.08f + safeStage * 0.015f);
+        }
+    }
+
+    public void PlayChargedAttackImpact(int stage)
+    {
+        int safeStage = Mathf.Clamp(stage, 1, 3);
+        EmitImpactBurst(12 + safeStage * 6, true, ChargeParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.07f + safeStage * 0.025f, 0.13f + safeStage * 0.025f);
+        }
+    }
+
+    public void PlayFullCharge()
+    {
+        EmitImpactBurst(18, true, ChargeParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.045f, 0.12f);
+        }
+    }
+
+    public void PlayPerfectCounterImpact()
+    {
+        EmitImpactBurst(28, true, CounterParticlePalette);
+        EnsureCameraRig();
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.15f, 0.20f);
+        }
+    }
+
+    private void EnsureCameraRig()
+    {
+        if (cameraRig == null)
+        {
+            cameraRig = FindObjectOfType<ThirdPersonCamera>();
+        }
+    }
+
+    private void BindHealth()
+    {
+        CombatHealth currentHealth = GetComponent<CombatHealth>();
+        if (health != currentHealth)
+        {
+            if (health != null)
+            {
+                health.Damaged -= HandleDamaged;
+                health.Shielded -= HandleShielded;
+                health.ShieldChanged -= HandleShieldChanged;
+                health.Depleted -= HandleDepleted;
+            }
+
+            health = currentHealth;
+        }
+
+        if (health != null)
+        {
+            health.Damaged -= HandleDamaged;
+            health.Damaged += HandleDamaged;
+            health.Shielded -= HandleShielded;
+            health.Shielded += HandleShielded;
+            health.ShieldChanged -= HandleShieldChanged;
+            health.ShieldChanged += HandleShieldChanged;
+            health.Depleted -= HandleDepleted;
+            health.Depleted += HandleDepleted;
+        }
+    }
+
+    private void CacheRenderers()
+    {
+        rendererStates.Clear();
+        bodyRenderers.Clear();
+        Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer targetRenderer = renderers[i];
+            if (targetRenderer == null || targetRenderer is ParticleSystemRenderer || targetRenderer.gameObject == particleObject)
+            {
+                continue;
+            }
+            bodyRenderers.Add(targetRenderer);
+
+            Material[] materials = targetRenderer.sharedMaterials;
+            if (materials == null || materials.Length == 0)
+            {
+                continue;
+            }
+
+            RendererTintState state = new RendererTintState
+            {
+                Renderer = targetRenderer,
+                Materials = materials,
+                ColorProperties = new int[materials.Length],
+                HasEmission = new bool[materials.Length],
+                BaseColors = new Color[materials.Length],
+                BaseEmissionColors = new Color[materials.Length]
+            };
+
+            bool hasUsableProperty = false;
+            for (int materialIndex = 0; materialIndex < materials.Length; materialIndex++)
+            {
+                Material material = materials[materialIndex];
+                if (material == null)
+                {
+                    continue;
+                }
+
+                if (material.HasProperty("_BaseColor"))
+                {
+                    state.ColorProperties[materialIndex] = Shader.PropertyToID("_BaseColor");
+                    state.BaseColors[materialIndex] = material.GetColor("_BaseColor");
+                    hasUsableProperty = true;
+                }
+                else if (material.HasProperty("_Color"))
+                {
+                    state.ColorProperties[materialIndex] = Shader.PropertyToID("_Color");
+                    state.BaseColors[materialIndex] = material.GetColor("_Color");
+                    hasUsableProperty = true;
+                }
+
+                if (material.HasProperty("_EmissionColor"))
+                {
+                    state.HasEmission[materialIndex] = true;
+                    state.BaseEmissionColors[materialIndex] = material.GetColor("_EmissionColor");
+                    hasUsableProperty = true;
+                }
+            }
+
+            if (hasUsableProperty)
+            {
+                rendererStates.Add(state);
+            }
+        }
+    }
+
+    private void ApplyTint(float strength, Color tint)
+    {
+        if (propertyBlock == null)
+        {
+            propertyBlock = new MaterialPropertyBlock();
+        }
+        if (renderersHidden)
+        {
+            return;
+        }
+
+        for (int rendererIndex = 0; rendererIndex < rendererStates.Count; rendererIndex++)
+        {
+            RendererTintState state = rendererStates[rendererIndex];
+            if (state.Renderer == null)
+            {
+                continue;
+            }
+
+            for (int materialIndex = 0; materialIndex < state.Materials.Length; materialIndex++)
+            {
+                if (state.ColorProperties[materialIndex] == 0 && !state.HasEmission[materialIndex])
+                {
+                    continue;
+                }
+
+                propertyBlock.Clear();
+                state.Renderer.GetPropertyBlock(propertyBlock, materialIndex);
+                if (state.ColorProperties[materialIndex] != 0)
+                {
+                    Color color = Color.Lerp(state.BaseColors[materialIndex], tint, strength * 0.92f);
+                    propertyBlock.SetColor(state.ColorProperties[materialIndex], color);
+                }
+
+                if (state.HasEmission[materialIndex])
+                {
+                    Color emission = state.BaseEmissionColors[materialIndex] + tint * (strength * 1.8f);
+                    propertyBlock.SetColor("_EmissionColor", emission);
+                }
+
+                state.Renderer.SetPropertyBlock(propertyBlock, materialIndex);
+            }
+        }
+    }
+
+    private void HandleDamaged(CombatHealth damagedHealth, float amount)
+    {
+        if (deathStarted)
+        {
+            return;
+        }
+
+        hitFlashEndsAt = Time.unscaledTime + HitFlashDuration;
+        Player playerActor = GetComponent<Player>();
+        if (playerActor != null)
+        {
+            playerActor.ReactToDamage(amount);
+        }
+        EnemyAgent enemyActor = GetComponent<EnemyAgent>();
+        if (enemyActor != null)
+        {
+            enemyActor.ReactToDamage(amount);
+        }
+
+        EmitImpactBurst(14, false);
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.14f, 0.18f);
+        }
+    }
+
+    private void HandleShielded(CombatHealth shieldedHealth, float amount, float remainingIntegrity)
+    {
+        if (deathStarted)
+        {
+            return;
+        }
+
+        shieldVisualIntegrity = remainingIntegrity;
+        shieldVisualCapacity = shieldedHealth != null ? shieldedHealth.ShieldCapacity : 0f;
+        shieldBreakEndsAt = Time.unscaledTime + 0.72f;
+        if (shieldVisualCapacity > 0f)
+        {
+            float damageFraction = 1f - Mathf.Clamp01(remainingIntegrity / shieldVisualCapacity);
+            shieldCrackCount = Mathf.Max(shieldCrackCount,
+                Mathf.Clamp(Mathf.CeilToInt(damageFraction * 8f), 1, 8));
+        }
+        EnsureShieldVisual();
+        UpdateShieldCrackLines();
+        EmitImpactBurst(10, false);
+        if (cameraRig == null)
+        {
+            cameraRig = FindObjectOfType<ThirdPersonCamera>();
+        }
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(0.08f, 0.11f);
+        }
+    }
+
+    private void HandleShieldChanged(CombatHealth changedHealth, float integrity, float capacity)
+    {
+        shieldVisualIntegrity = integrity;
+        shieldVisualCapacity = capacity;
+        if (capacity > 0f && integrity >= capacity - 0.001f)
+        {
+            shieldCrackCount = 0;
+            shieldBreakEndsAt = 0f;
+            UpdateShieldCrackLines();
+        }
+        else if (capacity <= 0f)
+        {
+            shieldBreakEndsAt = 0f;
+            shieldCrackCount = 0;
+            UpdateShieldCrackLines();
+        }
+
+        UpdateShieldVisual();
+    }
+
+    private void EnsureShieldVisual()
+    {
+        if (shieldObject != null)
+        {
+            return;
+        }
+
+        CharacterController characterController = GetComponent<CharacterController>();
+        CapsuleCollider capsule = GetComponent<CapsuleCollider>();
+        float height = characterController != null
+            ? characterController.height
+            : (capsule != null ? capsule.height : 1.8f);
+        float radius = characterController != null
+            ? characterController.radius
+            : (capsule != null ? capsule.radius : 0.42f);
+        Vector3 center = characterController != null
+            ? characterController.center
+            : (capsule != null ? capsule.center : Vector3.up * height * 0.5f);
+
+        shieldObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        shieldObject.name = "Arcane Shield Barrier";
+        shieldObject.transform.SetParent(transform, false);
+        shieldObject.transform.localPosition = center;
+        float diameter = Mathf.Max(1.25f, radius * 3.8f);
+        shieldObject.transform.localScale = new Vector3(diameter, height * 1.12f, diameter);
+
+        Collider shieldCollider = shieldObject.GetComponent<Collider>();
+        if (shieldCollider != null)
+        {
+            shieldCollider.enabled = false;
+        }
+
+        shieldRenderer = shieldObject.GetComponent<Renderer>();
+        Shader shieldShader = Shader.Find("Standard");
+        if (shieldShader == null)
+        {
+            shieldShader = Shader.Find("Legacy Shaders/Transparent/Diffuse");
+        }
+        if (shieldRenderer != null && shieldShader != null)
+        {
+            shieldMaterial = new Material(shieldShader)
+            {
+                name = "Arcane Shield Bubble Material",
+                color = new Color(0.24f, 0.88f, 1f, 0.15f)
+            };
+            ConfigureTransparentMaterial(shieldMaterial);
+            if (shieldMaterial.HasProperty("_EmissionColor"))
+            {
+                shieldMaterial.EnableKeyword("_EMISSION");
+                shieldMaterial.SetColor("_EmissionColor", new Color(0.08f, 0.66f, 1f, 1f));
+            }
+            shieldRenderer.sharedMaterial = shieldMaterial;
+        }
+        else if (shieldRenderer != null)
+        {
+            shieldRenderer.enabled = false;
+        }
+
+        Shader crackShader = Shader.Find("Sprites/Default");
+        if (crackShader != null)
+        {
+            shieldCrackMaterial = new Material(crackShader)
+            {
+                name = "Arcane Shield Crack Material",
+                color = new Color(0.82f, 1f, 1f, 0.98f)
+            };
+        }
+
+        for (int i = 0; i < 8; i++)
+        {
+            GameObject crackObject = new GameObject("Shield Crack " + (i + 1));
+            crackObject.transform.SetParent(shieldObject.transform, false);
+            LineRenderer crack = crackObject.AddComponent<LineRenderer>();
+            crack.useWorldSpace = false;
+            crack.positionCount = 5;
+            crack.startWidth = 0.018f;
+            crack.endWidth = 0.008f;
+            crack.numCapVertices = 2;
+            crack.numCornerVertices = 2;
+            crack.shadowCastingMode = ShadowCastingMode.Off;
+            crack.receiveShadows = false;
+            if (shieldCrackMaterial != null)
+            {
+                crack.sharedMaterial = shieldCrackMaterial;
+            }
+            crack.startColor = new Color(0.88f, 1f, 1f, 1f);
+            crack.endColor = new Color(0.35f, 0.85f, 1f, 0.75f);
+            crack.enabled = false;
+            shieldCrackLines.Add(crack);
+        }
+
+        BuildShieldCrackPatterns();
+        shieldObject.SetActive(false);
+    }
+
+    private void BuildShieldCrackPatterns()
+    {
+        if (shieldObject == null || shieldCrackLines.Count == 0)
+        {
+            return;
+        }
+
+        Camera viewCamera = Camera.main;
+        Vector3 facing = viewCamera != null
+            ? shieldObject.transform.InverseTransformDirection(viewCamera.transform.position - transform.position)
+            : Vector3.forward;
+        if (facing.sqrMagnitude < 0.001f)
+        {
+            facing = Vector3.forward;
+        }
+        facing.Normalize();
+
+        Vector3 tangent = Vector3.Cross(facing, Vector3.up);
+        if (tangent.sqrMagnitude < 0.001f)
+        {
+            tangent = Vector3.Cross(facing, Vector3.right);
+        }
+        tangent.Normalize();
+        Vector3 bitangent = Vector3.Cross(facing, tangent).normalized;
+
+        for (int i = 0; i < shieldCrackLines.Count; i++)
+        {
+            float angle = (i / (float)shieldCrackLines.Count) * Mathf.PI * 2f;
+            Vector3 radial = tangent * Mathf.Cos(angle) + bitangent * Mathf.Sin(angle);
+            LineRenderer crack = shieldCrackLines[i];
+            for (int point = 0; point < crack.positionCount; point++)
+            {
+                float progress = point / (float)(crack.positionCount - 1);
+                float jag = (point % 2 == 0 ? -1f : 1f) * 0.025f;
+                Vector3 surfaceDirection = facing * (0.98f - progress * 0.13f)
+                    + radial * (0.10f + progress * 0.50f)
+                    + tangent * jag;
+                crack.SetPosition(point, surfaceDirection.normalized * 0.505f);
+            }
+        }
+    }
+
+    private void UpdateShieldCrackLines()
+    {
+        for (int i = 0; i < shieldCrackLines.Count; i++)
+        {
+            if (shieldCrackLines[i] != null)
+            {
+                shieldCrackLines[i].enabled = shieldObject != null && shieldObject.activeSelf && i < shieldCrackCount;
+            }
+        }
+    }
+
+    private void UpdateShieldVisual()
+    {
+        bool stillBreaking = shieldVisualIntegrity <= 0f && shieldBreakEndsAt > Time.unscaledTime;
+        bool shouldShow = shieldVisualIntegrity > 0f || stillBreaking;
+        if (shieldObject == null)
+        {
+            if (!shouldShow)
+            {
+                return;
+            }
+            EnsureShieldVisual();
+        }
+
+        if (shieldObject == null)
+        {
+            return;
+        }
+
+        shieldObject.SetActive(shouldShow);
+        if (!shouldShow)
+        {
+            shieldCrackCount = 0;
+            UpdateShieldCrackLines();
+            return;
+        }
+
+        if (shieldMaterial != null)
+        {
+            float integrityRatio = shieldVisualCapacity > 0f
+                ? Mathf.Clamp01(shieldVisualIntegrity / shieldVisualCapacity)
+                : 0f;
+            Color shieldColor = Color.Lerp(
+                new Color(1f, 0.38f, 0.58f, 1f),
+                new Color(0.24f, 0.90f, 1f, 1f),
+                integrityRatio);
+            float alpha = stillBreaking
+                ? 0.20f * Mathf.Clamp01((shieldBreakEndsAt - Time.unscaledTime) / 0.72f)
+                : Mathf.Lerp(0.085f, 0.17f, integrityRatio);
+            shieldMaterial.color = new Color(shieldColor.r, shieldColor.g, shieldColor.b, alpha);
+            if (shieldMaterial.HasProperty("_EmissionColor"))
+            {
+                shieldMaterial.SetColor("_EmissionColor", shieldColor * (0.42f + integrityRatio * 0.85f));
+            }
+        }
+
+        UpdateShieldCrackLines();
+    }
+
+    private static void ConfigureTransparentMaterial(Material material)
+    {
+        if (material == null || !material.HasProperty("_Mode"))
+        {
+            return;
+        }
+
+        material.SetFloat("_Mode", 3f);
+        material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+        material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        material.SetInt("_ZWrite", 0);
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.renderQueue = 3000;
+    }
+
+    private void HandleDepleted(CombatHealth depletedHealth)
+    {
+        if (deathStarted)
+        {
+            return;
+        }
+
+        deathStarted = true;
+        warningGlow = 0f;
+        shieldVisualIntegrity = 0f;
+        shieldBreakEndsAt = 0f;
+        UpdateShieldVisual();
+        hitFlashEndsAt = Time.unscaledTime + 0.35f;
+
+        if (cameraRig != null)
+        {
+            cameraRig.AddCameraShake(dissolveOnDeath ? 0.30f : 0.18f, dissolveOnDeath ? 0.42f : 0.25f);
+        }
+
+        if (dissolveOnDeath)
+        {
+            StartCoroutine(PlayDeathSequence());
+        }
+        else
+        {
+            EmitImpactBurst(24, true);
+        }
+    }
+
+    private IEnumerator PlayDeathSequence()
+    {
+        deathTimeEffectHandle = CombatTimeEffects.RequestSlowMotion(
+            this,
+            DeathSlowMotionScale,
+            DeathSlowMotionDuration,
+            0.04f,
+            0.20f);
+
+        EmitDeathBurst();
+        yield return new WaitForSecondsRealtime(0.28f);
+
+        HideBody();
+        yield return new WaitForSecondsRealtime(DeathSlowMotionDuration - 0.28f);
+
+        RestoreTimeScale();
+        yield return new WaitForSecondsRealtime(1.4f);
+        if (particleObject != null)
+        {
+            Destroy(particleObject);
+            particleObject = null;
+            impactParticles = null;
+            impactParticleRenderer = null;
+            if (particleMaterial != null)
+            {
+                Destroy(particleMaterial);
+                particleMaterial = null;
+            }
+        }
+    }
+
+    private void EmitImpactBurst(int particleCount, bool stronger, Color[] customPalette = null)
+    {
+        if (impactParticles == null)
+        {
+            return;
+        }
+
+        Bounds bounds = GetBodyBounds();
+        Vector3 extents = bounds.extents;
+        Color[] palette = customPalette ?? (stronger
+            ? new[]
+            {
+                new Color(1f, 0.30f, 0.57f, 1f),
+                new Color(0.49f, 0.82f, 1f, 1f),
+                new Color(0.88f, 0.69f, 1f, 1f)
+            }
+            : new[]
+            {
+                new Color(1f, 0.58f, 0.77f, 1f),
+                new Color(0.56f, 0.87f, 1f, 1f)
+            });
+
+        impactParticles.transform.position = bounds.center;
+        for (int i = 0; i < particleCount; i++)
+        {
+            Vector3 offset = new Vector3(
+                Random.Range(-extents.x * 0.65f, extents.x * 0.65f),
+                Random.Range(-extents.y * 0.6f, extents.y * 0.6f),
+                Random.Range(-extents.z * 0.65f, extents.z * 0.65f));
+            Vector3 direction = Random.insideUnitSphere;
+            if (direction.sqrMagnitude < 0.001f)
+            {
+                direction = Vector3.up;
+            }
+            direction.y = Mathf.Abs(direction.y) + 0.18f;
+            direction.Normalize();
+
+            ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
+            {
+                position = bounds.center + offset,
+                velocity = direction * Random.Range(stronger ? 1.8f : 1.1f, stronger ? 4.2f : 2.5f),
+                startSize = Random.Range(stronger ? 0.07f : 0.045f, stronger ? 0.15f : 0.10f),
+                startLifetime = Random.Range(stronger ? 0.55f : 0.30f, stronger ? 1.15f : 0.62f),
+                startColor = palette[Random.Range(0, palette.Length)]
+            };
+            impactParticles.Emit(emit, 1);
+        }
+
+        impactParticles.Play(false);
+    }
+
+    private void EmitDeathBurst()
+    {
+        if (impactParticles == null)
+        {
+            return;
+        }
+
+        Bounds bounds = GetBodyBounds();
+        Vector3 extents = bounds.extents;
+        impactParticles.transform.SetParent(null, true);
+        impactParticles.transform.position = bounds.center;
+
+        Color[] palette =
+        {
+            new Color(0.38f, 0.88f, 1f, 1f),
+            new Color(0.76f, 0.56f, 1f, 1f),
+            new Color(1f, 0.53f, 0.73f, 1f),
+            new Color(1f, 0.83f, 0.48f, 1f)
+        };
+
+        for (int i = 0; i < 110; i++)
+        {
+            Vector3 position = bounds.center + new Vector3(
+                Random.Range(-extents.x * 0.85f, extents.x * 0.85f),
+                Random.Range(-extents.y * 0.85f, extents.y * 0.85f),
+                Random.Range(-extents.z * 0.85f, extents.z * 0.85f));
+            Vector3 direction = Random.insideUnitSphere;
+            if (direction.sqrMagnitude < 0.001f)
+            {
+                direction = Vector3.up;
+            }
+            direction.y = Mathf.Abs(direction.y) + 0.35f;
+            direction.Normalize();
+
+            ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
+            {
+                position = position,
+                velocity = direction * Random.Range(1.8f, 5.0f) + Vector3.up * Random.Range(0.5f, 2.0f),
+                startSize = Random.Range(0.055f, 0.16f),
+                startLifetime = Random.Range(0.65f, 1.45f),
+                startColor = palette[Random.Range(0, palette.Length)]
+            };
+            impactParticles.Emit(emit, 1);
+        }
+
+        impactParticles.Play(false);
+    }
+
+    private Bounds GetBodyBounds()
+    {
+        bool foundBounds = false;
+        Bounds bounds = new Bounds(transform.position + Vector3.up, Vector3.zero);
+        for (int i = 0; i < bodyRenderers.Count; i++)
+        {
+            Renderer bodyRenderer = bodyRenderers[i];
+            if (bodyRenderer == null || !bodyRenderer.enabled)
+            {
+                continue;
+            }
+
+            if (!foundBounds)
+            {
+                bounds = bodyRenderer.bounds;
+                foundBounds = true;
+            }
+            else
+            {
+                bounds.Encapsulate(bodyRenderer.bounds);
+            }
+        }
+
+        if (!foundBounds)
+        {
+            bounds = new Bounds(transform.position + Vector3.up, new Vector3(0.9f, 1.8f, 0.9f));
+        }
+
+        return bounds;
+    }
+
+    private void CreateParticleEmitter()
+    {
+        particleObject = new GameObject("Combat Magic Particles");
+        particleObject.transform.SetParent(transform, false);
+        impactParticles = particleObject.AddComponent<ParticleSystem>();
+        impactParticleRenderer = particleObject.GetComponent<ParticleSystemRenderer>();
+
+        ParticleSystem.MainModule main = impactParticles.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+        main.maxParticles = 180;
+        main.startLifetime = 1.1f;
+        main.startSpeed = 0f;
+        main.startSize = 0.09f;
+        main.gravityModifier = -0.12f;
+        main.startColor = Color.white;
+
+        ParticleSystem.EmissionModule emission = impactParticles.emission;
+        emission.enabled = false;
+
+        ParticleSystem.ColorOverLifetimeModule colorOverLifetime = impactParticles.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        Gradient colorGradient = new Gradient();
+        colorGradient.SetKeys(
+            new[]
+            {
+                new GradientColorKey(Color.white, 0f),
+                new GradientColorKey(Color.white, 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(1f, 0f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(colorGradient);
+
+        ParticleSystem.SizeOverLifetimeModule sizeOverLifetime = impactParticles.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 1f),
+            new Keyframe(1f, 0f)));
+
+        if (impactParticleRenderer != null)
+        {
+            impactParticleRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+            impactParticleRenderer.sortingFudge = 0.15f;
+        }
+
+        Shader particleShader = Shader.Find("Particles/Standard Unlit");
+        if (particleShader == null)
+        {
+            particleShader = Shader.Find("Sprites/Default");
+        }
+        if (particleShader == null)
+        {
+            particleShader = Shader.Find("Unlit/Color");
+        }
+
+        if (particleShader != null)
+        {
+            particleMaterial = new Material(particleShader)
+            {
+                name = "Combat Magic Particle Material",
+                color = Color.white
+            };
+            if (impactParticleRenderer != null)
+            {
+                impactParticleRenderer.sharedMaterial = particleMaterial;
+            }
+        }
+    }
+
+    private void HideBody()
+    {
+        renderersHidden = true;
+        for (int i = 0; i < bodyRenderers.Count; i++)
+        {
+            if (bodyRenderers[i] != null)
+            {
+                bodyRenderers[i].enabled = false;
+            }
+        }
+
+        Collider[] colliders = GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            if (colliders[i] != null)
+            {
+                colliders[i].enabled = false;
+            }
+        }
+    }
+
+    private void RestoreTimeScale()
+    {
+        CombatTimeEffects.Release(deathTimeEffectHandle);
+        deathTimeEffectHandle = new CombatTimeEffects.Handle();
+    }
+
+    private void OnDisable()
+    {
+        if (health != null)
+        {
+            health.Damaged -= HandleDamaged;
+            health.Shielded -= HandleShielded;
+            health.ShieldChanged -= HandleShieldChanged;
+            health.Depleted -= HandleDepleted;
+        }
+
+        RestoreTimeScale();
+    }
+
+    private void OnDestroy()
+    {
+        RestoreTimeScale();
+        if (particleObject != null)
+        {
+            Destroy(particleObject);
+        }
+        if (particleMaterial != null)
+        {
+            Destroy(particleMaterial);
+        }
+        if (shieldObject != null)
+        {
+            Destroy(shieldObject);
+        }
+        if (shieldMaterial != null)
+        {
+            Destroy(shieldMaterial);
+        }
+        if (shieldCrackMaterial != null)
+        {
+            Destroy(shieldCrackMaterial);
+        }
+    }
+}
