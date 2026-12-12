@@ -163,7 +163,7 @@ public sealed class AnnaChickenQuest : MonoBehaviour
         chickenWanderTarget = chickenHomePosition;
         nextWanderTime = Time.time + 1f;
         chicken.transform.rotation = Quaternion.LookRotation(-anna.right, Vector3.up);
-        chicken.transform.localScale *= 0.15f;
+        chicken.transform.localScale *= 0.06f;
 
         Collider[] colliders = chicken.GetComponentsInChildren<Collider>(true);
         if (colliders.Length == 0)
