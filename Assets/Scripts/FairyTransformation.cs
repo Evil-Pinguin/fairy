@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 /// </summary>
 public sealed class FairyTransformation : MonoBehaviour
 {
-    private const float SequenceDuration = 3f;
+    private const float SequenceDuration = 5f;
     private const float AnnaRevealDuration = 0.82f;
     private const float AnnaRevealSwitchTime = 0.45f;
     private const string AnnaSceneObjectName = "Animation_Walking_withSkin (1)";
