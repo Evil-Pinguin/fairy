@@ -561,8 +561,13 @@ public sealed class ProceduralHeroine : MonoBehaviour
             wingTextureMaterial.SetFloat("_Blend", 0f);
         if (wingTextureMaterial.HasProperty("_ZWrite"))
             wingTextureMaterial.SetFloat("_ZWrite", 0f);
+        if (wingTextureMaterial.HasProperty("_SrcBlend"))
+            wingTextureMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (wingTextureMaterial.HasProperty("_DstBlend"))
+            wingTextureMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
         if (wingTextureMaterial.HasProperty("_Cull"))
             wingTextureMaterial.SetFloat("_Cull", 0f);
+        wingTextureMaterial.SetOverrideTag("RenderType", "Transparent");
         wingTextureMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         wingTextureMaterial.EnableKeyword("_ALPHABLEND_ON");
         wingTextureMaterial.renderQueue = (int)RenderQueue.Transparent;
