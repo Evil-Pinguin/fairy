@@ -37,6 +37,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private Material trimMaterial;
     private Material chestGemMaterial;
     private Material wingMaterial;
+    private Material wingTextureMaterial;
     private Material wingFeatherMaterial;
     private Material wingLineMaterial;
     private Material armPatternMaterial;
@@ -518,17 +519,33 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     private void CreateWings()
     {
-        if (wingTexture != null)
+        // Never show the old blue/black procedural fan. The pearl artwork is the
+        // only supported wing renderer; fail visibly in the Console if it is missing.
+        if (wingTexture == null)
         {
-            wingMaterial.mainTexture = wingTexture;
-            MakeTransparent(wingMaterial);
+            Debug.LogError("[FAYA Wings] Pearl texture is missing. Procedural blue/black wings are disabled.", this);
+            return;
         }
-        else
+
+        Shader textureShader = Shader.Find("Sprites/Default");
+        if (textureShader == null) textureShader = Shader.Find("Unlit/Transparent");
+        if (textureShader == null)
         {
-            SetOpaque(wingMaterial);
-            SetOpaque(wingFeatherMaterial);
-            Debug.LogWarning("[FAYA Wings] Pearl wing texture is not assigned. Using the procedural fallback.", this);
+            Debug.LogError("[FAYA Wings] No transparent unlit shader is available.", this);
+            return;
         }
+
+        wingTextureMaterial = new Material(textureShader)
+        {
+            name = "FAYA Pearl Wings (Unlit Transparent)",
+            mainTexture = wingTexture,
+            color = Color.white,
+            renderQueue = 3000
+        };
+        runtimeMaterials.Add(wingTextureMaterial);
+
+        Debug.Log("[FAYA Wings] Using pearl texture: " + wingTexture.name +
+            " (" + wingTexture.width + "x" + wingTexture.height + ")", this);
 
         leftWingRoot = CreateWing("Left pearl wing", -1);
         rightWingRoot = CreateWing("Right pearl wing", 1);
@@ -548,32 +565,17 @@ public sealed class ProceduralHeroine : MonoBehaviour
             -characterHeightLocal * 0.10f / parentScaleZ);
         wingTransform.localScale = Vector3.one * wingModelScale * 0.002f;
 
-        Mesh mesh = wingTexture != null ? BuildWingTextureMesh(side) : BuildWingMesh(side);
+        Mesh mesh = BuildWingTextureMesh(side);
         runtimeMeshes.Add(mesh);
         MeshFilter filter = wing.AddComponent<MeshFilter>();
         filter.sharedMesh = mesh;
         MeshRenderer renderer = wing.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = wingMaterial;
+        renderer.sharedMaterial = wingTextureMaterial;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         bodyRenderers.Add(renderer);
 
-        if (wingTexture == null)
-        {
-            float[] lengths = { 0.76f, 0.98f, 1.18f, 1.24f, 1.08f, 0.86f, 0.62f };
-            float[] spreads = { 0.08f, 0.24f, 0.43f, 0.66f, 0.88f, 1.06f, 1.18f };
-            for (int i = 0; i < lengths.Length; i++)
-                CreateWingFeather(wingTransform, side, i, lengths[i], spreads[i], 0.15f + (i < 3 ? 0.025f : 0f));
-
-            for (int i = 0; i < 4; i++)
-                CreateWingFeather(wingTransform, side, 10 + i, 0.48f + i * 0.075f, 0.10f + i * 0.13f, 0.12f);
-
-            CreateWingVein(wingTransform, side, new Vector3(side * 0.10f, 0.12f, -0.045f), new Vector3(side * 0.48f, 0.88f, -0.045f));
-            CreateWingVein(wingTransform, side, new Vector3(side * 0.12f, 0.10f, -0.05f), new Vector3(side * 0.91f, 0.82f, -0.05f));
-            CreateWingVein(wingTransform, side, new Vector3(side * 0.10f, 0.08f, -0.055f), new Vector3(side * 1.20f, 0.62f, -0.055f));
-        }
-
-        return wingTransform;
+        // Texture-only wings: no procedural feather meshes or blue vein overlays.\n\n        return wingTransform;
     }
 
     private Mesh BuildWingTextureMesh(int side)
@@ -1044,10 +1046,9 @@ public sealed class ProceduralHeroine : MonoBehaviour
         if (leftWingRoot != null) leftWingRoot.localScale = scale;
         if (rightWingRoot != null) rightWingRoot.localScale = scale;
 
-        if (wingMaterial != null)
+        if (wingTextureMaterial != null)
         {
-            wingMaterial.color = wingTexture != null ? Color.white : new Color(0.30f, 0.68f, 0.94f, 1f);
-            wingMaterial.SetColor("_EmissionColor", new Color(0.12f, 0.48f, 1.2f, 1.25f * reveal));
+            wingTextureMaterial.color = new Color(1f, 1f, 1f, reveal);
         }
         if (wingFeatherMaterial != null)
         {
