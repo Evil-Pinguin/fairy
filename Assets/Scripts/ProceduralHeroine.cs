@@ -1016,7 +1016,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     public void SetWindIntensity(float intensity, float time)
     {
-        float wind = Mathf.Clamp01(intensity);
+        float wind = Mathf.Clamp(intensity, 0f, 1.6f);
         if (hairRoot != null)
         {
             hairRoot.localRotation = Quaternion.Euler(
