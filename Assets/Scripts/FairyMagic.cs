@@ -150,6 +150,7 @@ public sealed class FairyMagic : MonoBehaviour
     private bool wasPlayerDodging;
     private Camera mainCamera;
     private Player player;
+    private TrueAwakening trueAwakening;
     private CombatHealth combatHealth;
     private CombatFeedback combatFeedback;
     private ProceduralHeroine heroine;
@@ -232,6 +233,7 @@ public sealed class FairyMagic : MonoBehaviour
     {
         mainCamera = Camera.main;
         player = GetComponent<Player>();
+        trueAwakening = GetComponent<TrueAwakening>();
         combatHealth = GetComponent<CombatHealth>();
         combatFeedback = GetComponent<CombatFeedback>();
         heroine = GetComponent<ProceduralHeroine>();
@@ -1219,6 +1221,15 @@ public sealed class FairyMagic : MonoBehaviour
         }
         direction.Normalize();
 
+        if (trueAwakening != null && trueAwakening.IsAwakened)
+        {
+            damage *= 1.38f;
+            speed *= 1.20f;
+            initialWidth *= 1.16f;
+            maxWidth *= 1.20f;
+            hitRadius *= 1.12f;
+        }
+
         ProjectileVisual visual = AcquireProjectileVisual();
         Vector3 startPosition = launchOrigin + direction * startForwardOffset;
         visual.Root.name = GetProjectileName(style, isHeart, comboFinisher);
@@ -1448,6 +1459,8 @@ public sealed class FairyMagic : MonoBehaviour
 
     private Color GetProjectileColor(ProjectileStyle style, bool isHeart, int shotIndex)
     {
+        if (trueAwakening != null && trueAwakening.IsAwakened)
+            return shotIndex == 0 ? new Color(0.72f, 0.38f, 1f, 1f) : new Color(1f, 0.78f, 0.48f, 1f);
         if (style == ProjectileStyle.PerfectCounter)
         {
             return new Color(0.78f, 0.34f, 1f, 1f);
@@ -1480,6 +1493,7 @@ public sealed class FairyMagic : MonoBehaviour
     private Color GetProjectileEmission(ProjectileStyle style, bool isHeart, int shotIndex)
     {
         Color color = GetProjectileColor(style, isHeart, shotIndex);
+        if (trueAwakening != null && trueAwakening.IsAwakened) return color * 2.15f;
         if (style == ProjectileStyle.PerfectCounter)
         {
             return color * 1.8f;
