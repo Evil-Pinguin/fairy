@@ -43,6 +43,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private Material chargeAuraMaterial;
     private Light chargeAuraLight;
     private float armPoseAmount;
+    [SerializeField] private Texture2D wingTexture;
     private float wingRevealAmount;
     private float wingModelScale = 1f;
     private Vector3 wingAnchorPosition = new Vector3(0f, 1.31f, 0f);
@@ -517,10 +518,20 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     private void CreateWings()
     {
-        SetOpaque(wingMaterial);
-        SetOpaque(wingFeatherMaterial);
-        leftWingRoot = CreateWing("Left ether wing", -1);
-        rightWingRoot = CreateWing("Right ether wing", 1);
+        if (wingTexture != null)
+        {
+            wingMaterial.mainTexture = wingTexture;
+            MakeTransparent(wingMaterial);
+        }
+        else
+        {
+            SetOpaque(wingMaterial);
+            SetOpaque(wingFeatherMaterial);
+            Debug.LogWarning("[FAYA Wings] Pearl wing texture is not assigned. Using the procedural fallback.", this);
+        }
+
+        leftWingRoot = CreateWing("Left pearl wing", -1);
+        rightWingRoot = CreateWing("Right pearl wing", 1);
     }
 
     private Transform CreateWing(string objectName, int side)
@@ -529,14 +540,15 @@ public sealed class ProceduralHeroine : MonoBehaviour
         Transform wingTransform = wing.transform;
         wingTransform.SetParent(transform, false);
         float characterHeightLocal = wingModelScale / 0.48f;
+        float parentScaleX = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x));
         float parentScaleZ = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.z));
         wingTransform.localPosition = wingAnchorPosition + new Vector3(
-            side * characterHeightLocal * 0.055f / Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x)),
+            side * characterHeightLocal * (wingTexture != null ? 0.37f : 0.055f) / parentScaleX,
             0f,
             -characterHeightLocal * 0.10f / parentScaleZ);
         wingTransform.localScale = Vector3.one * wingModelScale * 0.002f;
 
-        Mesh mesh = BuildWingMesh(side);
+        Mesh mesh = wingTexture != null ? BuildWingTextureMesh(side) : BuildWingMesh(side);
         runtimeMeshes.Add(mesh);
         MeshFilter filter = wing.AddComponent<MeshFilter>();
         filter.sharedMesh = mesh;
@@ -546,23 +558,49 @@ public sealed class ProceduralHeroine : MonoBehaviour
         renderer.receiveShadows = false;
         bodyRenderers.Add(renderer);
 
-        // A layered feather fan gives the wing a readable silhouette instead of a flat membrane.
-        float[] lengths = { 0.76f, 0.98f, 1.18f, 1.24f, 1.08f, 0.86f, 0.62f };
-        float[] spreads = { 0.08f, 0.24f, 0.43f, 0.66f, 0.88f, 1.06f, 1.18f };
-        for (int i = 0; i < lengths.Length; i++)
+        if (wingTexture == null)
         {
-            CreateWingFeather(wingTransform, side, i, lengths[i], spreads[i], 0.15f + (i < 3 ? 0.025f : 0f));
+            float[] lengths = { 0.76f, 0.98f, 1.18f, 1.24f, 1.08f, 0.86f, 0.62f };
+            float[] spreads = { 0.08f, 0.24f, 0.43f, 0.66f, 0.88f, 1.06f, 1.18f };
+            for (int i = 0; i < lengths.Length; i++)
+                CreateWingFeather(wingTransform, side, i, lengths[i], spreads[i], 0.15f + (i < 3 ? 0.025f : 0f));
+
+            for (int i = 0; i < 4; i++)
+                CreateWingFeather(wingTransform, side, 10 + i, 0.48f + i * 0.075f, 0.10f + i * 0.13f, 0.12f);
+
+            CreateWingVein(wingTransform, side, new Vector3(side * 0.10f, 0.12f, -0.045f), new Vector3(side * 0.48f, 0.88f, -0.045f));
+            CreateWingVein(wingTransform, side, new Vector3(side * 0.12f, 0.10f, -0.05f), new Vector3(side * 0.91f, 0.82f, -0.05f));
+            CreateWingVein(wingTransform, side, new Vector3(side * 0.10f, 0.08f, -0.055f), new Vector3(side * 1.20f, 0.62f, -0.055f));
         }
 
-        for (int i = 0; i < 4; i++)
-        {
-            CreateWingFeather(wingTransform, side, 10 + i, 0.48f + i * 0.075f, 0.10f + i * 0.13f, 0.12f);
-        }
-
-        CreateWingVein(wingTransform, side, new Vector3(side * 0.10f, 0.12f, -0.045f), new Vector3(side * 0.48f, 0.88f, -0.045f));
-        CreateWingVein(wingTransform, side, new Vector3(side * 0.12f, 0.10f, -0.05f), new Vector3(side * 0.91f, 0.82f, -0.05f));
-        CreateWingVein(wingTransform, side, new Vector3(side * 0.10f, 0.08f, -0.055f), new Vector3(side * 1.20f, 0.62f, -0.055f));
         return wingTransform;
+    }
+
+    private Mesh BuildWingTextureMesh(int side)
+    {
+        const float width = 1.25f;
+        const float height = 1.35f;
+        float minU = side < 0 ? 0f : 0.5f;
+        float maxU = side < 0 ? 0.5f : 1f;
+        Mesh mesh = new Mesh { name = side < 0 ? "FAYA pearl left wing" : "FAYA pearl right wing" };
+        mesh.vertices = new[]
+        {
+            new Vector3(-width * 0.5f, 0f, 0f),
+            new Vector3(width * 0.5f, 0f, 0f),
+            new Vector3(-width * 0.5f, height, 0f),
+            new Vector3(width * 0.5f, height, 0f)
+        };
+        mesh.uv = new[]
+        {
+            new Vector2(minU, 0f),
+            new Vector2(maxU, 0f),
+            new Vector2(minU, 1f),
+            new Vector2(maxU, 1f)
+        };
+        mesh.triangles = new[] { 0, 2, 1, 2, 3, 1, 0, 1, 2, 2, 1, 3 };
+        mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     private void CreateWingFeather(Transform parent, int side, int index, float length, float spread, float width)
