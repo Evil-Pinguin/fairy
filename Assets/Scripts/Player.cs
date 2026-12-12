@@ -412,6 +412,7 @@ public sealed class Player : MonoBehaviour
 
     private void Update()
     {
+        if (trueAwakening == null) trueAwakening = GetComponent<TrueAwakening>();
         if (IsGameplayControlBlocked())
         {
             if (isDodging) EndDodge();
@@ -667,6 +668,7 @@ public sealed class Player : MonoBehaviour
 
         bool fairyDodge = isFairyFormActive;
         activeDodgeSpeed = fairyDodge ? fairyDodgeSpeed : humanDodgeSpeed;
+        if (trueAwakening != null && trueAwakening.IsAwakened) activeDodgeSpeed *= 1.28f;
         float duration = fairyDodge ? fairyDodgeDuration : humanDodgeDuration;
         float invulnerabilityDuration = fairyDodge
             ? fairyDodgeInvulnerabilityDuration
