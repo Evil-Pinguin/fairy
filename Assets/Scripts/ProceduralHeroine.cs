@@ -581,31 +581,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
         Debug.Log("[FAYA Wings] Using pearl texture: " + wingTexture.name +
             " (" + wingTexture.width + "x" + wingTexture.height + ")", this);
 
-        // The source PNG already contains BOTH wings joined at the center.
-        // Render it as one full UV quad. Splitting it into two half-texture quads
-        // stretched each half across a full quad and displaced the artwork.
-        GameObject wingPair = new GameObject("Pearl wings (complete pair)");
-        pearlWingPairRoot = wingPair.transform;
-        pearlWingPairRoot.SetParent(transform, false);
-        float characterHeightLocal = wingModelScale / 0.48f;
-        float parentScaleX = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x));
-        float parentScaleZ = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.z));
-        pearlWingPairRoot.localPosition = wingAnchorPosition + new Vector3(
-            0f, 0f, -characterHeightLocal * 0.10f / parentScaleZ);
-        pearlWingPairRoot.localScale = Vector3.one * wingModelScale * 0.002f;
-
-        Mesh mesh = BuildWingTextureMesh();
-        runtimeMeshes.Add(mesh);
-        MeshFilter filter = wingPair.AddComponent<MeshFilter>();
-        filter.sharedMesh = mesh;
-        MeshRenderer renderer = wingPair.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = wingTextureMaterial;
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.enabled = true;
-        bodyRenderers.Add(renderer);
-        leftWingRoot = pearlWingPairRoot;
-        rightWingRoot = pearlWingPairRoot;
+        leftWingRoot = CreateWing("Left pearl wing", -1);
+        rightWingRoot = CreateWing("Right pearl wing", 1);
     }
 
     private void RemoveLegacyWingObjects(Transform root)
@@ -634,26 +611,54 @@ public sealed class ProceduralHeroine : MonoBehaviour
         }
     }
 
-    private Mesh BuildWingTextureMesh()
+    private Transform CreateWing(string objectName, int side)
     {
-        // The PNG is a single square composition containing the left and right
-        // pearl wings together. Keep the complete UV range on one correctly sized quad.
-        const float width = 2.8f;
-        const float height = 2.8f;
-        Mesh mesh = new Mesh { name = "FAYA complete pearl wing pair" };
+        GameObject wing = new GameObject(objectName);
+        Transform wingTransform = wing.transform;
+        wingTransform.SetParent(transform, false);
+        float characterHeightLocal = wingModelScale / 0.48f;
+        float parentScaleX = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x));
+        float parentScaleZ = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.z));
+        wingTransform.localPosition = wingAnchorPosition + new Vector3(
+            side * characterHeightLocal * (wingTexture != null ? 0.37f : 0.055f) / parentScaleX,
+            0f,
+            -characterHeightLocal * 0.10f / parentScaleZ);
+        wingTransform.localScale = Vector3.one * wingModelScale * 0.002f;
+
+        Mesh mesh = BuildWingTextureMesh(side);
+        runtimeMeshes.Add(mesh);
+        MeshFilter filter = wing.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        MeshRenderer renderer = wing.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = wingTextureMaterial;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        bodyRenderers.Add(renderer);
+
+        // Texture-only wings: no procedural feather meshes or blue vein overlays.
+        return wingTransform;
+    }
+
+    private Mesh BuildWingTextureMesh(int side)
+    {
+        const float width = 1.25f;
+        const float height = 1.35f;
+        float minU = side < 0 ? 0f : 0.5f;
+        float maxU = side < 0 ? 0.5f : 1f;
+        Mesh mesh = new Mesh { name = side < 0 ? "FAYA pearl left wing" : "FAYA pearl right wing" };
         mesh.vertices = new[]
         {
-            new Vector3(-width * 0.5f, -height * 0.5f, 0f),
-            new Vector3(width * 0.5f, -height * 0.5f, 0f),
-            new Vector3(-width * 0.5f, height * 0.5f, 0f),
-            new Vector3(width * 0.5f, height * 0.5f, 0f)
+            new Vector3(-width * 0.5f, 0f, 0f),
+            new Vector3(width * 0.5f, 0f, 0f),
+            new Vector3(-width * 0.5f, height, 0f),
+            new Vector3(width * 0.5f, height, 0f)
         };
         mesh.uv = new[]
         {
-            new Vector2(0f, 0f),
-            new Vector2(1f, 0f),
-            new Vector2(0f, 1f),
-            new Vector2(1f, 1f)
+            new Vector2(minU, 0f),
+            new Vector2(maxU, 0f),
+            new Vector2(minU, 1f),
+            new Vector2(maxU, 1f)
         };
         mesh.triangles = new[] { 0, 2, 1, 2, 3, 1, 0, 1, 2, 2, 1, 3 };
         mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
@@ -1099,13 +1104,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
         wingRevealAmount = Mathf.Clamp01(amount);
         float reveal = Mathf.SmoothStep(0f, 1f, wingRevealAmount);
         Vector3 scale = Vector3.one * (wingModelScale * Mathf.Lerp(0.002f, 1f, reveal));
-        if (pearlWingPairRoot != null)
-        {
-            pearlWingPairRoot.gameObject.SetActive(true);
-            pearlWingPairRoot.localScale = scale;
-            MeshRenderer pairRenderer = pearlWingPairRoot.GetComponent<MeshRenderer>();
-            if (pairRenderer != null) pairRenderer.enabled = true;
-        }
+        if (leftWingRoot != null) leftWingRoot.localScale = scale;
+        if (rightWingRoot != null) rightWingRoot.localScale = scale;
 
         if (wingTextureMaterial != null)
         {
@@ -1163,13 +1163,19 @@ public sealed class ProceduralHeroine : MonoBehaviour
         float wingFold = Mathf.Lerp(78f, 8f, reveal);
         float gentleFlap = Mathf.Sin(time * 2.35f) * (2.5f + 7.5f * wind) * reveal;
         float secondaryFlap = Mathf.Sin(time * 2.35f + 0.45f) * (2f + 6f * wind) * reveal;
-        if (pearlWingPairRoot != null)
+        if (leftWingRoot != null)
         {
-            float pairFlap = Mathf.Sin(time * 2.35f) * (2.5f + 7.5f * wind) * reveal;
-            pearlWingPairRoot.localRotation = Quaternion.Euler(
+            leftWingRoot.localRotation = Quaternion.Euler(
                 Mathf.Sin(time * 1.8f) * 3f * wind,
                 Mathf.Sin(time * 1.35f) * 5f * wind,
-                Mathf.Sin(time * 2.35f) * 4f * reveal + pairFlap * 0.25f);
+                -wingFold - gentleFlap);
+        }
+        if (rightWingRoot != null)
+        {
+            rightWingRoot.localRotation = Quaternion.Euler(
+                Mathf.Sin(time * 1.8f + 0.35f) * 3f * wind,
+                Mathf.Sin(time * 1.35f + 0.4f) * 5f * wind,
+                wingFold + secondaryFlap);
         }
     }
 
