@@ -180,7 +180,7 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
             velocity.y = new ParticleSystem.MinMaxCurve(-8.5f, -5.5f);
             velocity.z = new ParticleSystem.MinMaxCurve(-0.38f, 0.38f);
             ParticleSystemRenderer cometRenderer = fallingComets.GetComponent<ParticleSystemRenderer>();
-            cometRenderer.renderMode = ParticleSystemRenderMode.StretchedBillboard;
+            cometRenderer.renderMode = ParticleSystemRenderMode.Stretch;
             cometRenderer.lengthScale = 2.8f;
             cometRenderer.velocityScale = 0.12f;
             fallingComets.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
