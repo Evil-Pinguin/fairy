@@ -42,6 +42,11 @@ public sealed class Player : MonoBehaviour
     [SerializeField] private float turnSpeed = 720f;
     [Range(1f, 1.75f)] [SerializeField] private float sprintAnimationMultiplier = 1.35f;
 
+    [Header("Ground Surface")]
+    [SerializeField, Range(35f, 70f)] private float maxWalkableSlope = 58f;
+    [SerializeField, Min(0.05f)] private float groundProbeExtraDistance = 0.25f;
+    [SerializeField] private LayerMask groundMask = ~0;
+
     [Header("Human Dodge")]
     [SerializeField, Min(0.1f)] private float humanDodgeSpeed = 8.5f;
     [SerializeField, Min(0.05f)] private float humanDodgeDuration = 0.20f;
@@ -349,6 +354,7 @@ public sealed class Player : MonoBehaviour
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
+        if (controller != null) controller.slopeLimit = Mathf.Max(controller.slopeLimit, maxWalkableSlope);
         mainCamera = Camera.main;
         combatHealth = GetComponent<CombatHealth>();
         combatFeedback = GetComponent<CombatFeedback>();
@@ -934,18 +940,43 @@ public sealed class Player : MonoBehaviour
         return Vector3.ClampMagnitude(forward * input.y + right * input.x, 1f);
     }
 
+    private bool TryGetGroundSurface(out RaycastHit hit)
+    {
+        Vector3 origin = transform.TransformPoint(controller.center);
+        float radius = Mathf.Max(0.08f, controller.radius * 0.78f);
+        float castDistance = controller.height * 0.5f + groundProbeExtraDistance;
+        return Physics.SphereCast(origin, radius, Vector3.down, out hit, castDistance,
+            groundMask, QueryTriggerInteraction.Ignore);
+    }
+
     private void MoveOnGround(Vector3 moveDirection)
     {
-        bool grounded = controller.isGrounded;
+        RaycastHit groundHit;
+        bool hasGround = TryGetGroundSurface(out groundHit);
+        float contactDistance = controller.height * 0.5f - controller.radius * 0.72f + groundProbeExtraDistance;
+        bool grounded = controller.isGrounded ||
+            (hasGround && groundHit.distance <= contactDistance && verticalVelocity <= 0.1f);
+
         if (grounded && verticalVelocity < 0f)
         {
-            // A small downward force keeps the CharacterController attached to the ground.
-            verticalVelocity = -2f;
+            // Keep a light downward bias so the capsule follows the terrain instead of bouncing over small seams.
+            verticalVelocity = -2.5f;
         }
 
         if (grounded && Input.GetKeyDown(KeyCode.Space))
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * 2f * gravity);
+            grounded = false;
+        }
+
+        Vector3 groundDirection = moveDirection;
+        if (grounded && hasGround &&
+            Vector3.Angle(groundHit.normal, Vector3.up) <= maxWalkableSlope &&
+            moveDirection.sqrMagnitude > 0.0001f)
+        {
+            Vector3 projected = Vector3.ProjectOnPlane(moveDirection, groundHit.normal);
+            if (projected.sqrMagnitude > 0.0001f)
+                groundDirection = projected.normalized * moveDirection.magnitude;
         }
 
         verticalVelocity -= gravity * Time.deltaTime;
@@ -954,7 +985,7 @@ public sealed class Player : MonoBehaviour
             : walkSpeed;
         if (trueAwakening != null && trueAwakening.IsAwakened) speed *= 1.18f;
 
-        Vector3 velocity = moveDirection * speed + Vector3.up * verticalVelocity;
+        Vector3 velocity = groundDirection * speed + Vector3.up * verticalVelocity;
         controller.Move(velocity * Time.deltaTime);
     }
 
