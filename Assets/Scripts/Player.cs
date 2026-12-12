@@ -452,6 +452,8 @@ public sealed class Player : MonoBehaviour
             UpdatePerfectDodgeTrail();
             return;
         }
+        if (climbingSystem != null && !startedClimbing)
+            climbingSystem.Tick(input);
 
         if (Input.GetKeyDown(KeyCode.Q))
         {
