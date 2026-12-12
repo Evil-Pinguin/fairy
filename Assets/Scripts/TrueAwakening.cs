@@ -14,7 +14,7 @@ public sealed class TrueAwakening : MonoBehaviour
     private const float ActiveDuration = 45f;
     private const float OutroDuration = 1.8f;
 
-    private const float AwakeningSpritePixelsPerUnit = 400f;
+    private const float AwakeningArtworkPixelsPerUnit = 400f;
 
     private static readonly Color Ice = new Color(0.72f, 0.84f, 1f, 1f);
     private static readonly Color Violet = new Color(0.58f, 0.24f, 0.92f, 1f);
@@ -31,10 +31,12 @@ public sealed class TrueAwakening : MonoBehaviour
     private Transform effectRoot;
     private Transform crownRoot;
     private Transform wingsRoot;
-    private SpriteRenderer crownRenderer;
-    private SpriteRenderer wingsRenderer;
-    private Sprite crownSprite;
-    private Sprite wingsSprite;
+    private MeshRenderer crownRenderer;
+    private MeshRenderer wingsRenderer;
+    private Mesh crownMesh;
+    private Mesh wingsMesh;
+    private Material crownMaterial;
+    private Material wingsMaterial;
     private Vector3 crownBasePosition;
     private Vector3 wingsBasePosition;
     private Vector3 crownBaseScale;
@@ -121,17 +123,15 @@ public sealed class TrueAwakening : MonoBehaviour
         glowMaterial = CreateParticleMaterial("True Awakening - Glacial Sparkles", Ice);
 
         crownBasePosition = new Vector3(0f, 2.02f, -0.25f);
-        crownBaseScale = Vector3.one * 0.9f;
-        crownRenderer = CreateArtworkSprite("Crown of the First Star",
-            "TrueAwakening/Crown", new Vector2(0.5f, 0.06f),
-            crownBasePosition, crownBaseScale, out crownSprite);
+        crownRenderer = CreateTexturedArtwork("Crown of the First Star",
+            "TrueAwakening/Crown", new Vector2(0.5f, 0.06f), crownBasePosition,
+            new Vector2(0.9f, 0.9f), out crownMesh, out crownMaterial, out crownBaseScale);
         crownRoot = crownRenderer != null ? crownRenderer.transform : null;
 
         wingsBasePosition = new Vector3(0f, 1.48f, -0.22f);
-        wingsBaseScale = new Vector3(1.28f, 1.2f, 1f);
-        wingsRenderer = CreateArtworkSprite("Pearl Wings - True Awakening",
-            "TrueAwakening/Wings", new Vector2(0.5f, 0.5f),
-            wingsBasePosition, wingsBaseScale, out wingsSprite);
+        wingsRenderer = CreateTexturedArtwork("Pearl Wings - True Awakening",
+            "TrueAwakening/Wings", new Vector2(0.5f, 0.5f), wingsBasePosition,
+            new Vector2(1.28f, 1.2f), out wingsMesh, out wingsMaterial, out wingsBaseScale);
         wingsRoot = wingsRenderer != null ? wingsRenderer.transform : null;
 
         GameObject lightObject = new GameObject("True Awakening Radiance");
@@ -151,10 +151,14 @@ public sealed class TrueAwakening : MonoBehaviour
         starParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
-    private SpriteRenderer CreateArtworkSprite(string objectName, string resourcePath,
-        Vector2 pivot, Vector3 localPosition, Vector3 localScale, out Sprite sprite)
+    private MeshRenderer CreateTexturedArtwork(string objectName, string resourcePath,
+        Vector2 normalizedPivot, Vector3 localPosition, Vector2 scaleMultiplier,
+        out Mesh mesh, out Material material, out Vector3 artworkScale)
     {
-        sprite = null;
+        mesh = null;
+        material = null;
+        artworkScale = Vector3.one;
+
         Texture2D texture = Resources.Load<Texture2D>(resourcePath);
         if (texture == null)
         {
@@ -163,23 +167,85 @@ public sealed class TrueAwakening : MonoBehaviour
             return null;
         }
 
-        sprite = Sprite.Create(texture,
-            new Rect(0f, 0f, texture.width, texture.height), pivot,
-            AwakeningSpritePixelsPerUnit, 0, SpriteMeshType.FullRect);
-        sprite.name = objectName + " Sprite";
+        material = CreateArtworkMaterial(objectName + " - Alpha Artwork", texture);
+        if (material == null) return null;
+
+        mesh = CreateArtworkQuadMesh(objectName + " - Textured Quad", normalizedPivot);
+        artworkScale = new Vector3(
+            texture.width / AwakeningArtworkPixelsPerUnit * scaleMultiplier.x,
+            texture.height / AwakeningArtworkPixelsPerUnit * scaleMultiplier.y,
+            1f);
 
         GameObject artwork = new GameObject(objectName);
         artwork.transform.SetParent(effectRoot, false);
         artwork.transform.localPosition = localPosition;
-        artwork.transform.localScale = localScale;
+        artwork.transform.localScale = artworkScale;
 
-        SpriteRenderer renderer = artwork.AddComponent<SpriteRenderer>();
-        renderer.sprite = sprite;
-        renderer.color = new Color(1f, 1f, 1f, 0f);
+        MeshFilter filter = artwork.AddComponent<MeshFilter>();
+        filter.sharedMesh = mesh;
+        MeshRenderer renderer = artwork.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         renderer.sortingOrder = 1;
         return renderer;
+    }
+
+    private Mesh CreateArtworkQuadMesh(string meshName, Vector2 normalizedPivot)
+    {
+        Mesh mesh = new Mesh { name = meshName };
+        mesh.vertices = new[]
+        {
+            new Vector3(-normalizedPivot.x, -normalizedPivot.y, 0f),
+            new Vector3(1f - normalizedPivot.x, -normalizedPivot.y, 0f),
+            new Vector3(-normalizedPivot.x, 1f - normalizedPivot.y, 0f),
+            new Vector3(1f - normalizedPivot.x, 1f - normalizedPivot.y, 0f)
+        };
+        mesh.uv = new[]
+        {
+            new Vector2(0f, 0f),
+            new Vector2(1f, 0f),
+            new Vector2(0f, 1f),
+            new Vector2(1f, 1f)
+        };
+        mesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+        mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private Material CreateArtworkMaterial(string name, Texture2D texture)
+    {
+        bool usesScriptableRenderPipeline =
+            UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;
+        Shader shader = usesScriptableRenderPipeline
+            ? Shader.Find("Universal Render Pipeline/Unlit")
+            : Shader.Find("Unlit/Transparent");
+        if (shader == null) shader = Shader.Find("Sprites/Default");
+        if (shader == null)
+        {
+            Debug.LogError("[True Awakening] No transparent artwork shader is available.", this);
+            return null;
+        }
+
+        Material material = new Material(shader) { name = name, mainTexture = texture };
+        if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+        if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+        if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
+        if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+        if (material.HasProperty("_SrcBlend"))
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (material.HasProperty("_DstBlend"))
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        return material;
     }
 
     private Material CreateParticleMaterial(string name, Color color)
@@ -378,10 +444,8 @@ public sealed class TrueAwakening : MonoBehaviour
             if (shouldBeActive && starParticles != null && !starParticles.isPlaying)
                 starParticles.Play(true);
         }
-        if (crownRenderer != null)
-            crownRenderer.color = new Color(1f, 1f, 1f, visualIntensity);
-        if (wingsRenderer != null)
-            wingsRenderer.color = new Color(1f, 1f, 1f, visualIntensity);
+        SetArtworkOpacity(crownMaterial, visualIntensity);
+        SetArtworkOpacity(wingsMaterial, visualIntensity);
         if (awakeningLight != null)
             awakeningLight.intensity = visualIntensity * 5.7f;
         if (starParticles != null)
@@ -389,6 +453,14 @@ public sealed class TrueAwakening : MonoBehaviour
             var emission = starParticles.emission;
             emission.rateOverTime = visualIntensity * 72f;
         }
+    }
+
+    private void SetArtworkOpacity(Material material, float opacity)
+    {
+        if (material == null) return;
+        Color tint = new Color(1f, 1f, 1f, Mathf.Clamp01(opacity));
+        if (material.HasProperty("_Color")) material.SetColor("_Color", tint);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", tint);
     }
 
     private void BuildAwakeningTitle()
@@ -569,7 +641,9 @@ public sealed class TrueAwakening : MonoBehaviour
     {
         RestoreAtmosphere();
         if (glowMaterial != null) Destroy(glowMaterial);
-        if (crownSprite != null) Destroy(crownSprite);
-        if (wingsSprite != null) Destroy(wingsSprite);
+        if (crownMaterial != null) Destroy(crownMaterial);
+        if (wingsMaterial != null) Destroy(wingsMaterial);
+        if (crownMesh != null) Destroy(crownMesh);
+        if (wingsMesh != null) Destroy(wingsMesh);
     }
 }
