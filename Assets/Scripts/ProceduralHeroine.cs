@@ -240,7 +240,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         CreateChargeAura();
         rightPalmAnchor = CreateImportedHandAnchor();
         SetFairyBlend(0f);
-        SetWingReveal(0f);
+        SetWingReveal(1f);
         SetAttackCharge(0f, Time.time);
 
         Player player = GetComponent<Player>();
@@ -425,7 +425,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
         wingAnchorPosition = new Vector3(0f, 1.31f, 0f);
         wingModelScale = 0.78f;
         SetFairyBlend(0f);
-        SetWingReveal(0f);
+        SetWingReveal(1f);
     }
 
     private GameObject CreateArm(int side, Material skin, Material cuff)
