@@ -519,6 +519,10 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
     private void CreateWings()
     {
+        // Remove wing objects left behind by earlier procedural builds before
+        // creating the pearl-texture pair. This also cleans stale scene instances.
+        RemoveLegacyWingObjects(transform);
+
         // Never show the old blue/black procedural fan. The pearl artwork is the
         // only supported wing renderer; fail visibly in the Console if it is missing.
         if (wingTexture == null)
@@ -549,6 +553,32 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         leftWingRoot = CreateWing("Left pearl wing", -1);
         rightWingRoot = CreateWing("Right pearl wing", 1);
+    }
+
+    private void RemoveLegacyWingObjects(Transform root)
+    {
+        if (root == null) return;
+
+        for (int i = root.childCount - 1; i >= 0; i--)
+        {
+            Transform child = root.GetChild(i);
+            string childName = child.name;
+            bool isLegacyWing = childName.IndexOf("ether wing", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                childName.IndexOf("celestial feather", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                childName.IndexOf("wing vein", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                childName.IndexOf("wing filament", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (isLegacyWing)
+            {
+                child.gameObject.SetActive(false);
+                if (Application.isPlaying) Destroy(child.gameObject);
+                else DestroyImmediate(child.gameObject);
+                Debug.Log("[FAYA Wings] Removed legacy wing object: " + childName, this);
+                continue;
+            }
+
+            RemoveLegacyWingObjects(child);
+        }
     }
 
     private Transform CreateWing(string objectName, int side)
