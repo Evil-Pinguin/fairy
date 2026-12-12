@@ -104,7 +104,7 @@ public sealed class ClimbingSystem : MonoBehaviour
         UpdateWallNormal();
         AlignToWall();
 
-        Vector3 right = Vector3.Cross(Vector3.up, wallNormal).normalized;
+        Vector3 right = Vector3.Cross(Vector3.up, -wallNormal).normalized;
         Vector3 movement = Vector3.up * input.y * verticalSpeed + right * input.x * horizontalSpeed;
         float drain = Mathf.Abs(input.y) * verticalDrain + Mathf.Abs(input.x) * horizontalDrain;
         if (drain > 0.01f)
