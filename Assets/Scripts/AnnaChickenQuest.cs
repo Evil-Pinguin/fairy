@@ -23,6 +23,9 @@ public sealed class AnnaChickenQuest : MonoBehaviour
     private bool carrying;
     private bool configured;
     private bool pickupHintShown;
+    private Vector3 chickenHomePosition;
+    private Vector3 chickenWanderTarget;
+    private float nextWanderTime;
 
     public bool IsCarryingChicken => carrying;
 
@@ -105,7 +108,13 @@ public sealed class AnnaChickenQuest : MonoBehaviour
         }
 
         if (chicken == null) EnsureChicken();
-        if (chicken == null || !Input.GetKeyDown(KeyCode.E))
+        if (chicken == null)
+        {
+            return;
+        }
+
+        UpdateChickenWander();
+        if (!Input.GetKeyDown(KeyCode.E))
         {
             return;
         }
@@ -150,6 +159,9 @@ public sealed class AnnaChickenQuest : MonoBehaviour
         chicken.name = "Anna's Live Chicken";
         chicken.transform.position = anna.position + anna.right * chickenSpawnOffset.x +
             anna.forward * chickenSpawnOffset.z + Vector3.up * chickenSpawnOffset.y;
+        chickenHomePosition = chicken.transform.position;
+        chickenWanderTarget = chickenHomePosition;
+        nextWanderTime = Time.time + 1f;
         chicken.transform.rotation = Quaternion.LookRotation(-anna.right, Vector3.up);
         chicken.transform.localScale *= 0.65f;
 
@@ -162,6 +174,29 @@ public sealed class AnnaChickenQuest : MonoBehaviour
             pickupCollider.isTrigger = true;
         }
         SetChickenColliders(!carrying);
+    }
+
+
+    private void UpdateChickenWander()
+    {
+        if (chicken == null || carrying) return;
+        if (Time.time >= nextWanderTime)
+        {
+            Vector2 offset = Random.insideUnitCircle * 1.35f;
+            chickenWanderTarget = chickenHomePosition + new Vector3(offset.x, 0f, offset.y);
+            nextWanderTime = Time.time + Random.Range(2.2f, 4.2f);
+        }
+
+        Vector3 current = chicken.transform.position;
+        Vector3 target = new Vector3(chickenWanderTarget.x, chickenHomePosition.y, chickenWanderTarget.z);
+        Vector3 next = Vector3.MoveTowards(current, target, 0.58f * Time.deltaTime);
+        Vector3 direction = next - current;
+        chicken.transform.position = next;
+        if (direction.sqrMagnitude > 0.0004f)
+        {
+            Quaternion targetRotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
+            chicken.transform.rotation = Quaternion.Slerp(chicken.transform.rotation, targetRotation, 5f * Time.deltaTime);
+        }
     }
 
     private void AttachChickenToPlayer()
