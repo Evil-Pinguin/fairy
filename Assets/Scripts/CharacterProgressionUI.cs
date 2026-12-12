@@ -58,10 +58,10 @@ public sealed class CharacterProgressionUI : MonoBehaviour
     public void SetHudVisible(bool visible)
     {
         if (buttonGroup == null) return;
+        if (!visible && menuOpen) SetMenuOpen(false);
         buttonGroup.alpha = visible ? 1f : 0f;
         buttonGroup.interactable = visible && !menuOpen;
         buttonGroup.blocksRaycasts = visible && !menuOpen;
-        if (!visible && menuOpen) SetMenuOpen(false);
     }
 
     private void BuildMenu(Transform parent)
