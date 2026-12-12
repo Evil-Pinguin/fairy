@@ -114,25 +114,25 @@ public sealed class AnnaChickenQuest : MonoBehaviour
         }
 
         UpdateChickenWander();
-        if (!Input.GetKeyDown(KeyCode.E))
-        {
-            return;
-        }
 
         float distance = Vector3.Distance(player.transform.position, chicken.transform.position);
-        if (distance <= pickupRadius && !pickupHintShown)
+        if (distance <= pickupRadius)
         {
-            DialogueUI promptUi = FindObjectOfType<DialogueUI>();
-            if (promptUi != null) promptUi.SetSystemMessage("Нажмите E, чтобы забрать живую курицу.");
-            pickupHintShown = true;
+            if (!pickupHintShown)
+            {
+                DialogueUI promptUi = FindObjectOfType<DialogueUI>();
+                if (promptUi != null) promptUi.SetSystemMessage("[E]  ПОДОБРАТЬ ЖИВУЮ КУРИЦУ");
+                pickupHintShown = true;
+            }
+
+            if (!Input.GetKeyDown(KeyCode.E))
+            {
+                return;
+            }
         }
-        else if (distance > pickupRadius * 1.5f)
+        else
         {
             pickupHintShown = false;
-        }
-
-        if (distance > pickupRadius)
-        {
             return;
         }
 
