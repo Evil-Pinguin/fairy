@@ -22,6 +22,7 @@ public sealed class StarRiftAbility : MonoBehaviour
     [SerializeField, Min(30f)] private float homingTurnSpeed = 540f;
 
     private Player player;
+    private TrueAwakening trueAwakening;
     private ThirdPersonCamera battleCamera;
     private TargetLockOn targetLockOn;
     private float nextReadyTime;
@@ -38,6 +39,7 @@ public sealed class StarRiftAbility : MonoBehaviour
     private void Awake()
     {
         player = GetComponent<Player>();
+        trueAwakening = GetComponent<TrueAwakening>();
         battleCamera = FindObjectOfType<ThirdPersonCamera>();
         targetLockOn = GetComponent<TargetLockOn>();
         if (targetLockOn == null) targetLockOn = gameObject.AddComponent<TargetLockOn>();
@@ -228,7 +230,8 @@ public sealed class StarRiftAbility : MonoBehaviour
             if (toTarget.sqrMagnitude > 0.01f && Vector3.Dot(direction, toTarget.normalized) < -0.35f) continue;
 
             hitTargets.Add(targetHealth);
-            targetHealth.TakeDamage(damage, this, false);
+            float awakenedDamage = trueAwakening != null && trueAwakening.IsAwakened ? damage * 1.55f : damage;
+            targetHealth.TakeDamage(awakenedDamage, this, false);
             hitCount++;
             FairyDomain.AddResonance(12f, targetHealth.transform.position);
         }
@@ -250,7 +253,9 @@ public sealed class StarRiftAbility : MonoBehaviour
         ring.positionCount = 49;
         ring.startWidth = 0.045f;
         ring.endWidth = 0.025f;
-        ring.material = CreateGlowMaterial(new Color(0.55f, 0.82f, 1f, 0.95f));
+        ring.material = CreateGlowMaterial(trueAwakening != null && trueAwakening.IsAwakened
+            ? new Color(0.70f, 0.34f, 1f, 0.98f)
+            : new Color(0.55f, 0.82f, 1f, 0.95f));
         for (int i = 0; i < ring.positionCount; i++)
         {
             float angle = i * Mathf.PI * 2f / (ring.positionCount - 1);
@@ -265,7 +270,9 @@ public sealed class StarRiftAbility : MonoBehaviour
         effect.transform.position = center;
         effect.transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
 
-        Material starMaterial = CreateGlowMaterial(new Color(0.55f, 0.84f, 1f, 1f));
+        Material starMaterial = CreateGlowMaterial(trueAwakening != null && trueAwakening.IsAwakened
+            ? new Color(0.76f, 0.38f, 1f, 1f)
+            : new Color(0.55f, 0.84f, 1f, 1f));
         LineRenderer star = effect.AddComponent<LineRenderer>();
         star.useWorldSpace = false;
         star.loop = true;
@@ -303,7 +310,9 @@ public sealed class StarRiftAbility : MonoBehaviour
         CreateGroundShockwave(center, starMaterial);
         Light glow = effect.AddComponent<Light>();
         glow.type = LightType.Point;
-        glow.color = new Color(0.48f, 0.78f, 1f, 1f);
+        glow.color = trueAwakening != null && trueAwakening.IsAwakened
+            ? new Color(0.72f, 0.40f, 1f, 1f)
+            : new Color(0.48f, 0.78f, 1f, 1f);
         glow.intensity = 5f;
         glow.range = 8f;
 
