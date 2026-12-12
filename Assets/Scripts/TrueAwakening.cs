@@ -14,6 +14,8 @@ public sealed class TrueAwakening : MonoBehaviour
     private const float ActiveDuration = 45f;
     private const float OutroDuration = 1.8f;
 
+    private const float AwakeningSpritePixelsPerUnit = 400f;
+
     private static readonly Color Ice = new Color(0.72f, 0.84f, 1f, 1f);
     private static readonly Color Violet = new Color(0.58f, 0.24f, 0.92f, 1f);
     private static readonly Color StarGold = new Color(1f, 0.78f, 0.42f, 1f);
@@ -27,15 +29,20 @@ public sealed class TrueAwakening : MonoBehaviour
     private CharacterController characterController;
 
     private Transform effectRoot;
-    private Transform haloRoot;
-    private Transform sigilRoot;
-    private readonly List<LineRenderer> spectralWings = new List<LineRenderer>();
-    private readonly List<LineRenderer> orbitRings = new List<LineRenderer>();
-    private readonly List<LineRenderer> starRays = new List<LineRenderer>();
+    private Transform crownRoot;
+    private Transform wingsRoot;
+    private SpriteRenderer crownRenderer;
+    private SpriteRenderer wingsRenderer;
+    private Sprite crownSprite;
+    private Sprite wingsSprite;
+    private Vector3 crownBasePosition;
+    private Vector3 wingsBasePosition;
+    private Vector3 crownBaseScale;
+    private Vector3 wingsBaseScale;
     private Material glowMaterial;
-    private Material goldMaterial;
     private Light awakeningLight;
     private ParticleSystem starParticles;
+    private float visualIntensity;
 
     private bool playing;
     private bool awakened;
@@ -111,25 +118,21 @@ public sealed class TrueAwakening : MonoBehaviour
         effectRoot.SetParent(transform, false);
         effectRoot.localPosition = Vector3.zero;
 
-        glowMaterial = CreateLineMaterial("True Awakening - Glacial Glow", Ice);
-        goldMaterial = CreateLineMaterial("True Awakening - Star Gold", StarGold);
+        glowMaterial = CreateParticleMaterial("True Awakening - Glacial Sparkles", Ice);
 
-        haloRoot = new GameObject("Crown of the First Star").transform;
-        haloRoot.SetParent(effectRoot, false);
-        haloRoot.localPosition = new Vector3(0f, 2.18f, 0f);
+        crownBasePosition = new Vector3(0f, 2.02f, -0.25f);
+        crownBaseScale = Vector3.one * 0.9f;
+        crownRenderer = CreateArtworkSprite("Crown of the First Star",
+            "TrueAwakening/Crown", new Vector2(0.5f, 0.06f),
+            crownBasePosition, crownBaseScale, out crownSprite);
+        crownRoot = crownRenderer != null ? crownRenderer.transform : null;
 
-        sigilRoot = new GameObject("Awakening Ground Constellation").transform;
-        sigilRoot.SetParent(effectRoot, false);
-        sigilRoot.localPosition = new Vector3(0f, 0.035f, 0f);
-
-        CreateRing(haloRoot, "Crown Halo", 0.52f, 0.018f, goldMaterial, 96, orbitRings);
-        CreateRing(haloRoot, "Crown Inner Halo", 0.39f, 0.009f, glowMaterial, 80, orbitRings);
-        CreateRing(sigilRoot, "Ground Outer Circle", 2.7f, 0.026f, glowMaterial, 128, orbitRings);
-        CreateRing(sigilRoot, "Ground Inner Circle", 1.95f, 0.014f, goldMaterial, 112, orbitRings);
-        CreateRing(sigilRoot, "Ground Orbit", 2.35f, 0.012f, glowMaterial, 112, orbitRings);
-
-        CreateStarRays(sigilRoot, 2.7f);
-        CreateSpectralWings();
+        wingsBasePosition = new Vector3(0f, 1.48f, -0.22f);
+        wingsBaseScale = new Vector3(1.28f, 1.2f, 1f);
+        wingsRenderer = CreateArtworkSprite("Pearl Wings - True Awakening",
+            "TrueAwakening/Wings", new Vector2(0.5f, 0.5f),
+            wingsBasePosition, wingsBaseScale, out wingsSprite);
+        wingsRoot = wingsRenderer != null ? wingsRenderer.transform : null;
 
         GameObject lightObject = new GameObject("True Awakening Radiance");
         lightObject.transform.SetParent(effectRoot, false);
@@ -148,99 +151,48 @@ public sealed class TrueAwakening : MonoBehaviour
         starParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
-    private void CreateSpectralWings()
+    private SpriteRenderer CreateArtworkSprite(string objectName, string resourcePath,
+        Vector2 pivot, Vector3 localPosition, Vector3 localScale, out Sprite sprite)
     {
-        for (int sideIndex = 0; sideIndex < 2; sideIndex++)
+        sprite = null;
+        Texture2D texture = Resources.Load<Texture2D>(resourcePath);
+        if (texture == null)
         {
-            float side = sideIndex == 0 ? -1f : 1f;
-            for (int layer = 0; layer < 3; layer++)
-            {
-                LineRenderer wing = CreateLine(effectRoot, "Spectral Wing " + sideIndex + " " + layer,
-                    glowMaterial, 28, 0.035f - layer * 0.006f);
-                wing.useWorldSpace = false;
-                wing.startColor = new Color(Ice.r, Ice.g, Ice.b, 0f);
-                wing.endColor = new Color(Violet.r, Violet.g, Violet.b, 0f);
-                spectralWings.Add(wing);
-                UpdateWingShape(wing, side, layer, 0f);
-            }
+            Debug.LogWarning("[True Awakening] Missing artwork texture at Resources/" +
+                resourcePath + ".png", this);
+            return null;
         }
+
+        sprite = Sprite.Create(texture,
+            new Rect(0f, 0f, texture.width, texture.height), pivot,
+            AwakeningSpritePixelsPerUnit, 0, SpriteMeshType.FullRect);
+        sprite.name = objectName + " Sprite";
+
+        GameObject artwork = new GameObject(objectName);
+        artwork.transform.SetParent(effectRoot, false);
+        artwork.transform.localPosition = localPosition;
+        artwork.transform.localScale = localScale;
+
+        SpriteRenderer renderer = artwork.AddComponent<SpriteRenderer>();
+        renderer.sprite = sprite;
+        renderer.color = new Color(1f, 1f, 1f, 0f);
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.sortingOrder = 1;
+        return renderer;
     }
 
-    private void UpdateWingShape(LineRenderer wing, float side, int layer, float intensity)
+    private Material CreateParticleMaterial(string name, Color color)
     {
-        float spread = 1.15f + layer * 0.43f;
-        float height = 0.65f + layer * 0.28f;
-        float depth = -0.22f - layer * 0.035f;
-        for (int i = 0; i < wing.positionCount; i++)
-        {
-            float t = i / (float)(wing.positionCount - 1);
-            float curve = Mathf.Sin(t * Mathf.PI);
-            float x = side * (0.12f + spread * t);
-            float y = 1.48f + height * curve + (t * 0.24f);
-            float z = depth - 0.12f * curve + 0.06f * Mathf.Sin(t * Mathf.PI * 2f);
-            wing.SetPosition(i, new Vector3(x, y, z));
-        }
-        float alpha = intensity * (0.9f - layer * 0.16f);
-        wing.startColor = new Color(0.76f, 0.93f, 1f, alpha);
-        wing.endColor = new Color(0.55f, 0.47f, 1f, alpha * 0.12f);
-    }
-
-    private void CreateStarRays(Transform parent, float radius)
-    {
-        for (int i = 0; i < 8; i++)
-        {
-            float angle = i * Mathf.PI / 4f;
-            Vector3 direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-            LineRenderer ray = CreateLine(parent, "Constellation Ray " + i, goldMaterial, 3, 0.018f);
-            ray.useWorldSpace = false;
-            ray.SetPosition(0, direction * (radius * 0.72f));
-            ray.SetPosition(1, direction * radius + Vector3.up * 0.018f);
-            ray.SetPosition(2, direction * (radius * 0.72f) + Vector3.up * 0.018f);
-            ray.startColor = new Color(1f, 0.84f, 0.56f, 0f);
-            ray.endColor = new Color(0.65f, 0.85f, 1f, 0f);
-            starRays.Add(ray);
-        }
-    }
-
-    private void CreateRing(Transform parent, string name, float radius, float width,
-        Material material, int points, List<LineRenderer> collection)
-    {
-        LineRenderer ring = CreateLine(parent, name, material, points + 1, width);
-        ring.useWorldSpace = false;
-        for (int i = 0; i <= points; i++)
-        {
-            float angle = i / (float)points * Mathf.PI * 2f;
-            ring.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius));
-        }
-        ring.startColor = new Color(1f, 1f, 1f, 0f);
-        ring.endColor = new Color(1f, 1f, 1f, 0f);
-        collection.Add(ring);
-    }
-
-    private LineRenderer CreateLine(Transform parent, string name, Material material, int count, float width)
-    {
-        GameObject go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        LineRenderer line = go.AddComponent<LineRenderer>();
-        line.positionCount = count;
-        line.useWorldSpace = false;
-        line.loop = false;
-        line.widthMultiplier = width;
-        line.sharedMaterial = material;
-        line.numCapVertices = 3;
-        line.numCornerVertices = 3;
-        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        line.receiveShadows = false;
-        return line;
-    }
-
-    private Material CreateLineMaterial(string name, Color color)
-    {
-        Shader shader = Shader.Find("Sprites/Default");
-        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+        Shader shader = Shader.Find("Particles/Standard Unlit");
+        if (shader == null) shader = Shader.Find("Sprites/Default");
         if (shader == null) shader = Shader.Find("Unlit/Color");
-        Material material = new Material(shader) { name = name, color = color };
-        return material;
+        if (shader == null)
+        {
+            Debug.LogWarning("[True Awakening] No unlit sparkle shader is available.", this);
+            return null;
+        }
+        return new Material(shader) { name = name, color = color };
     }
 
     private void ConfigureParticles(ParticleSystem system)
@@ -256,14 +208,13 @@ public sealed class TrueAwakening : MonoBehaviour
         var emission = system.emission;
         emission.rateOverTime = 0f;
         var shape = system.shape;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 1.9f;
+        shape.enabled = false;
         var velocity = system.velocityOverLifetime;
         velocity.enabled = true;
         velocity.y = new ParticleSystem.MinMaxCurve(0.2f, 0.75f);
         var renderer = system.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        renderer.material = glowMaterial;
+        renderer.sharedMaterial = glowMaterial;
     }
 
     private IEnumerator PlayAwakening()
@@ -370,7 +321,6 @@ public sealed class TrueAwakening : MonoBehaviour
 
         SetVisualIntensity(0f);
         RestoreHybridAppearance();
-        CreateLingeringTrace();
         if (starParticles != null) starParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         if (player != null)
         {
@@ -383,82 +333,63 @@ public sealed class TrueAwakening : MonoBehaviour
 
     private void UpdateLivingEffects(float time, float pulse)
     {
-        if (haloRoot != null)
+        float pulseValue = Mathf.Clamp01(pulse);
+        if (crownRoot != null)
         {
-            haloRoot.localRotation = Quaternion.Euler(0f, time * 38f, 0f);
-            haloRoot.localScale = Vector3.one * (0.94f + 0.06f * pulse);
+            crownRoot.localPosition = crownBasePosition +
+                Vector3.up * (0.025f * Mathf.Sin(time * 1.7f));
+            crownRoot.localRotation = Quaternion.Euler(0f, 0f,
+                Mathf.Sin(time * 1.15f) * 1.2f);
+            crownRoot.localScale = crownBaseScale * (0.985f + 0.025f * pulseValue);
         }
-        if (sigilRoot != null)
-            sigilRoot.localRotation = Quaternion.Euler(0f, -time * 14f, 0f);
-
-        int index = 0;
-        for (int sideIndex = 0; sideIndex < 2; sideIndex++)
+        if (wingsRoot != null)
         {
-            float side = sideIndex == 0 ? -1f : 1f;
-            for (int layer = 0; layer < 3; layer++)
-            {
-                if (index < spectralWings.Count)
-                    UpdateWingShape(spectralWings[index++], side, layer,
-                        Mathf.Clamp01(pulse) * (0.95f - layer * 0.12f));
-            }
-        }
-
-        for (int i = 0; i < orbitRings.Count; i++)
-        {
-            LineRenderer ring = orbitRings[i];
-            if (ring == null) continue;
-            float alpha = Mathf.Clamp01(pulse);
-            ring.startColor = new Color(0.68f, 0.88f, 1f, alpha * (i % 2 == 0 ? 0.72f : 0.45f));
-            ring.endColor = new Color(1f, 0.78f, 0.52f, alpha * 0.2f);
-            ring.widthMultiplier = (i < 2 ? 0.018f : 0.024f) * (0.9f + 0.12f * pulse);
-        }
-        for (int i = 0; i < starRays.Count; i++)
-        {
-            if (starRays[i] == null) continue;
-            starRays[i].startColor = new Color(1f, 0.83f, 0.55f, pulse * 0.9f);
-            starRays[i].endColor = new Color(0.55f, 0.84f, 1f, pulse * 0.22f);
+            wingsRoot.localPosition = wingsBasePosition +
+                Vector3.up * (0.035f * Mathf.Sin(time * 1.9f + 0.3f));
+            wingsRoot.localRotation = Quaternion.Euler(0f, 0f,
+                Mathf.Sin(time * 1.35f + 0.6f) * 1.1f);
+            float wingPulse = 1f + 0.025f * Mathf.Sin(time * 2.1f);
+            wingsRoot.localScale = new Vector3(
+                wingsBaseScale.x * wingPulse,
+                wingsBaseScale.y * (0.985f + 0.015f * pulseValue),
+                wingsBaseScale.z);
         }
         if (awakeningLight != null)
         {
             awakeningLight.color = Color.Lerp(Violet, StarGold, 0.22f + 0.18f * Mathf.Sin(time * 1.7f));
-            awakeningLight.intensity = 1.8f + pulse * 5.2f;
-            awakeningLight.range = 7f + pulse * 5.5f;
+            awakeningLight.intensity = visualIntensity * (1.8f + pulseValue * 5.2f);
+            awakeningLight.range = 7f + pulseValue * 5.5f;
         }
         if (starParticles != null)
         {
             var emission = starParticles.emission;
-            emission.rateOverTime = 18f + pulse * 54f;
+            emission.rateOverTime = visualIntensity * (18f + pulseValue * 54f);
             starParticles.transform.position = transform.position + Vector3.up * 1.1f;
         }
     }
 
     private void SetVisualIntensity(float intensity)
     {
-        float value = Mathf.Clamp01(intensity);
-        if (effectRoot != null) effectRoot.gameObject.SetActive(value > 0.005f);
-        if (awakeningLight != null) awakeningLight.intensity = value * 5.7f;
-        for (int i = 0; i < spectralWings.Count; i++)
+        visualIntensity = Mathf.Clamp01(intensity);
+        bool shouldBeActive = visualIntensity > 0.005f;
+        if (effectRoot != null && effectRoot.gameObject.activeSelf != shouldBeActive)
         {
-            if (spectralWings[i] != null)
-            {
-                Color start = spectralWings[i].startColor;
-                Color end = spectralWings[i].endColor;
-                start.a = value * 0.9f;
-                end.a = value * 0.16f;
-                spectralWings[i].startColor = start;
-                spectralWings[i].endColor = end;
-            }
+            effectRoot.gameObject.SetActive(shouldBeActive);
+            if (shouldBeActive && starParticles != null && !starParticles.isPlaying)
+                starParticles.Play(true);
         }
-        for (int i = 0; i < orbitRings.Count; i++)
+        if (crownRenderer != null)
+            crownRenderer.color = new Color(1f, 1f, 1f, visualIntensity);
+        if (wingsRenderer != null)
+            wingsRenderer.color = new Color(1f, 1f, 1f, visualIntensity);
+        if (awakeningLight != null)
+            awakeningLight.intensity = visualIntensity * 5.7f;
+        if (starParticles != null)
         {
-            if (orbitRings[i] != null)
-            {
-                orbitRings[i].startColor = new Color(0.7f, 0.88f, 1f, value * 0.8f);
-                orbitRings[i].endColor = new Color(1f, 0.8f, 0.54f, value * 0.22f);
-            }
+            var emission = starParticles.emission;
+            emission.rateOverTime = visualIntensity * 72f;
         }
     }
-
 
     private void BuildAwakeningTitle()
     {
@@ -583,52 +514,6 @@ public sealed class TrueAwakening : MonoBehaviour
         hybridAppearanceApplied = false;
     }
 
-    private void CreateLingeringTrace()
-    {
-        GameObject trace = new GameObject("TRUE AWAKENING - lingering sigil");
-        trace.transform.position = new Vector3(transform.position.x, transform.position.y + 0.035f, transform.position.z);
-        LineRenderer ring = trace.AddComponent<LineRenderer>();
-        ring.useWorldSpace = false;
-        ring.loop = true;
-        ring.positionCount = 97;
-        ring.startWidth = 0.075f;
-        ring.endWidth = 0.035f;
-        Shader shader = Shader.Find("Sprites/Default");
-        if (shader == null) shader = Shader.Find("Unlit/Color");
-        Material material = new Material(shader);
-        material.color = Violet;
-        ring.sharedMaterial = material;
-        ring.startColor = new Color(0.72f, 0.48f, 1f, 0.85f);
-        ring.endColor = new Color(1f, 0.78f, 0.45f, 0.65f);
-        for (int i = 0; i < ring.positionCount; i++)
-        {
-            float angle = i / 96f * Mathf.PI * 2f;
-            float radius = 2.65f + 0.12f * Mathf.Sin(angle * 8f);
-            ring.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius));
-        }
-        StartCoroutine(FadeLingeringTrace(trace, ring, material));
-    }
-
-    private IEnumerator FadeLingeringTrace(GameObject trace, LineRenderer ring, Material material)
-    {
-        float elapsed = 0f;
-        const float duration = 3.2f;
-        while (elapsed < duration && trace != null)
-        {
-            elapsed += Time.unscaledDeltaTime;
-            float fade = 1f - Mathf.Clamp01(elapsed / duration);
-            if (ring != null)
-            {
-                ring.startColor = new Color(0.72f, 0.48f, 1f, 0.85f * fade);
-                ring.endColor = new Color(1f, 0.78f, 0.45f, 0.65f * fade);
-                trace.transform.localScale = Vector3.one * (1f + 0.12f * (1f - fade));
-            }
-            yield return null;
-        }
-        if (trace != null) Destroy(trace);
-        if (material != null) Destroy(material);
-    }
-
     private void CaptureAtmosphere()
     {
         savedFog = RenderSettings.fog;
@@ -672,6 +557,9 @@ public sealed class TrueAwakening : MonoBehaviour
     {
         RestoreAtmosphere();
         RestoreHybridAppearance();
+        SetVisualIntensity(0f);
+        if (starParticles != null)
+            starParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         if (titleCanvas != null) titleCanvas.gameObject.SetActive(false);
         if (player != null) player.SetUltimateCinematicLock(false);
         if (player != null) player.SetCinematicInvulnerable(false);
@@ -681,6 +569,7 @@ public sealed class TrueAwakening : MonoBehaviour
     {
         RestoreAtmosphere();
         if (glowMaterial != null) Destroy(glowMaterial);
-        if (goldMaterial != null) Destroy(goldMaterial);
+        if (crownSprite != null) Destroy(crownSprite);
+        if (wingsSprite != null) Destroy(wingsSprite);
     }
 }
