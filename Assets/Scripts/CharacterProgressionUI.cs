@@ -27,6 +27,7 @@ public sealed class CharacterProgressionUI : MonoBehaviour
     private bool cameraWasEnabled;
     private bool cursorWasVisible;
     private CursorLockMode previousCursorLock;
+    private float previousTimeScale = 1f;
 
     public void Initialize(Transform parent, Player target)
     {
@@ -323,6 +324,8 @@ public sealed class CharacterProgressionUI : MonoBehaviour
             }
             cursorWasVisible = Cursor.visible;
             previousCursorLock = Cursor.lockState;
+            previousTimeScale = Time.timeScale;
+            Time.timeScale = 0f;
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
             SelectTab(activeTab);
@@ -333,6 +336,7 @@ public sealed class CharacterProgressionUI : MonoBehaviour
             if (cameraController != null) cameraController.enabled = cameraWasEnabled;
             Cursor.visible = cursorWasVisible;
             Cursor.lockState = previousCursorLock;
+            Time.timeScale = previousTimeScale;
         }
     }
 
