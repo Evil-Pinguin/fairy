@@ -37,6 +37,7 @@ public sealed class ThirdPersonCamera : MonoBehaviour
     private bool hasPreviousTargetPosition;
     private float lastManualLookTime = -100f;
     private float lastMovementTime = -100f;
+    private float lastMovementYaw;
     private float yawRecenterVelocity;
     private Transform lockOnTarget;
     private float shakeRemaining;
@@ -187,13 +188,14 @@ public sealed class ThirdPersonCamera : MonoBehaviour
             }
 
             TrackTargetMovement();
+            float timeSinceMovement = Time.unscaledTime - lastMovementTime;
             if (automaticRecenter && !Input.GetMouseButton(1) && lockOnTarget == null &&
                 Time.unscaledTime - lastManualLookTime >= recenterDelayAfterMouse &&
-                Time.unscaledTime - lastMovementTime <= 0.75f)
+                timeSinceMovement >= recenterDelayAfterMovement && timeSinceMovement <= 3.5f)
             {
-                // Keep the camera behind the character's facing direction, similar to modern action RPG cameras.
-                // Movement is camera-relative, so following the character's facing angle avoids a feedback loop.
-                float desiredYaw = target.eulerAngles.y;
+                // Recenter only after directional movement settles. Following a moving target's rotation
+                // while strafing can create a camera/player feedback loop, so use the last travel heading.
+                float desiredYaw = lastMovementYaw;
                 yaw = Mathf.SmoothDampAngle(
                     yaw,
                     desiredYaw,
@@ -263,7 +265,10 @@ public sealed class ThirdPersonCamera : MonoBehaviour
 
         Vector3 planarDelta = Vector3.ProjectOnPlane(currentPosition - previousTargetPosition, Vector3.up);
         if (planarDelta.sqrMagnitude >= movementDetectionThreshold * movementDetectionThreshold)
+        {
             lastMovementTime = Time.unscaledTime;
+            lastMovementYaw = Mathf.Atan2(planarDelta.x, planarDelta.z) * Mathf.Rad2Deg;
+        }
 
         previousTargetPosition = currentPosition;
     }
