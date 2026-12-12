@@ -575,7 +575,8 @@ public sealed class ProceduralHeroine : MonoBehaviour
         renderer.receiveShadows = false;
         bodyRenderers.Add(renderer);
 
-        // Texture-only wings: no procedural feather meshes or blue vein overlays.\n\n        return wingTransform;
+        // Texture-only wings: no procedural feather meshes or blue vein overlays.
+        return wingTransform;
     }
 
     private Mesh BuildWingTextureMesh(int side)
