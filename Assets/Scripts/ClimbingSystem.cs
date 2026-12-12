@@ -13,19 +13,21 @@ public sealed class ClimbingSystem : MonoBehaviour
     [SerializeField, Min(0.1f)] private float chestHeight = 1.05f;
     [SerializeField, Min(0.1f)] private float wallOffset = 0.48f;
     [SerializeField] private LayerMask surfaceMask = ~0;
+    [SerializeField] private bool requireMarkedSurfaces = false;
+    [SerializeField, Range(0.5f, 0.99f)] private float maxAutoClimbNormalY = 0.94f;
 
     [Header("Movement")]
-    [SerializeField, Min(0.1f)] private float verticalSpeed = 2.65f;
-    [SerializeField, Min(0.1f)] private float horizontalSpeed = 2.15f;
+    [SerializeField, Min(0.1f)] private float verticalSpeed = 3.2f;
+    [SerializeField, Min(0.1f)] private float horizontalSpeed = 2.6f;
     [SerializeField, Min(0.1f)] private float rotationSpeed = 720f;
     [SerializeField, Min(0.1f)] private float wallSnapSpeed = 8f;
     [SerializeField, Min(0.1f)] private float mantleHeight = 1.15f;
     [SerializeField, Min(0.1f)] private float mantleForward = 0.85f;
 
     [Header("Stamina")]
-    [SerializeField, Min(1f)] private float maxStamina = 100f;
-    [SerializeField, Min(0.1f)] private float verticalDrain = 17f;
-    [SerializeField, Min(0.1f)] private float horizontalDrain = 11f;
+    [SerializeField, Min(1f)] private float maxStamina = 160f;
+    [SerializeField, Min(0.1f)] private float verticalDrain = 8.5f;
+    [SerializeField, Min(0.1f)] private float horizontalDrain = 6.5f;
     [SerializeField, Min(0.1f)] private float recoveryRate = 24f;
 
     private CharacterController controller;
@@ -59,8 +61,7 @@ public sealed class ClimbingSystem : MonoBehaviour
         if (!Physics.Raycast(origin, forward, out hit, detectionDistance, surfaceMask, QueryTriggerInteraction.Ignore))
             return false;
 
-        ClimbableSurface surface = hit.collider.GetComponentInParent<ClimbableSurface>();
-        if (surface == null || !surface.AllowClimbing || Vector3.Dot(hit.normal, Vector3.up) > 0.72f)
+        if (!IsAllowedSurface(hit.collider, hit.normal))
             return false;
 
         wallNormal = hit.normal.normalized;
@@ -137,10 +138,28 @@ public sealed class ClimbingSystem : MonoBehaviour
         RaycastHit hit;
         if (Physics.Raycast(origin, -wallNormal, out hit, detectionDistance, surfaceMask, QueryTriggerInteraction.Ignore))
         {
-            ClimbableSurface surface = hit.collider.GetComponentInParent<ClimbableSurface>();
-            if (surface != null && surface.AllowClimbing)
+            if (IsAllowedSurface(hit.collider, hit.normal))
                 wallNormal = hit.normal.normalized;
         }
+    }
+
+    private bool IsAllowedSurface(Collider candidate, Vector3 normal)
+    {
+        if (candidate == null)
+            return false;
+
+        ClimbableSurface markedSurface = candidate.GetComponentInParent<ClimbableSurface>();
+        if (markedSurface != null)
+            return markedSurface.AllowClimbing;
+
+        if (requireMarkedSurfaces)
+            return false;
+
+        // The prototype island does not mark every cliff and terrain collider.
+        // Allow steep, upward-facing geometry by default so natural mountain meshes
+        // can be climbed without adding a component to every individual collider.
+        float normalY = Vector3.Dot(normal.normalized, Vector3.up);
+        return normalY >= -0.1f && normalY <= maxAutoClimbNormalY;
     }
 
     private void AlignToWall()
@@ -166,8 +185,7 @@ public sealed class ClimbingSystem : MonoBehaviour
         if (!Physics.Raycast(origin, -wallNormal, out hit, detectionDistance, surfaceMask, QueryTriggerInteraction.Ignore))
             return;
 
-        ClimbableSurface surface = hit.collider.GetComponentInParent<ClimbableSurface>();
-        if (surface == null || !surface.AllowClimbing) return;
+        if (!IsAllowedSurface(hit.collider, hit.normal)) return;
         float correction = hit.distance - wallOffset;
         if (Mathf.Abs(correction) > 0.025f)
             controller.Move(-wallNormal * Mathf.Clamp(correction, -wallSnapSpeed * Time.deltaTime, wallSnapSpeed * Time.deltaTime));
@@ -179,8 +197,7 @@ public sealed class ClimbingSystem : MonoBehaviour
         RaycastHit hit;
         if (!Physics.Raycast(origin, -wallNormal, out hit, detectionDistance, surfaceMask, QueryTriggerInteraction.Ignore))
             return false;
-        ClimbableSurface surface = hit.collider.GetComponentInParent<ClimbableSurface>();
-        return surface != null && surface.AllowClimbing;
+        return IsAllowedSurface(hit.collider, hit.normal);
     }
 
     private bool TryBeginMantle()
@@ -255,8 +272,7 @@ public sealed class ClimbingSystem : MonoBehaviour
         if (!Physics.Raycast(origin, forward, out hit, detectionDistance, surfaceMask, QueryTriggerInteraction.Ignore))
             return false;
 
-        ClimbableSurface surface = hit.collider.GetComponentInParent<ClimbableSurface>();
-        return surface != null && surface.AllowClimbing && Vector3.Dot(hit.normal, Vector3.up) <= 0.72f;
+        return IsAllowedSurface(hit.collider, hit.normal);
     }
 
     private void OnGUI()
