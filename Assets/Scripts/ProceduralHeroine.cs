@@ -31,6 +31,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
     private Transform rightPalmAnchor;
     private Sprite leftWingSprite;
     private Sprite rightWingSprite;
+    private Material wingSpriteMaterial;
     private SpriteRenderer leftWingRenderer;
     private SpriteRenderer rightWingRenderer;
 
@@ -565,6 +566,46 @@ public sealed class ProceduralHeroine : MonoBehaviour
             return;
         }
 
+        bool usesScriptableRenderPipeline = GraphicsSettings.currentRenderPipeline != null;
+        Shader wingShader = usesScriptableRenderPipeline
+            ? Shader.Find("Universal Render Pipeline/Unlit")
+            : Shader.Find("Sprites/Default");
+        if (wingShader == null) wingShader = Shader.Find("Unlit/Transparent");
+        if (wingShader == null)
+        {
+            Debug.LogError("[FAYA Wings] No transparent sprite shader is available.", this);
+            return;
+        }
+
+        wingSpriteMaterial = new Material(wingShader);
+        wingSpriteMaterial.name = "FAYA Pearl Wings - Alpha Blend";
+        wingSpriteMaterial.mainTexture = wingTexture;
+        if (wingSpriteMaterial.HasProperty("_MainTex"))
+            wingSpriteMaterial.SetTexture("_MainTex", wingTexture);
+        if (wingSpriteMaterial.HasProperty("_BaseMap"))
+            wingSpriteMaterial.SetTexture("_BaseMap", wingTexture);
+        if (wingSpriteMaterial.HasProperty("_Color"))
+            wingSpriteMaterial.SetColor("_Color", Color.white);
+        if (wingSpriteMaterial.HasProperty("_BaseColor"))
+            wingSpriteMaterial.SetColor("_BaseColor", Color.white);
+        if (wingSpriteMaterial.HasProperty("_Surface"))
+            wingSpriteMaterial.SetFloat("_Surface", 1f);
+        if (wingSpriteMaterial.HasProperty("_Blend"))
+            wingSpriteMaterial.SetFloat("_Blend", 0f);
+        if (wingSpriteMaterial.HasProperty("_ZWrite"))
+            wingSpriteMaterial.SetFloat("_ZWrite", 0f);
+        if (wingSpriteMaterial.HasProperty("_SrcBlend"))
+            wingSpriteMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (wingSpriteMaterial.HasProperty("_DstBlend"))
+            wingSpriteMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        if (wingSpriteMaterial.HasProperty("_Cull"))
+            wingSpriteMaterial.SetFloat("_Cull", 0f);
+        wingSpriteMaterial.SetOverrideTag("RenderType", "Transparent");
+        wingSpriteMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        wingSpriteMaterial.EnableKeyword("_ALPHABLEND_ON");
+        wingSpriteMaterial.renderQueue = (int)RenderQueue.Transparent;
+        runtimeMaterials.Add(wingSpriteMaterial);
+
         leftWingSprite.name = "FAYA pearl left wing";
         rightWingSprite.name = "FAYA pearl right wing";
         leftWingRoot = CreateWing("Left pearl wing", -1, leftWingSprite);
@@ -616,6 +657,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         SpriteRenderer renderer = wing.AddComponent<SpriteRenderer>();
         renderer.sprite = sprite;
+        if (wingSpriteMaterial != null) renderer.sharedMaterial = wingSpriteMaterial;
         renderer.color = new Color(1f, 1f, 1f, 0f);
         renderer.enabled = false;
         renderer.sortingOrder = 0;
@@ -1078,6 +1120,14 @@ public sealed class ProceduralHeroine : MonoBehaviour
         if (rightWingRoot != null) rightWingRoot.localScale = scale;
 
         Color wingTint = new Color(1f, 1f, 1f, reveal);
+        if (wingSpriteMaterial != null)
+        {
+            wingSpriteMaterial.color = wingTint;
+            if (wingSpriteMaterial.HasProperty("_Color"))
+                wingSpriteMaterial.SetColor("_Color", wingTint);
+            if (wingSpriteMaterial.HasProperty("_BaseColor"))
+                wingSpriteMaterial.SetColor("_BaseColor", wingTint);
+        }
         if (leftWingRenderer != null)
         {
             leftWingRenderer.color = wingTint;
