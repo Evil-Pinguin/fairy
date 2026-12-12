@@ -2,28 +2,27 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-/// <summary>
-/// Celestial character progression screen. Presentation only: no stats or progression data is changed.
-/// </summary>
+/// <summary>Responsive celestial character menu. Visual prototype only.</summary>
 public sealed class CharacterProgressionUI : MonoBehaviour
 {
-    private static readonly Color Gold = new Color(0.94f, 0.82f, 0.58f, 1f);
-    private static readonly Color Blue = new Color(0.68f, 0.81f, 1f, 1f);
-    private static readonly Color Muted = new Color(0.65f, 0.72f, 0.86f, 1f);
-    private static readonly Color Panel = new Color(0.035f, 0.055f, 0.105f, 0.97f);
-    private static readonly string[] Tabs = { "ОБЗОР", "ХАРАКТЕРИСТИКИ", "СПОСОБНОСТИ", "ТАЛАНТЫ" };
+    private static readonly Color Gold = new Color(0.94f, 0.79f, 0.52f, 1f);
+    private static readonly Color Pale = new Color(0.84f, 0.89f, 1f, 1f);
+    private static readonly Color Muted = new Color(0.55f, 0.64f, 0.79f, 1f);
+    private static readonly Color Card = new Color(0.055f, 0.085f, 0.15f, 0.96f);
+    private static readonly string[] Tabs = { "ОБЗОР", "АТРИБУТЫ", "НАВЫКИ", "ТАЛАНТЫ" };
 
     private Player player;
-    private RectTransform screenRoot;
+    private ThirdPersonCamera cameraController;
+    private RectTransform hudRoot;
     private CanvasGroup buttonGroup;
     private GameObject menuRoot;
-    private Text[] tabLabels;
     private RectTransform contentRoot;
+    private Text[] tabLabels;
+    private Image[] tabImages;
     private int activeTab;
     private bool initialized;
     private bool menuOpen;
     private bool playerWasEnabled;
-    private ThirdPersonCamera cameraController;
     private bool cameraWasEnabled;
     private bool cursorWasVisible;
     private CursorLockMode previousCursorLock;
@@ -34,23 +33,21 @@ public sealed class CharacterProgressionUI : MonoBehaviour
         if (initialized) return;
         initialized = true;
         player = target;
-        cameraController = Camera.main != null ? Camera.main.GetComponent<ThirdPersonCamera>() : null;
+        if (Camera.main != null) cameraController = Camera.main.GetComponent<ThirdPersonCamera>();
         EnsureEventSystem();
 
-        screenRoot = FayaUIFactory.CreatePanel("FAYA Progression HUD Root", parent,
-            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero,
-            new Color(0f, 0f, 0f, 0f));
-        screenRoot.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+        hudRoot = FayaUIFactory.CreatePanel("FAYA Progression HUD Root", parent,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, Color.clear);
+        hudRoot.GetComponent<Image>().color = Color.clear;
 
-        RectTransform button = CreateButton("Progression Button", screenRoot,
+        RectTransform openButton = MakeButton("Progression HUD Button", hudRoot,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-34f, -34f), new Vector2(188f, 48f), "✧  РАЗВИТИЕ", Open);
-        Image buttonImage = button.GetComponent<Image>();
-        buttonImage.color = new Color(0.08f, 0.12f, 0.22f, 0.82f);
-        Outline outline = button.gameObject.AddComponent<Outline>();
-        outline.effectColor = new Color(0.57f, 0.72f, 1f, 0.65f);
-        outline.effectDistance = new Vector2(1f, -1f);
-        buttonGroup = button.gameObject.AddComponent<CanvasGroup>();
+            new Vector2(-34f, -34f), new Vector2(190f, 50f), "✧   РАЗВИТИЕ", Open);
+        openButton.GetComponent<Image>().color = new Color(0.055f, 0.09f, 0.17f, 0.9f);
+        Outline buttonOutline = openButton.gameObject.AddComponent<Outline>();
+        buttonOutline.effectColor = new Color(0.65f, 0.75f, 1f, 0.55f);
+        buttonOutline.effectDistance = new Vector2(1f, -1f);
+        buttonGroup = openButton.gameObject.AddComponent<CanvasGroup>();
 
         BuildMenu(parent);
         menuRoot.SetActive(false);
@@ -67,7 +64,7 @@ public sealed class CharacterProgressionUI : MonoBehaviour
 
     private void BuildMenu(Transform parent)
     {
-        menuRoot = new GameObject("FAYA Character Progression Screen", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+        menuRoot = new GameObject("FAYA Progression Screen", typeof(RectTransform), typeof(Image));
         menuRoot.layer = parent.gameObject.layer;
         menuRoot.transform.SetParent(parent, false);
         RectTransform full = menuRoot.GetComponent<RectTransform>();
@@ -75,70 +72,87 @@ public sealed class CharacterProgressionUI : MonoBehaviour
         full.anchorMax = Vector2.one;
         full.offsetMin = Vector2.zero;
         full.offsetMax = Vector2.zero;
-        menuRoot.GetComponent<Image>().color = new Color(0.008f, 0.018f, 0.045f, 0.91f);
+        menuRoot.GetComponent<Image>().color = new Color(0.008f, 0.015f, 0.035f, 0.94f);
 
-        RectTransform frame = FayaUIFactory.CreatePanel("Progression Main Frame", full,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(1160f, 760f), Panel);
-        Outline frameOutline = frame.gameObject.AddComponent<Outline>();
-        frameOutline.effectColor = new Color(0.48f, 0.63f, 0.91f, 0.55f);
-        frameOutline.effectDistance = new Vector2(2f, -2f);
+        RectTransform frame = Panel("Main Frame", menuRoot.transform,
+            new Vector2(0.035f, 0.045f), new Vector2(0.965f, 0.955f),
+            new Color(0.025f, 0.043f, 0.085f, 0.99f));
+        Outline border = frame.gameObject.AddComponent<Outline>();
+        border.effectColor = new Color(0.43f, 0.57f, 0.82f, 0.5f);
+        border.effectDistance = new Vector2(1f, -1f);
 
-        FayaUIFactory.CreateText("Progression Eyebrow", frame,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            new Vector2(38f, -22f), new Vector2(-110f, 22f), 11, Gold, TextAnchor.MiddleLeft).text = "F A Y A   /   ПУТЬ ПРОБУЖДЕНИЯ";
-        FayaUIFactory.CreateText("Progression Title", frame,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            new Vector2(38f, -56f), new Vector2(-110f, 48f), 30, Color.white, TextAnchor.MiddleLeft).text = "Развитие персонажа";
-        CreateButton("Close Progression", frame, new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(1f, 1f), new Vector2(-28f, -32f), new Vector2(42f, 42f), "×", Close);
+        Label("Brand", frame, new Vector2(0.035f, 0.91f), new Vector2(0.7f, 0.97f),
+            "F A Y A     /     ПУТЬ ПРОБУЖДЕНИЯ", 11, Gold, TextAnchor.MiddleLeft);
+        Label("Screen Title", frame, new Vector2(0.035f, 0.84f), new Vector2(0.72f, 0.92f),
+            "Развитие персонажа", 30, Pale, TextAnchor.MiddleLeft);
+        MakeButton("Close", frame, new Vector2(0.94f, 0.91f), new Vector2(0.94f, 0.91f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(48f, 44f), "✕", Close);
 
-        RectTransform divider = FayaUIFactory.CreatePanel("Progression Header Divider", frame,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -112f), new Vector2(-2f, 1f), new Color(0.55f, 0.68f, 0.9f, 0.32f));
+        Panel("Header Line", frame, new Vector2(0.025f, 0.825f), new Vector2(0.975f, 0.827f),
+            new Color(0.48f, 0.61f, 0.85f, 0.32f));
 
-        RectTransform sidebar = FayaUIFactory.CreatePanel("Progression Sidebar", frame,
-            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
-            new Vector2(24f, -12f), new Vector2(238f, -140f), new Color(0.07f, 0.095f, 0.16f, 0.56f));
+        RectTransform profile = Panel("Character Profile", frame,
+            new Vector2(0.025f, 0.075f), new Vector2(0.295f, 0.79f), Card);
+        Panel("Profile Accent", profile, new Vector2(0f, 0.995f), new Vector2(1f, 1f),
+            new Color(0.82f, 0.67f, 0.43f, 0.95f));
+        Label("Profile Overline", profile, new Vector2(0.08f, 0.88f), new Vector2(0.92f, 0.96f),
+            "ПРОБУЖДЁННАЯ", 10, Gold, TextAnchor.MiddleCenter);
+        Panel("Portrait Halo", profile, new Vector2(0.18f, 0.38f), new Vector2(0.82f, 0.80f),
+            new Color(0.10f, 0.16f, 0.27f, 0.95f));
+        Label("Portrait Sigil", profile, new Vector2(0.18f, 0.40f), new Vector2(0.82f, 0.79f),
+            "✧", 104, Gold, TextAnchor.MiddleCenter);
+        Label("Character Name", profile, new Vector2(0.08f, 0.27f), new Vector2(0.92f, 0.37f),
+            "ФАЯ", 27, Pale, TextAnchor.MiddleCenter);
+        Label("Character Epithet", profile, new Vector2(0.08f, 0.21f), new Vector2(0.92f, 0.28f),
+            "ЗВЁЗДНАЯ ФЕЯ", 10, Gold, TextAnchor.MiddleCenter);
+        Panel("Profile Divider", profile, new Vector2(0.12f, 0.17f), new Vector2(0.88f, 0.173f),
+            new Color(0.55f, 0.66f, 0.86f, 0.28f));
+        Label("Level Label", profile, new Vector2(0.08f, 0.09f), new Vector2(0.92f, 0.16f),
+            "УРОВЕНЬ  •  НЕ ОПРЕДЕЛЁН", 10, Muted, TextAnchor.MiddleCenter);
+
+        RectTransform right = Panel("Main Content Area", frame,
+            new Vector2(0.32f, 0.075f), new Vector2(0.975f, 0.79f), Color.clear);
+        right.GetComponent<Image>().color = Color.clear;
+
         tabLabels = new Text[Tabs.Length];
+        tabImages = new Image[Tabs.Length];
         for (int i = 0; i < Tabs.Length; i++)
         {
-            int tab = i;
-            RectTransform tabButton = CreateButton("Progression Tab " + Tabs[i], sidebar,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -24f - i * 66f), new Vector2(-20f, 52f), Tabs[i],
-                delegate { SelectTab(tab); });
-            tabButton.GetComponent<Image>().color = new Color(0.12f, 0.17f, 0.27f, 0.35f);
-            tabLabels[i] = tabButton.GetComponentInChildren<Text>();
-            tabLabels[i].alignment = TextAnchor.MiddleLeft;
-            tabLabels[i].fontSize = 12;
+            int index = i;
+            float left = i * 0.25f;
+            RectTransform tab = MakeButton("Tab " + Tabs[i], right,
+                new Vector2(left, 0.91f), new Vector2(left + 0.235f, 1f),
+                new Vector2(0f, 1f), Vector2.zero, Vector2.zero, Tabs[i],
+                delegate { SelectTab(index); });
+            tabImages[i] = tab.GetComponent<Image>();
+            tabLabels[i] = tab.GetComponentInChildren<Text>();
+            tabLabels[i].fontSize = 11;
             tabLabels[i].fontStyle = FontStyle.Bold;
-            tabLabels[i].rectTransform.offsetMin = new Vector2(18f, 0f);
-            tabLabels[i].rectTransform.offsetMax = new Vector2(-8f, 0f);
         }
 
-        contentRoot = FayaUIFactory.CreatePanel("Progression Content", frame,
-            new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f),
-            new Vector2(278f, -12f), new Vector2(-302f, -140f), new Color(0f, 0f, 0f, 0f));
-        contentRoot.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+        contentRoot = Panel("Tab Content", right,
+            new Vector2(0f, 0f), new Vector2(1f, 0.88f), Color.clear);
+        contentRoot.GetComponent<Image>().color = Color.clear;
 
-        FayaUIFactory.CreateText("Progression Footer", frame,
-            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 12f), new Vector2(-48f, 22f), 10, Muted, TextAnchor.MiddleCenter).text =
-            "СИСТЕМА РАЗВИТИЯ  ·  ПРОБУЖДЕНИЕ ЗВЁЗДНОЙ МАГИИ";
+        Label("Footer", frame, new Vector2(0.32f, 0.025f), new Vector2(0.975f, 0.065f),
+            "ЗВЁЗДНАЯ МАГИЯ     •     ПУТЬ ПРОБУЖДЕНИЯ", 9, Muted, TextAnchor.MiddleCenter);
+        SelectTab(0);
     }
 
     private void SelectTab(int index)
     {
         activeTab = Mathf.Clamp(index, 0, Tabs.Length - 1);
-        for (int i = contentRoot.childCount - 1; i >= 0; i--)
-            Destroy(contentRoot.GetChild(i).gameObject);
         for (int i = 0; i < tabLabels.Length; i++)
         {
-            tabLabels[i].color = i == activeTab ? Gold : Muted;
-            tabLabels[i].transform.parent.GetComponent<Image>().color =
-                i == activeTab ? new Color(0.19f, 0.23f, 0.34f, 0.88f) : new Color(0.12f, 0.17f, 0.27f, 0.35f);
+            bool selected = i == activeTab;
+            tabLabels[i].color = selected ? Gold : Muted;
+            tabImages[i].color = selected
+                ? new Color(0.15f, 0.19f, 0.29f, 0.98f)
+                : new Color(0.065f, 0.09f, 0.15f, 0.78f);
         }
+
+        for (int i = contentRoot.childCount - 1; i >= 0; i--)
+            Destroy(contentRoot.GetChild(i).gameObject);
 
         switch (activeTab)
         {
@@ -151,146 +165,153 @@ public sealed class CharacterProgressionUI : MonoBehaviour
 
     private void DrawOverview()
     {
-        CreatePortraitCard();
-        CreateInfoCard("ЗВЁЗДНОЕ ПРОБУЖДЕНИЕ", "Магический образ Фаи связан со звёздной магией.\n\nЕё истинный потенциал ещё предстоит раскрыть.", 0.52f, 0.72f);
-        CreateInfoCard("СЛЕДУЮЩИЙ ЭТАП", "Система уровней, опыт и ресурсы развития появятся позже.\n\nСейчас это предварительный экран будущей системы.", 0.52f, 0.27f);
+        Label("Overview Eyebrow", contentRoot, new Vector2(0.035f, 0.84f), new Vector2(0.95f, 0.94f),
+            "ЗВЁЗДНОЕ ПРОБУЖДЕНИЕ", 12, Gold, TextAnchor.MiddleLeft);
+        Label("Overview Heading", contentRoot, new Vector2(0.035f, 0.70f), new Vector2(0.95f, 0.85f),
+            "Сила, которая только начинает пробуждаться.", 23, Pale, TextAnchor.MiddleLeft);
+
+        RectTransform magic = Panel("Magic Identity Card", contentRoot,
+            new Vector2(0.035f, 0.35f), new Vector2(0.48f, 0.66f), Card);
+        Label("Magic Icon", magic, new Vector2(0.06f, 0.2f), new Vector2(0.28f, 0.82f),
+            "✧", 62, Gold, TextAnchor.MiddleCenter);
+        Label("Magic Title", magic, new Vector2(0.32f, 0.55f), new Vector2(0.94f, 0.84f),
+            "Звёздная магия", 18, Pale, TextAnchor.MiddleLeft);
+        Label("Magic Description", magic, new Vector2(0.32f, 0.16f), new Vector2(0.94f, 0.58f),
+            "Магический образ Фаи.\nКрылья, полёт и звёздные атаки.", 12, Muted, TextAnchor.MiddleLeft);
+
+        RectTransform growth = Panel("Growth Status Card", contentRoot,
+            new Vector2(0.52f, 0.35f), new Vector2(0.965f, 0.66f), Card);
+        Label("Growth Overline", growth, new Vector2(0.07f, 0.65f), new Vector2(0.92f, 0.88f),
+            "СЛЕДУЮЩИЙ ЭТАП", 11, Gold, TextAnchor.MiddleLeft);
+        Label("Growth Title", growth, new Vector2(0.07f, 0.36f), new Vector2(0.92f, 0.68f),
+            "Путь развития", 19, Pale, TextAnchor.MiddleLeft);
+        Label("Growth Description", growth, new Vector2(0.07f, 0.08f), new Vector2(0.92f, 0.38f),
+            "Система уровней и улучшений будет подключена отдельно.", 11, Muted, TextAnchor.MiddleLeft);
+
+        Label("Overview Hint", contentRoot, new Vector2(0.035f, 0.10f), new Vector2(0.95f, 0.25f),
+            "Выбери вкладку выше, чтобы посмотреть боевые способности и будущие направления развития.", 12,
+            Muted, TextAnchor.MiddleLeft);
     }
 
     private void DrawAttributes()
     {
-        AddSectionTitle("Характеристики персонажа", "Базовые параметры будут подключены к игровой системе позже.");
-        string[] names = { "Здоровье", "Сила атаки", "Защита", "Скорость", "Владение магией", "Сопротивление" };
+        SectionHeading("Атрибуты персонажа", "Показатели появятся после подключения системы характеристик.");
+        string[] names = { "Здоровье", "Сила атаки", "Защита", "Скорость", "Магическая сила", "Сопротивление" };
         for (int i = 0; i < names.Length; i++)
         {
-            float y = 0.78f - (i / 2) * 0.25f;
-            float x = (i % 2 == 0) ? 0.25f : 0.75f;
-            RectTransform card = FayaUIFactory.CreatePanel("Attribute " + names[i], contentRoot,
-                new Vector2(x, y), new Vector2(x, y), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(300f, 112f), new Color(0.09f, 0.13f, 0.22f, 0.88f));
-            FayaUIFactory.CreateText("Attribute Name", card, Vector2.zero, Vector2.one,
-                new Vector2(0f, 0.5f), new Vector2(20f, 18f), new Vector2(-40f, -28f),
-                14, Blue, TextAnchor.MiddleLeft).text = names[i];
-            FayaUIFactory.CreateText("Attribute Value", card, Vector2.zero, Vector2.one,
-                new Vector2(1f, 0.5f), new Vector2(-20f, 18f), new Vector2(-40f, -28f),
-                22, Color.white, TextAnchor.MiddleRight).text = "—";
-            FayaUIFactory.CreateText("Attribute Note", card, Vector2.zero, Vector2.one,
-                new Vector2(0f, 0.5f), new Vector2(20f, -22f), new Vector2(-40f, -20f),
-                9, Muted, TextAnchor.MiddleLeft).text = "ПОКАЗАТЕЛЬ НЕ ПОДКЛЮЧЁН";
+            int col = i % 2;
+            int row = i / 2;
+            float x0 = col == 0 ? 0.035f : 0.52f;
+            float x1 = col == 0 ? 0.48f : 0.965f;
+            float y1 = 0.72f - row * 0.235f;
+            RectTransform card = Panel("Attribute " + names[i], contentRoot,
+                new Vector2(x0, y1 - 0.19f), new Vector2(x1, y1), Card);
+            Label("Attribute Name", card, new Vector2(0.07f, 0.48f), new Vector2(0.72f, 0.88f),
+                names[i], 15, Pale, TextAnchor.MiddleLeft);
+            Label("Attribute Value", card, new Vector2(0.72f, 0.40f), new Vector2(0.94f, 0.9f),
+                "—", 24, Gold, TextAnchor.MiddleRight);
+            Label("Attribute Status", card, new Vector2(0.07f, 0.12f), new Vector2(0.92f, 0.43f),
+                "ДАННЫЕ НЕ ПОДКЛЮЧЕНЫ", 9, Muted, TextAnchor.MiddleLeft);
         }
     }
 
     private void DrawAbilities()
     {
-        AddSectionTitle("Способности Фаи", "Список отражает текущие игровые механики. Улучшения пока недоступны.");
-        CreateAbilityCard("Обычная атака", "Звёздная серия", "Комбо из пяти последовательных ударов.", 0.78f);
-        CreateAbilityCard("E  ·  Star Rift", "Звёздный разлом", "Мощный магический удар по области.", 0.52f);
-        CreateAbilityCard("G  ·  Eden", "Эдем", "Пробуждение звёздного пространства вокруг Фаи.", 0.26f);
+        SectionHeading("Боевые способности", "Текущий набор способностей Фаи.");
+        AbilityCard("ОБЫЧНАЯ АТАКА", "Звёздная серия",
+            "Комбо из пяти последовательных ударов.", 0.70f);
+        AbilityCard("E  /  STAR RIFT", "Звёздный разлом",
+            "Мощный магический удар по области.", 0.43f);
+        AbilityCard("G  /  EDEN", "Эдем",
+            "Пробуждение звёздного пространства вокруг Фаи.", 0.16f);
     }
 
     private void DrawTalents()
     {
-        AddSectionTitle("Таланты и созвездия", "Будущая система особых усилений персонажа.");
+        SectionHeading("Таланты и созвездия", "Будущие направления специализации персонажа.");
         string[] names = { "Звёздный отклик", "Крылья рассвета", "Сердце Эдема", "Путь пробуждения" };
+        string[] descriptions = {
+            "Развитие звёздных атак и боевого ритма.",
+            "Развитие мобильности и воздушного боя.",
+            "Развитие магии пространства Эдема.",
+            "Уникальное направление развития Фаи."
+        };
         for (int i = 0; i < names.Length; i++)
         {
-            float y = 0.78f - i * 0.19f;
-            RectTransform card = FayaUIFactory.CreatePanel("Talent " + names[i], contentRoot,
-                new Vector2(0.5f, y), new Vector2(0.5f, y), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(650f, 78f), new Color(0.09f, 0.13f, 0.22f, 0.88f));
-            FayaUIFactory.CreateText("Talent Icon", card, new Vector2(0f, 0f), new Vector2(0f, 1f),
-                new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(48f, 0f),
-                25, Gold, TextAnchor.MiddleCenter).text = "✧";
-            FayaUIFactory.CreateText("Talent Name", card, new Vector2(0f, 0f), new Vector2(1f, 1f),
-                new Vector2(0f, 0.5f), new Vector2(82f, 0f), new Vector2(-170f, 0f),
-                14, Color.white, TextAnchor.MiddleLeft).text = names[i];
-            FayaUIFactory.CreateText("Talent Locked", card, new Vector2(1f, 0f), new Vector2(1f, 1f),
-                new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(130f, 0f),
-                9, Muted, TextAnchor.MiddleRight).text = "СКОРО";
+            float top = 0.78f - i * 0.19f;
+            RectTransform card = Panel("Talent " + names[i], contentRoot,
+                new Vector2(0.035f, top - 0.15f), new Vector2(0.965f, top), Card);
+            Label("Talent Sigil", card, new Vector2(0.025f, 0.1f), new Vector2(0.12f, 0.9f),
+                "✧", 30, Gold, TextAnchor.MiddleCenter);
+            Label("Talent Name", card, new Vector2(0.15f, 0.48f), new Vector2(0.76f, 0.88f),
+                names[i], 14, Pale, TextAnchor.MiddleLeft);
+            Label("Talent Description", card, new Vector2(0.15f, 0.12f), new Vector2(0.84f, 0.5f),
+                descriptions[i], 10, Muted, TextAnchor.MiddleLeft);
+            Label("Talent Future", card, new Vector2(0.82f, 0.25f), new Vector2(0.96f, 0.75f),
+                "ЭТАП II", 9, Gold, TextAnchor.MiddleRight);
         }
     }
 
-    private void CreatePortraitCard()
+    private void SectionHeading(string title, string subtitle)
     {
-        RectTransform card = FayaUIFactory.CreatePanel("Progression Character Portrait", contentRoot,
-            new Vector2(0.24f, 0.5f), new Vector2(0.24f, 0.5f), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(250f, 470f), new Color(0.09f, 0.13f, 0.22f, 0.92f));
-        FayaUIFactory.CreateText("Character Sigil", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(0f, 55f), new Vector2(150f, 150f),
-            92, Gold, TextAnchor.MiddleCenter).text = "✧";
-        FayaUIFactory.CreateText("Character Display Name", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(0f, -55f), new Vector2(-24f, 42f),
-            24, Color.white, TextAnchor.MiddleCenter).text = "ФАЯ";
-        FayaUIFactory.CreateText("Character Level", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(0f, -100f), new Vector2(-24f, 24f),
-            11, Gold, TextAnchor.MiddleCenter).text = "УРОВЕНЬ  —";
-        FayaUIFactory.CreateText("Character Progression Placeholder", card, new Vector2(0f, 0f),
-            new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f),
-            new Vector2(-24f, 36f), 9, Muted, TextAnchor.MiddleCenter).text = "ПУТЬ ПРОБУЖДЕНИЯ";
+        Label("Section Title", contentRoot, new Vector2(0.035f, 0.84f), new Vector2(0.96f, 0.96f),
+            title, 22, Pale, TextAnchor.MiddleLeft);
+        Label("Section Subtitle", contentRoot, new Vector2(0.035f, 0.76f), new Vector2(0.96f, 0.85f),
+            subtitle, 11, Muted, TextAnchor.MiddleLeft);
     }
 
-    private void CreateInfoCard(string title, string body, float x, float y)
+    private void AbilityCard(string key, string title, string description, float top)
     {
-        RectTransform card = FayaUIFactory.CreatePanel(title, contentRoot,
-            new Vector2(x, y), new Vector2(x, y), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(430f, 190f), new Color(0.09f, 0.13f, 0.22f, 0.88f));
-        FayaUIFactory.CreateText("Card Title", card, new Vector2(0f, 1f), new Vector2(1f, 1f),
-            new Vector2(0f, 1f), new Vector2(22f, -18f), new Vector2(-44f, 28f),
-            13, Gold, TextAnchor.MiddleLeft).text = title;
-        FayaUIFactory.CreateText("Card Body", card, Vector2.zero, Vector2.one,
-            new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(-44f, -62f),
-            13, new Color(0.84f, 0.88f, 0.96f, 1f), TextAnchor.UpperLeft).text = body;
+        RectTransform card = Panel("Ability " + title, contentRoot,
+            new Vector2(0.035f, top - 0.22f), new Vector2(0.965f, top), Card);
+        Label("Ability Key", card, new Vector2(0.025f, 0.12f), new Vector2(0.17f, 0.88f),
+            key, 11, Gold, TextAnchor.MiddleCenter);
+        Panel("Ability Divider", card, new Vector2(0.18f, 0.18f), new Vector2(0.182f, 0.82f),
+            new Color(0.58f, 0.68f, 0.86f, 0.25f));
+        Label("Ability Name", card, new Vector2(0.22f, 0.48f), new Vector2(0.94f, 0.88f),
+            title, 16, Pale, TextAnchor.MiddleLeft);
+        Label("Ability Description", card, new Vector2(0.22f, 0.12f), new Vector2(0.94f, 0.5f),
+            description, 11, Muted, TextAnchor.MiddleLeft);
     }
 
-    private void CreateAbilityCard(string key, string title, string description, float y)
+    private RectTransform Panel(string name, Transform parent, Vector2 min, Vector2 max, Color color)
     {
-        RectTransform card = FayaUIFactory.CreatePanel("Ability " + title, contentRoot,
-            new Vector2(0.5f, y), new Vector2(0.5f, y), new Vector2(0.5f, 0.5f),
-            Vector2.zero, new Vector2(650f, 126f), new Color(0.09f, 0.13f, 0.22f, 0.88f));
-        FayaUIFactory.CreateText("Ability Key", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(78f, 54f),
-            16, Gold, TextAnchor.MiddleCenter).text = key;
-        FayaUIFactory.CreateText("Ability Name", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(0f, 0.5f), new Vector2(112f, 18f), new Vector2(-140f, 30f),
-            15, Color.white, TextAnchor.MiddleLeft).text = title;
-        FayaUIFactory.CreateText("Ability Description", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(0f, 0.5f), new Vector2(112f, -20f), new Vector2(-140f, 30f),
-            11, Muted, TextAnchor.MiddleLeft).text = description;
-        FayaUIFactory.CreateText("Ability Future Upgrade", card, new Vector2(1f, 0.5f),
-            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, 0f),
-            new Vector2(110f, 30f), 9, Gold, TextAnchor.MiddleRight).text = "УЛУЧШЕНИЯ\nСКОРО";
+        return FayaUIFactory.CreatePanel(name, parent, min, max, new Vector2(0.5f, 0.5f),
+            Vector2.zero, Vector2.zero, color);
     }
 
-    private void AddSectionTitle(string title, string subtitle)
+    private Text Label(string name, Transform parent, Vector2 min, Vector2 max,
+        string value, int size, Color color, TextAnchor alignment)
     {
-        FayaUIFactory.CreateText("Section Title", contentRoot,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            new Vector2(8f, -8f), new Vector2(-16f, 34f), 20, Color.white, TextAnchor.MiddleLeft).text = title;
-        FayaUIFactory.CreateText("Section Subtitle", contentRoot,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            new Vector2(8f, -42f), new Vector2(-16f, 28f), 10, Muted, TextAnchor.MiddleLeft).text = subtitle;
+        Text text = FayaUIFactory.CreateText(name, parent, min, max, new Vector2(0.5f, 0.5f),
+            Vector2.zero, Vector2.zero, size, color, alignment);
+        text.text = value;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = Mathf.Max(8, size - 2);
+        text.resizeTextMaxSize = size;
+        text.raycastTarget = false;
+        return text;
     }
 
-    private RectTransform CreateButton(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
+    private RectTransform MakeButton(string name, Transform parent, Vector2 min, Vector2 max,
         Vector2 pivot, Vector2 position, Vector2 size, string caption, UnityEngine.Events.UnityAction action)
     {
-        GameObject buttonObject = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-        buttonObject.layer = parent.gameObject.layer;
-        buttonObject.transform.SetParent(parent, false);
-        RectTransform rect = buttonObject.GetComponent<RectTransform>();
-        rect.anchorMin = anchorMin;
-        rect.anchorMax = anchorMax;
+        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+        go.layer = parent.gameObject.layer;
+        go.transform.SetParent(parent, false);
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = min;
+        rect.anchorMax = max;
         rect.pivot = pivot;
         rect.anchoredPosition = position;
         rect.sizeDelta = size;
-        Image image = buttonObject.GetComponent<Image>();
-        image.color = new Color(0.12f, 0.17f, 0.27f, 0.72f);
-        Button button = buttonObject.GetComponent<Button>();
+        Image image = go.GetComponent<Image>();
+        image.color = new Color(0.075f, 0.11f, 0.18f, 0.9f);
+        Button button = go.GetComponent<Button>();
         button.targetGraphic = image;
-        button.transition = Selectable.Transition.ColorTint;
         button.onClick.AddListener(action);
-        Text label = FayaUIFactory.CreateText(name + " Label", buttonObject.transform,
-            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero,
-            new Vector2(-12f, -6f), 12, Color.white, TextAnchor.MiddleCenter);
+        Text label = Label(name + " Label", go.transform, Vector2.zero, Vector2.one,
+            caption, 11, Pale, TextAnchor.MiddleCenter);
         label.fontStyle = FontStyle.Bold;
         return rect;
     }
@@ -300,8 +321,9 @@ public sealed class CharacterProgressionUI : MonoBehaviour
 
     private void SetMenuOpen(bool open)
     {
+        if (menuOpen == open) return;
         menuOpen = open;
-        if (menuRoot != null) menuRoot.SetActive(open);
+        menuRoot.SetActive(open);
         if (buttonGroup != null)
         {
             buttonGroup.interactable = !open;
@@ -310,18 +332,10 @@ public sealed class CharacterProgressionUI : MonoBehaviour
 
         if (open)
         {
-            if (player != null)
-            {
-                playerWasEnabled = player.enabled;
-                player.enabled = false;
-            }
+            if (player != null) { playerWasEnabled = player.enabled; player.enabled = false; }
             if (cameraController == null && Camera.main != null)
                 cameraController = Camera.main.GetComponent<ThirdPersonCamera>();
-            if (cameraController != null)
-            {
-                cameraWasEnabled = cameraController.enabled;
-                cameraController.enabled = false;
-            }
+            if (cameraController != null) { cameraWasEnabled = cameraController.enabled; cameraController.enabled = false; }
             cursorWasVisible = Cursor.visible;
             previousCursorLock = Cursor.lockState;
             previousTimeScale = Time.timeScale;
@@ -342,15 +356,13 @@ public sealed class CharacterProgressionUI : MonoBehaviour
 
     private void Update()
     {
-        if (!initialized || !menuOpen) return;
-        if (Input.GetKeyDown(KeyCode.Escape)) Close();
+        if (menuOpen && Input.GetKeyDown(KeyCode.Escape)) Close();
     }
 
     private void EnsureEventSystem()
     {
         if (FindObjectOfType<EventSystem>() != null) return;
-        GameObject eventObject = new GameObject("FAYA UI Event System", typeof(EventSystem), typeof(StandaloneInputModule));
-        eventObject.layer = 5;
+        new GameObject("FAYA UI Event System", typeof(EventSystem), typeof(StandaloneInputModule));
     }
 
     private void OnDisable()
