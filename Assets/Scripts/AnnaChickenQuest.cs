@@ -22,6 +22,7 @@ public sealed class AnnaChickenQuest : MonoBehaviour
     private GameObject chicken;
     private bool carrying;
     private bool configured;
+    private bool pickupHintShown;
 
     public bool IsCarryingChicken => carrying;
 
@@ -110,6 +111,17 @@ public sealed class AnnaChickenQuest : MonoBehaviour
         }
 
         float distance = Vector3.Distance(player.transform.position, chicken.transform.position);
+        if (distance <= pickupRadius && !pickupHintShown)
+        {
+            DialogueUI promptUi = FindObjectOfType<DialogueUI>();
+            if (promptUi != null) promptUi.SetSystemMessage("Нажмите E, чтобы забрать живую курицу.");
+            pickupHintShown = true;
+        }
+        else if (distance > pickupRadius * 1.5f)
+        {
+            pickupHintShown = false;
+        }
+
         if (distance > pickupRadius)
         {
             return;
