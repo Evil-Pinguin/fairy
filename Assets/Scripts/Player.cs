@@ -96,6 +96,7 @@ public sealed class Player : MonoBehaviour
     private CombatFeedback combatFeedback;
     private FairyMagic fairyMagic;
     private TrueAwakening trueAwakening;
+    private ClimbingSystem climbingSystem;
     private StarRiftAbility starRiftAbility;
     private DialogueManager dialogueManager;
     private BattleDirector battleDirector;
@@ -170,6 +171,7 @@ public sealed class Player : MonoBehaviour
     private bool ultimateCinematicLock;
 
     public bool IsFlying => isFlying;
+    public bool IsClimbing => climbingSystem != null && climbingSystem.IsClimbing;
     public bool IsParrying => parryWindowEndsAt > 0f && Time.time <= parryWindowEndsAt && !parryTriggered;
     public bool IsAerialDashing => isAerialDashing;
     public bool IsDiveStriking => isDiveStriking;
@@ -352,6 +354,8 @@ public sealed class Player : MonoBehaviour
         combatFeedback = GetComponent<CombatFeedback>();
         fairyMagic = GetComponent<FairyMagic>();
         trueAwakening = GetComponent<TrueAwakening>();
+        climbingSystem = GetComponent<ClimbingSystem>();
+        if (climbingSystem == null) climbingSystem = gameObject.AddComponent<ClimbingSystem>();
         starRiftAbility = GetComponent<StarRiftAbility>();
         if (starRiftAbility == null) starRiftAbility = gameObject.AddComponent<StarRiftAbility>();
         heroine = GetComponent<ProceduralHeroine>();
@@ -428,7 +432,7 @@ public sealed class Player : MonoBehaviour
             mainCamera = Camera.main;
         }
 
-        if (Input.GetKeyDown(KeyCode.Tab))
+        if (Input.GetKeyDown(KeyCode.Tab) && !IsClimbing)
         {
             ToggleFlight();
         }
@@ -436,6 +440,18 @@ public sealed class Player : MonoBehaviour
         Vector2 input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         input = Vector2.ClampMagnitude(input, 1f);
         Vector3 moveDirection = GetCameraRelativeDirection(input);
+
+        bool startedClimbing = !isFlying && Input.GetKeyDown(KeyCode.Space) &&
+            climbingSystem != null && climbingSystem.TryBeginClimb();
+        if (IsClimbing)
+        {
+            if (!startedClimbing)
+                climbingSystem.Tick(input);
+            UpdateLocomotionAnimation();
+            AnimateVisual();
+            UpdatePerfectDodgeTrail();
+            return;
+        }
 
         if (Input.GetKeyDown(KeyCode.Q))
         {
@@ -1204,6 +1220,21 @@ public sealed class Player : MonoBehaviour
         }
 
         UpdateDamageReaction();
+
+        if (climbingSystem != null && climbingSystem.IsClimbing)
+        {
+            float climbPhase = Time.time * 5.4f;
+            float reach = Mathf.Sin(climbPhase);
+            if (leftArm != null) leftArm.localRotation = leftArmRest * Quaternion.Euler(-48f + reach * 17f, 0f, -22f);
+            if (rightArm != null) rightArm.localRotation = rightArmRest * Quaternion.Euler(-48f - reach * 17f, 0f, 22f);
+            if (leftForeArm != null) leftForeArm.localRotation = leftForeArmRest * Quaternion.Euler(-18f, 0f, -8f);
+            if (rightForeArm != null) rightForeArm.localRotation = rightForeArmRest * Quaternion.Euler(-18f, 0f, 8f);
+            if (leftUpperLeg != null) leftUpperLeg.localRotation = leftUpperLegRest * Quaternion.Euler(Mathf.Max(0f, reach) * 24f, 0f, 0f);
+            if (rightUpperLeg != null) rightUpperLeg.localRotation = rightUpperLegRest * Quaternion.Euler(Mathf.Max(0f, -reach) * 24f, 0f, 0f);
+            if (spine != null) spine.localRotation = spineRest * Quaternion.Euler(-9f, 0f, 0f);
+            ApplyMagicCastPose();
+            return;
+        }
 
         bool runningClipPlaying = walkAnimation != null && runLocomotionState != null &&
             walkAnimation.IsPlaying(runLocomotionState.name);
