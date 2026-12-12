@@ -23,7 +23,7 @@ public sealed class GameHUD : MonoBehaviour
     private GUIStyle cinematicTitleStyle;
 
     private AbilitySlotUI abilitySlotUI;
-    private UltimateMeterUI ultimateMeterUI;
+    private UltimateMeterUI ultimateMeterUI;\n    private CharacterProgressionUI progressionUI;
 
     private void Awake()
     {
@@ -60,7 +60,7 @@ public sealed class GameHUD : MonoBehaviour
         UltimateMeterUI ultimateUI = GetComponent<UltimateMeterUI>();
         if (ultimateUI == null) ultimateUI = gameObject.AddComponent<UltimateMeterUI>();
         ultimateUI.Initialize(hudCanvas.transform, player);
-        ultimateMeterUI = ultimateUI;
+        ultimateMeterUI = ultimateUI;\n\n        progressionUI = GetComponent<CharacterProgressionUI>();\n        if (progressionUI == null) progressionUI = gameObject.AddComponent<CharacterProgressionUI>();\n        progressionUI.Initialize(hudCanvas.transform, player);
 
         CombatFeedbackUI feedbackUI = GetComponent<CombatFeedbackUI>();
         if (feedbackUI == null) feedbackUI = gameObject.AddComponent<CombatFeedbackUI>();
@@ -90,7 +90,7 @@ public sealed class GameHUD : MonoBehaviour
         bool cutsceneActive = (battleDirector != null && battleDirector.IsCutscenePlaying) ||
             (darkFayaEncounter != null && darkFayaEncounter.IsCutscenePlaying);
         if (abilitySlotUI != null) abilitySlotUI.SetVisible(!dialogueActive && !cutsceneActive);
-        if (ultimateMeterUI != null) ultimateMeterUI.SetVisible(!dialogueActive);
+        if (ultimateMeterUI != null) ultimateMeterUI.SetVisible(!dialogueActive);\n        if (progressionUI != null) progressionUI.SetHudVisible(!dialogueActive && !cutsceneActive);
 
         if (nextOutcomeKey != activeOutcomeKey)
         {
