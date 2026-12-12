@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// Beta-only True Awakening form, activated with Alpha3.
@@ -9,14 +10,13 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class TrueAwakening : MonoBehaviour
 {
-    private const float IntroDuration = 3.6f;
-    private const float ActiveDuration = 24f;
+    private const float IntroDuration = 5f;
+    private const float ActiveDuration = 45f;
     private const float OutroDuration = 1.8f;
-    private const float Cooldown = 45f;
 
-    private static readonly Color Ice = new Color(0.52f, 0.84f, 1f, 1f);
-    private static readonly Color Violet = new Color(0.62f, 0.48f, 1f, 1f);
-    private static readonly Color StarGold = new Color(1f, 0.82f, 0.53f, 1f);
+    private static readonly Color Ice = new Color(0.72f, 0.84f, 1f, 1f);
+    private static readonly Color Violet = new Color(0.58f, 0.24f, 0.92f, 1f);
+    private static readonly Color StarGold = new Color(1f, 0.78f, 0.42f, 1f);
 
     private Player player;
     private FairyMagic magic;
@@ -39,7 +39,13 @@ public sealed class TrueAwakening : MonoBehaviour
 
     private bool playing;
     private bool awakened;
-    private float nextAvailableAt;
+    private Canvas titleCanvas;
+    private CanvasGroup titleCanvasGroup;
+    private Text titleText;
+    private readonly List<Renderer> appearanceRenderers = new List<Renderer>();
+    private readonly List<Material[]> originalAppearanceMaterials = new List<Material[]>();
+    private readonly List<Material[]> awakenedAppearanceMaterials = new List<Material[]>();
+    private bool hybridAppearanceApplied;
     private float activeStartedAt;
     private float savedFov;
     private float savedYaw;
@@ -69,6 +75,7 @@ public sealed class TrueAwakening : MonoBehaviour
         cameraRig = FindObjectOfType<ThirdPersonCamera>();
         viewCamera = Camera.main;
         BuildVisuals();
+        BuildAwakeningTitle();
         SetVisualIntensity(0f);
     }
 
@@ -77,7 +84,7 @@ public sealed class TrueAwakening : MonoBehaviour
         if (playing) return;
         if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
         {
-            if (Time.time >= nextAvailableAt && player != null && player.IsFairyFormActive &&
+            if (player != null && player.IsFairyFormActive &&
                 !player.IsAnnaFormActive && player.VisualRoot != null &&
                 (baseTransformation == null || !baseTransformation.IsPlaying) &&
                 (heroine == null || player.VisualRoot == heroine.VisualRoot))
@@ -262,7 +269,6 @@ public sealed class TrueAwakening : MonoBehaviour
     private IEnumerator PlayAwakening()
     {
         playing = true;
-        nextAvailableAt = Time.time + Cooldown;
         awakened = false;
 
         bool playerWasEnabled = player.enabled;
@@ -313,6 +319,9 @@ public sealed class TrueAwakening : MonoBehaviour
         }
 
         SetVisualIntensity(1f);
+        ApplyHybridAppearance();
+        CreateLingeringTrace();
+        ShowAwakeningTitle();
         if (cameraRig != null)
         {
             cameraRig.AddCameraShake(0.32f, 0.72f);
@@ -361,6 +370,7 @@ public sealed class TrueAwakening : MonoBehaviour
         }
 
         SetVisualIntensity(0f);
+        RestoreHybridAppearance();
         if (starParticles != null) starParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         if (player != null)
         {
@@ -410,8 +420,9 @@ public sealed class TrueAwakening : MonoBehaviour
         }
         if (awakeningLight != null)
         {
-            awakeningLight.intensity = 1.2f + pulse * 4.5f;
-            awakeningLight.range = 6f + pulse * 5f;
+            awakeningLight.color = Color.Lerp(Violet, StarGold, 0.22f + 0.18f * Mathf.Sin(time * 1.7f));
+            awakeningLight.intensity = 1.8f + pulse * 5.2f;
+            awakeningLight.range = 7f + pulse * 5.5f;
         }
         if (starParticles != null)
         {
@@ -448,6 +459,176 @@ public sealed class TrueAwakening : MonoBehaviour
         }
     }
 
+
+    private void BuildAwakeningTitle()
+    {
+        GameObject canvasObject = new GameObject("TRUE AWAKENING - Title Canvas");
+        titleCanvas = canvasObject.AddComponent<Canvas>();
+        titleCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        titleCanvas.sortingOrder = 260;
+        canvasObject.AddComponent<CanvasScaler>();
+        canvasObject.AddComponent<GraphicRaycaster>();
+        titleCanvasGroup = canvasObject.AddComponent<CanvasGroup>();
+        titleCanvasGroup.alpha = 0f;
+        canvasObject.SetActive(false);
+
+        GameObject textObject = new GameObject("TRUE AWAKENING Title");
+        textObject.transform.SetParent(canvasObject.transform, false);
+        RectTransform rect = textObject.AddComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.08f, 0.43f);
+        rect.anchorMax = new Vector2(0.92f, 0.57f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+
+        titleText = textObject.AddComponent<Text>();
+        titleText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        titleText.text = "TRUE AWAKENING";
+        titleText.alignment = TextAnchor.MiddleCenter;
+        titleText.fontSize = 58;
+        titleText.fontStyle = FontStyle.Bold;
+        titleText.color = new Color(0.92f, 0.88f, 1f, 1f);
+        titleText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        titleText.verticalOverflow = VerticalWrapMode.Overflow;
+        Outline outline = textObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.34f, 0.08f, 0.62f, 0.95f);
+        outline.effectDistance = new Vector2(2.5f, -2.5f);
+        Shadow shadow = textObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0.86f, 0.58f, 1f, 0.8f);
+        shadow.effectDistance = new Vector2(0f, 0f);
+    }
+
+    private void ShowAwakeningTitle()
+    {
+        if (titleCanvas != null)
+            StartCoroutine(AnimateAwakeningTitle());
+    }
+
+    private IEnumerator AnimateAwakeningTitle()
+    {
+        titleCanvas.gameObject.SetActive(true);
+        float elapsed = 0f;
+        const float duration = 2.35f;
+        while (elapsed < duration && titleCanvasGroup != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float fadeIn = Ease(t, 0f, 0.16f);
+            float fadeOut = 1f - Ease(t, 0.72f, 1f);
+            titleCanvasGroup.alpha = fadeIn * fadeOut;
+            float scale = 1f + 0.12f * (1f - Ease(t, 0f, 0.8f));
+            titleText.rectTransform.localScale = Vector3.one * scale;
+            yield return null;
+        }
+        if (titleCanvasGroup != null) titleCanvasGroup.alpha = 0f;
+        if (titleCanvas != null) titleCanvas.gameObject.SetActive(false);
+    }
+
+    private void ApplyHybridAppearance()
+    {
+        RestoreHybridAppearance();
+        if (player == null || player.VisualRoot == null) return;
+
+        Renderer[] renderers = player.VisualRoot.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (renderer == null || renderer is LineRenderer ||
+                renderer is TrailRenderer || renderer is ParticleSystemRenderer) continue;
+
+            Material[] originals = renderer.sharedMaterials;
+            Material[] awakenedMaterials = new Material[originals.Length];
+            bool hasMaterial = false;
+            for (int j = 0; j < originals.Length; j++)
+            {
+                if (originals[j] == null) continue;
+                Material clone = new Material(originals[j]);
+                clone.name = originals[j].name + " (TRUE AWAKENING)";
+                if (clone.HasProperty("_Color"))
+                {
+                    Color baseColor = clone.GetColor("_Color");
+                    Color hybridTint = Color.Lerp(baseColor, new Color(0.66f, 0.54f, 0.88f, baseColor.a), 0.34f);
+                    clone.SetColor("_Color", hybridTint);
+                }
+                if (clone.HasProperty("_EmissionColor"))
+                {
+                    clone.EnableKeyword("_EMISSION");
+                    clone.SetColor("_EmissionColor", new Color(0.24f, 0.09f, 0.52f, 1f) * 1.8f);
+                }
+                awakenedMaterials[j] = clone;
+                hasMaterial = true;
+            }
+            if (!hasMaterial) continue;
+            appearanceRenderers.Add(renderer);
+            originalAppearanceMaterials.Add(originals);
+            awakenedAppearanceMaterials.Add(awakenedMaterials);
+            renderer.sharedMaterials = awakenedMaterials;
+        }
+        hybridAppearanceApplied = true;
+    }
+
+    private void RestoreHybridAppearance()
+    {
+        if (!hybridAppearanceApplied && appearanceRenderers.Count == 0) return;
+        for (int i = 0; i < appearanceRenderers.Count; i++)
+        {
+            Renderer renderer = appearanceRenderers[i];
+            if (renderer != null) renderer.sharedMaterials = originalAppearanceMaterials[i];
+            Material[] clones = awakenedAppearanceMaterials[i];
+            for (int j = 0; j < clones.Length; j++)
+                if (clones[j] != null) Destroy(clones[j]);
+        }
+        appearanceRenderers.Clear();
+        originalAppearanceMaterials.Clear();
+        awakenedAppearanceMaterials.Clear();
+        hybridAppearanceApplied = false;
+    }
+
+    private void CreateLingeringTrace()
+    {
+        GameObject trace = new GameObject("TRUE AWAKENING - lingering sigil");
+        trace.transform.position = new Vector3(transform.position.x, transform.position.y + 0.035f, transform.position.z);
+        LineRenderer ring = trace.AddComponent<LineRenderer>();
+        ring.useWorldSpace = false;
+        ring.loop = true;
+        ring.positionCount = 97;
+        ring.startWidth = 0.075f;
+        ring.endWidth = 0.035f;
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null) shader = Shader.Find("Unlit/Color");
+        Material material = new Material(shader);
+        material.color = Violet;
+        ring.sharedMaterial = material;
+        ring.startColor = new Color(0.72f, 0.48f, 1f, 0.85f);
+        ring.endColor = new Color(1f, 0.78f, 0.45f, 0.65f);
+        for (int i = 0; i < ring.positionCount; i++)
+        {
+            float angle = i / 96f * Mathf.PI * 2f;
+            float radius = 2.65f + 0.12f * Mathf.Sin(angle * 8f);
+            ring.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius));
+        }
+        StartCoroutine(FadeLingeringTrace(trace, ring, material));
+    }
+
+    private IEnumerator FadeLingeringTrace(GameObject trace, LineRenderer ring, Material material)
+    {
+        float elapsed = 0f;
+        const float duration = 3.2f;
+        while (elapsed < duration && trace != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float fade = 1f - Mathf.Clamp01(elapsed / duration);
+            if (ring != null)
+            {
+                ring.startColor = new Color(0.72f, 0.48f, 1f, 0.85f * fade);
+                ring.endColor = new Color(1f, 0.78f, 0.45f, 0.65f * fade);
+                trace.transform.localScale = Vector3.one * (1f + 0.12f * (1f - fade));
+            }
+            yield return null;
+        }
+        if (trace != null) Destroy(trace);
+        if (material != null) Destroy(material);
+    }
+
     private void CaptureAtmosphere()
     {
         savedFog = RenderSettings.fog;
@@ -462,8 +643,8 @@ public sealed class TrueAwakening : MonoBehaviour
         }
         atmosphereCaptured = true;
         RenderSettings.fog = true;
-        RenderSettings.fogColor = new Color(0.035f, 0.045f, 0.12f, 1f);
-        RenderSettings.ambientIntensity = 0.28f;
+        RenderSettings.fogColor = new Color(0.018f, 0.012f, 0.055f, 1f);
+        RenderSettings.ambientIntensity = 0.20f;
         if (savedSun != null) savedSun.intensity *= 0.35f;
     }
 
@@ -490,6 +671,8 @@ public sealed class TrueAwakening : MonoBehaviour
     private void OnDisable()
     {
         RestoreAtmosphere();
+        RestoreHybridAppearance();
+        if (titleCanvas != null) titleCanvas.gameObject.SetActive(false);
         if (player != null) player.SetUltimateCinematicLock(false);
         if (player != null) player.SetCinematicInvulnerable(false);
     }
