@@ -95,6 +95,7 @@ public sealed class Player : MonoBehaviour
     private CombatHealth combatHealth;
     private CombatFeedback combatFeedback;
     private FairyMagic fairyMagic;
+    private TrueAwakening trueAwakening;
     private StarRiftAbility starRiftAbility;
     private DialogueManager dialogueManager;
     private BattleDirector battleDirector;
@@ -350,6 +351,7 @@ public sealed class Player : MonoBehaviour
         combatHealth = GetComponent<CombatHealth>();
         combatFeedback = GetComponent<CombatFeedback>();
         fairyMagic = GetComponent<FairyMagic>();
+        trueAwakening = GetComponent<TrueAwakening>();
         starRiftAbility = GetComponent<StarRiftAbility>();
         if (starRiftAbility == null) starRiftAbility = gameObject.AddComponent<StarRiftAbility>();
         heroine = GetComponent<ProceduralHeroine>();
@@ -930,6 +932,7 @@ public sealed class Player : MonoBehaviour
         float speed = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)
             ? sprintSpeed
             : walkSpeed;
+        if (trueAwakening != null && trueAwakening.IsAwakened) speed *= 1.18f;
 
         Vector3 velocity = moveDirection * speed + Vector3.up * verticalVelocity;
         controller.Move(velocity * Time.deltaTime);
@@ -938,8 +941,9 @@ public sealed class Player : MonoBehaviour
     private void MoveInFlight(Vector3 moveDirection)
     {
         float deltaTime = Time.deltaTime;
+        float awakeningFlightMultiplier = trueAwakening != null && trueAwakening.IsAwakened ? 1.22f : 1f;
         Vector3 targetPlanarVelocity = IsUsableDirection(moveDirection)
-            ? moveDirection.normalized * flightSpeed
+            ? moveDirection.normalized * flightSpeed * awakeningFlightMultiplier
             : Vector3.zero;
         float planarResponse = targetPlanarVelocity.sqrMagnitude > 0.001f
             ? flightAcceleration
@@ -1138,6 +1142,7 @@ public sealed class Player : MonoBehaviour
         bool shouldJog = shouldWalk && IsSprintKeyHeld();
         isJogging = shouldJog;
         float targetAnimationSpeed = shouldJog ? sprintAnimationMultiplier : 1f;
+        if (trueAwakening != null && trueAwakening.IsAwakened) targetAnimationSpeed *= 1.18f;
         locomotionAnimationSpeed = Mathf.MoveTowards(
             locomotionAnimationSpeed,
             targetAnimationSpeed,
@@ -1190,7 +1195,9 @@ public sealed class Player : MonoBehaviour
 
         if (heroine != null)
         {
-            heroine.SetWindIntensity(isFlying ? flightWingMotion : 0f, Time.time);
+            bool awakened = trueAwakening != null && trueAwakening.IsAwakened;
+            heroine.SetWindIntensity(isFlying ? (awakened ? 1f : flightWingMotion) : (awakened ? 0.32f : 0f),
+                Time.time * (awakened ? 1.45f : 1f));
         }
 
         UpdateDamageReaction();
