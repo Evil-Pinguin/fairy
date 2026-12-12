@@ -235,7 +235,7 @@ public sealed class ClimbingSystem : MonoBehaviour
         isClimbing = false;
         isMantling = false;
         stamina = Mathf.Max(0f, stamina - 8f);
-        controller.Move(away * 0.12f);
+        controller.Move(away * 0.30f);
     }
 
     private void Drop()
@@ -244,9 +244,29 @@ public sealed class ClimbingSystem : MonoBehaviour
         isMantling = false;
     }
 
+    private bool IsFacingClimbableSurface()
+    {
+        if (controller == null || !controller.enabled || isClimbing || isMantling || stamina <= 0.1f)
+            return false;
+
+        Vector3 origin = transform.position + Vector3.up * chestHeight;
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+        RaycastHit hit;
+        if (!Physics.Raycast(origin, forward, out hit, detectionDistance, surfaceMask, QueryTriggerInteraction.Ignore))
+            return false;
+
+        ClimbableSurface surface = hit.collider.GetComponentInParent<ClimbableSurface>();
+        return surface != null && surface.AllowClimbing && Vector3.Dot(hit.normal, Vector3.up) <= 0.72f;
+    }
+
     private void OnGUI()
     {
-        if (!IsClimbing) return;
+        if (!IsClimbing)
+        {
+            if (IsFacingClimbableSurface())
+                GUI.Label(new Rect(Screen.width * 0.5f - 80f, Screen.height - 118f, 160f, 24f), "SPACE  CLIMB");
+            return;
+        }
 
         const float width = 220f;
         const float height = 16f;
