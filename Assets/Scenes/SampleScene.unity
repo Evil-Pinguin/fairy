@@ -374,6 +374,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5d8c6a6c4f0b47068efad288a7da053c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  wingTexture: {fileID: 2800000, guid: 8a6e2b9c1d4f4b8aa1c2d3e4f5061728, type: 3}
 --- !u!114 &1100007
 MonoBehaviour:
   m_ObjectHideFlags: 0
