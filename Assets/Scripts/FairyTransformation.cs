@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 /// </summary>
 public sealed class FairyTransformation : MonoBehaviour
 {
-    private const float SequenceDuration = 10f;
+    private const float SequenceDuration = 3f;
     private const float AnnaRevealDuration = 0.82f;
     private const float AnnaRevealSwitchTime = 0.45f;
     private const string AnnaSceneObjectName = "Animation_Walking_withSkin (1)";
@@ -48,6 +48,11 @@ public sealed class FairyTransformation : MonoBehaviour
     private Material flashMaterial;
 
     private bool isPlaying;
+    private Animator transformationAnimator;
+    private bool transformationAnimatorWasEnabled;
+    private bool transformationRigCached;
+    private readonly Transform[] transformationBones = new Transform[7];
+    private readonly Quaternion[] transformationBoneRestRotations = new Quaternion[7];
     public bool IsPlaying => isPlaying;
     private bool hasTransformed;
     private bool atmosphereCaptured;
@@ -321,21 +326,17 @@ public sealed class FairyTransformation : MonoBehaviour
         bool controllerWasEnabled = characterController != null && characterController.enabled;
         bool cursorWasVisible = Cursor.visible;
 
+        CacheAndPauseTransformationRig();
+
         if (player != null) player.enabled = false;
-        if (fairyMagic != null)
-        {
-            fairyMagic.enabled = false;
-        }
+        if (fairyMagic != null) fairyMagic.enabled = false;
         if (hud != null) hud.enabled = false;
         Cursor.visible = false;
         if (characterController != null) characterController.enabled = false;
         if (cameraRig != null) cameraRig.BeginCinematicOrbit();
 
         CaptureAndDimAtmosphere();
-        if (ambientMotes != null)
-        {
-            ambientMotes.Play(true);
-        }
+        if (ambientMotes != null) ambientMotes.Play(true);
 
         if (heroine != null)
         {
@@ -351,13 +352,17 @@ public sealed class FairyTransformation : MonoBehaviour
         while (elapsed < SequenceDuration)
         {
             float t = elapsed;
-            float ascent = Ease(t, 2.45f, 3.85f);
-            float descent = Ease(t, 7.15f, 8.45f);
+            // Existing VFX choreography was authored on a 10-second timeline.
+            // Retiming this clock preserves its authored curves while the complete scene lasts 3 seconds.
+            float fxTime = t * (10f / SequenceDuration);
+            float progress = Mathf.Clamp01(t / SequenceDuration);
+            float ascent = Ease(fxTime, 2.45f, 3.85f);
+            float descent = Ease(fxTime, 7.15f, 8.45f);
             float lift = 0.78f * ascent * (1f - descent);
             transform.position = startingPosition + Vector3.up * lift;
 
-            float cameraOrbit = Ease(t, 1.0f, 3.2f) * (1f - (1f - EndingCameraOrbit) * Ease(t, 7.0f, 9.25f));
-            float cinematicZoom = cameraOrbit * (1f - Ease(t, 8.4f, 9.75f));
+            float cameraOrbit = Ease(fxTime, 1.0f, 3.2f) * (1f - (1f - EndingCameraOrbit) * Ease(fxTime, 7.0f, 9.25f));
+            float cinematicZoom = cameraOrbit * (1f - Ease(fxTime, 8.4f, 9.75f));
             if (cameraRig != null)
             {
                 cameraRig.SetCinematicOrbit(
@@ -366,41 +371,45 @@ public sealed class FairyTransformation : MonoBehaviour
                     Mathf.Lerp(startingDistance, 6.2f, cinematicZoom));
             }
 
-            float outfitBlend = Ease(t, 3.65f, 6.3f);
-            float wingReveal = Ease(t, 4.05f, 6.82f);
-            float armPose = Ease(t, 1.7f, 4.25f);
-            float wind = Ease(t, 1.2f, 2.0f) * (1f - Ease(t, 8.0f, 9.5f));
+            float outfitBlend = Ease(fxTime, 3.65f, 6.3f);
+            float wingReveal = Ease(fxTime, 4.05f, 6.82f);
+            float armPose = Ease(fxTime, 1.7f, 4.25f);
+            float wind = Ease(fxTime, 1.2f, 2.0f) * (1f - Ease(fxTime, 8.0f, 9.5f));
 
             if (heroine != null)
             {
                 heroine.SetFairyBlend(outfitBlend);
                 heroine.SetWingReveal(wingReveal);
                 heroine.SetArmPose(armPose);
-                heroine.SetWindIntensity(wind, t);
+                heroine.SetWindIntensity(wind, fxTime);
             }
 
-            float awakening = Ease(t, 1.05f, 2.05f);
-            float heartbeat = 0.62f + 0.38f * Mathf.Sin(Mathf.Max(0f, t - 1.05f) * 8.6f);
-            float flash = FlashEnvelope(t);
-            UpdateCore(t, lift, awakening, heartbeat, flash);
-            UpdateFlash(t, lift, flash);
-            UpdateAwakeningShockwave(t, lift);
+            float bodyPose = Ease(progress, 0.08f, 0.48f) * (1f - 0.12f * Ease(progress, 0.78f, 1f));
+            ApplyTransformationRigPose(bodyPose, progress);
 
-            float sigilOpacity = Ease(t, 1.65f, 2.3f) * (1f - Ease(t, 8.0f, 9.2f));
-            UpdateMagicCircle(t, startingGroundY, sigilOpacity);
+            float awakening = Ease(fxTime, 1.05f, 2.05f);
+            float heartbeat = 0.62f + 0.38f * Mathf.Sin(Mathf.Max(0f, fxTime - 1.05f) * 8.6f);
+            float flash = FlashEnvelope(fxTime);
+            UpdateCore(fxTime, lift, awakening, heartbeat, flash);
+            UpdateFlash(fxTime, lift, flash);
+            UpdateAwakeningShockwave(fxTime, lift);
 
-            float ribbonOpacity = Ease(t, 1.25f, 2.05f) * (1f - Ease(t, 6.7f, 7.55f));
-            UpdateEnergyThreads(t, ribbonOpacity);
-            UpdateTransformationBands(t);
+            float sigilOpacity = Ease(fxTime, 1.65f, 2.3f) * (1f - Ease(fxTime, 8.0f, 9.2f));
+            UpdateMagicCircle(fxTime, startingGroundY, sigilOpacity);
+
+            float ribbonOpacity = Ease(fxTime, 1.25f, 2.05f) * (1f - Ease(fxTime, 6.7f, 7.55f));
+            UpdateEnergyThreads(fxTime, ribbonOpacity);
+            UpdateTransformationBands(fxTime);
 
             if (ambientMotes != null)
             {
                 ambientMotes.transform.position = transform.position + Vector3.up * 0.95f;
                 ParticleSystem.EmissionModule emission = ambientMotes.emission;
-                emission.rateOverTime = Mathf.Lerp(2f, 26f, Ease(t, 0.15f, 4.2f)) * (1f - 0.55f * Ease(t, 7.5f, 9.2f));
+                emission.rateOverTime = Mathf.Lerp(2f, 26f, Ease(fxTime, 0.15f, 4.2f)) *
+                    (1f - 0.55f * Ease(fxTime, 7.5f, 9.2f));
             }
 
-            if (!wingClimaxTriggered && t >= 6.36f)
+            if (!wingClimaxTriggered && fxTime >= 6.36f)
             {
                 wingClimaxTriggered = true;
                 if (cameraRig != null)
@@ -410,7 +419,7 @@ public sealed class FairyTransformation : MonoBehaviour
                 }
             }
 
-            if (!burstEmitted && t >= 6.4f)
+            if (!burstEmitted && fxTime >= 6.4f)
             {
                 EmitFinalBurst(lift);
                 burstEmitted = true;
@@ -422,7 +431,7 @@ public sealed class FairyTransformation : MonoBehaviour
                 viewCamera.fieldOfView = Mathf.Lerp(viewCamera.fieldOfView, 54f, flash * 0.3f);
             }
 
-            UpdateAtmosphere(t);
+            UpdateAtmosphere(fxTime);
             elapsed += Time.unscaledDeltaTime;
             yield return null;
         }
@@ -435,13 +444,10 @@ public sealed class FairyTransformation : MonoBehaviour
             heroine.SetFairyBlend(1f);
             heroine.SetWingReveal(1f);
             heroine.SetArmPose(1f);
-            heroine.SetWindIntensity(0.08f, SequenceDuration);
+            heroine.SetWindIntensity(0.08f, 10f);
         }
 
-        if (viewCamera != null)
-        {
-            viewCamera.fieldOfView = startingFov;
-        }
+        if (viewCamera != null) viewCamera.fieldOfView = startingFov;
         if (cameraRig != null)
         {
             float endingYaw = Mathf.LerpAngle(startingYaw, frontFacingYaw, EndingCameraOrbit);
@@ -451,10 +457,9 @@ public sealed class FairyTransformation : MonoBehaviour
 
         RestoreAtmosphere();
         if (ambientMotes != null)
-        {
             ambientMotes.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-        }
 
+        RestoreTransformationRig();
         if (player != null) player.SetFairyFormActive(true);
         if (characterController != null) characterController.enabled = controllerWasEnabled;
         if (player != null) player.enabled = playerWasEnabled;
@@ -462,6 +467,92 @@ public sealed class FairyTransformation : MonoBehaviour
         if (hud != null) hud.enabled = hudWasEnabled;
         Cursor.visible = cursorWasVisible;
         isPlaying = false;
+    }
+
+    private void CacheAndPauseTransformationRig()
+    {
+        Transform visualRoot = player != null && player.VisualRoot != null ? player.VisualRoot : transform;
+        transformationAnimator = visualRoot.GetComponentInChildren<Animator>(true);
+        transformationAnimatorWasEnabled = transformationAnimator != null && transformationAnimator.enabled;
+
+        if (transformationAnimator != null && transformationAnimator.avatar != null && transformationAnimator.isHuman)
+        {
+            transformationBones[0] = transformationAnimator.GetBoneTransform(HumanBodyBones.Spine);
+            transformationBones[1] = transformationAnimator.GetBoneTransform(HumanBodyBones.Chest);
+            transformationBones[2] = transformationAnimator.GetBoneTransform(HumanBodyBones.Head);
+            transformationBones[3] = transformationAnimator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            transformationBones[4] = transformationAnimator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            transformationBones[5] = transformationAnimator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            transformationBones[6] = transformationAnimator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+        }
+
+        if (transformationBones[0] == null) transformationBones[0] = FindRigBone(visualRoot, "spine2", "spine1", "spine");
+        if (transformationBones[1] == null) transformationBones[1] = FindRigBone(visualRoot, "chest", "spine2", "upperchest");
+        if (transformationBones[2] == null) transformationBones[2] = FindRigBone(visualRoot, "head");
+        if (transformationBones[3] == null) transformationBones[3] = FindRigBone(visualRoot, "leftupperarm", "leftarm");
+        if (transformationBones[4] == null) transformationBones[4] = FindRigBone(visualRoot, "rightupperarm", "rightarm");
+        if (transformationBones[5] == null) transformationBones[5] = FindRigBone(visualRoot, "leftforearm", "leftlowerarm");
+        if (transformationBones[6] == null) transformationBones[6] = FindRigBone(visualRoot, "rightforearm", "rightlowerarm");
+
+        for (int i = 0; i < transformationBones.Length; i++)
+        {
+            transformationBoneRestRotations[i] = transformationBones[i] != null
+                ? transformationBones[i].localRotation
+                : Quaternion.identity;
+        }
+        transformationRigCached = true;
+
+        // Pause the imported idle/locomotion animator while the cinematic pose drives its bones.
+        if (transformationAnimator != null) transformationAnimator.enabled = false;
+    }
+
+    private Transform FindRigBone(Transform root, params string[] suffixes)
+    {
+        if (root == null) return null;
+        Transform[] nodes = root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            string normalized = nodes[i].name.Replace(":", "").Replace("_", "").Replace(" ", "").ToLowerInvariant();
+            for (int j = 0; j < suffixes.Length; j++)
+            {
+                if (normalized.EndsWith(suffixes[j])) return nodes[i];
+            }
+        }
+        return null;
+    }
+
+    private void ApplyTransformationRigPose(float amount, float progress)
+    {
+        if (!transformationRigCached) return;
+        float pose = Mathf.Clamp01(amount);
+        float flourish = Mathf.Sin(Mathf.Clamp01(progress) * Mathf.PI);
+
+        SetTransformationBone(0, Quaternion.Euler(-7f * pose, 0f, 0f));
+        SetTransformationBone(1, Quaternion.Euler(-5f * pose - 2f * flourish, 0f, 0f));
+        SetTransformationBone(2, Quaternion.Euler(3f * pose, 0f, 2f * flourish));
+        SetTransformationBone(3, Quaternion.Euler(0f, 0f, -78f * pose));
+        SetTransformationBone(4, Quaternion.Euler(0f, 0f, 78f * pose));
+        SetTransformationBone(5, Quaternion.Euler(0f, 0f, -18f * pose));
+        SetTransformationBone(6, Quaternion.Euler(0f, 0f, 18f * pose));
+    }
+
+    private void SetTransformationBone(int index, Quaternion offset)
+    {
+        Transform bone = transformationBones[index];
+        if (bone != null) bone.localRotation = transformationBoneRestRotations[index] * offset;
+    }
+
+    private void RestoreTransformationRig()
+    {
+        if (!transformationRigCached) return;
+        for (int i = 0; i < transformationBones.Length; i++)
+        {
+            if (transformationBones[i] != null)
+                transformationBones[i].localRotation = transformationBoneRestRotations[i];
+        }
+        if (transformationAnimator != null)
+            transformationAnimator.enabled = transformationAnimatorWasEnabled;
+        transformationRigCached = false;
     }
 
     private void BuildEffects()
@@ -983,6 +1074,7 @@ public sealed class FairyTransformation : MonoBehaviour
 
     private void OnDisable()
     {
+        RestoreTransformationRig();
         if (player != null) player.SetCinematicInvulnerable(false);
         isPlaying = false;
     }
