@@ -532,13 +532,17 @@ public sealed class ProceduralHeroine : MonoBehaviour
             return;
         }
 
-        // Prefer URP Unlit when the project uses URP. Sprites/Default is the
-        // fallback for the built-in renderer. Explicitly configure transparency
-        // and both common texture slots so the PNG is not silently rendered opaque
-        // black or with a zero-alpha base color by a pipeline-specific shader.
-        Shader textureShader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (textureShader == null) textureShader = Shader.Find("Sprites/Default");
+        // Select a shader for the ACTIVE render pipeline, not merely the first
+        // installed shader. This project uses the Built-in Render Pipeline
+        // (GraphicsSettings.m_CustomRenderPipeline is null). Choosing URP/Unlit
+        // just because the URP package is installed makes this mesh invisible in
+        // the Game camera even though it remains selectable in the Scene view.
+        bool usesScriptableRenderPipeline = GraphicsSettings.currentRenderPipeline != null;
+        Shader textureShader = usesScriptableRenderPipeline
+            ? Shader.Find("Universal Render Pipeline/Unlit")
+            : Shader.Find("Sprites/Default");
         if (textureShader == null) textureShader = Shader.Find("Unlit/Transparent");
+        if (textureShader == null) textureShader = Shader.Find("Sprites/Default");
         if (textureShader == null)
         {
             Debug.LogError("[FAYA Wings] No compatible unlit shader is available.", this);
