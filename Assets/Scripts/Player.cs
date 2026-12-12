@@ -996,8 +996,9 @@ public sealed class Player : MonoBehaviour
             return;
         }
 
-        float bobAmount = isFlying ? 0.09f : (isJogging ? 0.045f : 0.025f);
-        float bobFrequency = isFlying ? 4.2f : (isJogging ? 3.5f : 2.1f);
+        bool awakened = trueAwakening != null && trueAwakening.IsAwakened;
+        float bobAmount = (isFlying ? 0.09f : (isJogging ? 0.045f : 0.025f)) * (awakened ? 1.38f : 1f);
+        float bobFrequency = (isFlying ? 4.2f : (isJogging ? 3.5f : 2.1f)) * (awakened ? 1.24f : 1f);
         float bob = Mathf.Sin(Time.time * bobFrequency) * bobAmount;
         visualRoot.localPosition = visualRestPosition + Vector3.up * bob;
     }
@@ -1198,7 +1199,7 @@ public sealed class Player : MonoBehaviour
         if (heroine != null)
         {
             bool awakened = trueAwakening != null && trueAwakening.IsAwakened;
-            heroine.SetWindIntensity(isFlying ? (awakened ? 1f : flightWingMotion) : (awakened ? 0.32f : 0f),
+            heroine.SetWindIntensity(isFlying ? (awakened ? 1.35f : flightWingMotion) : (awakened ? 0.32f : 0f),
                 Time.time * (awakened ? 1.45f : 1f));
         }
 
@@ -1214,21 +1215,23 @@ public sealed class Player : MonoBehaviour
 
         float normalizedCycle = locomotionState != null ? locomotionState.normalizedTime : Time.time;
         float phase = normalizedCycle * Mathf.PI * 2f;
+        bool awakenedRun = trueAwakening != null && trueAwakening.IsAwakened;
+        float runStyle = awakenedRun ? 1.42f : 1f;
         float legSwing = Mathf.Sin(phase);
-        float leftKneeBend = Mathf.Max(0f, -legSwing) * 16f;
-        float rightKneeBend = Mathf.Max(0f, legSwing) * 16f;
+        float leftKneeBend = Mathf.Max(0f, -legSwing) * 16f * runStyle;
+        float rightKneeBend = Mathf.Max(0f, legSwing) * 16f * runStyle;
 
         // The legacy Animation component evaluates its clip before LateUpdate, so these offsets
         // are applied to the freshly evaluated pose rather than accumulating from the previous frame.
-        AddRunRotationOffset(leftUpperLeg, legSwing * 11f, 0f, 0f);
-        AddRunRotationOffset(rightUpperLeg, -legSwing * 11f, 0f, 0f);
+        AddRunRotationOffset(leftUpperLeg, legSwing * 11f * runStyle, 0f, 0f);
+        AddRunRotationOffset(rightUpperLeg, -legSwing * 11f * runStyle, 0f, 0f);
         AddRunRotationOffset(leftLowerLeg, leftKneeBend, 0f, 0f);
         AddRunRotationOffset(rightLowerLeg, rightKneeBend, 0f, 0f);
-        AddRunRotationOffset(leftArm, -legSwing * 7f, 0f, 0f);
-        AddRunRotationOffset(rightArm, legSwing * 7f, 0f, 0f);
+        AddRunRotationOffset(leftArm, -legSwing * 7f * runStyle, 0f, 0f);
+        AddRunRotationOffset(rightArm, legSwing * 7f * runStyle, 0f, 0f);
         AddRunRotationOffset(leftForeArm, 4f + leftKneeBend * 0.18f, 0f, 0f);
         AddRunRotationOffset(rightForeArm, 4f + rightKneeBend * 0.18f, 0f, 0f);
-        AddRunRotationOffset(spine, 2f, 0f, 0f);
+        AddRunRotationOffset(spine, awakenedRun ? 5f : 2f, 0f, 0f);
         ApplyMagicCastPose();
     }
 
