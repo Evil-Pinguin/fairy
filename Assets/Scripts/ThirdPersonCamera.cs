@@ -18,6 +18,13 @@ public sealed class ThirdPersonCamera : MonoBehaviour
     [SerializeField] private float minPitch = -8f;
     [SerializeField] private float maxPitch = 58f;
     [SerializeField] private float followSmoothTime = 0.14f;
+    [Header("Automatic Camera Recenter")]
+    [SerializeField] private bool automaticRecenter = true;
+    [SerializeField] private float recenterDelayAfterMouse = 1.15f;
+    [SerializeField] private float recenterDelayAfterMovement = 0.22f;
+    [SerializeField] private float recenterSmoothTime = 0.42f;
+    [SerializeField] private float recenterMaxSpeed = 240f;
+    [SerializeField] private float movementDetectionThreshold = 0.012f;
 
     private float yaw;
     private float pitch;
@@ -26,6 +33,11 @@ public sealed class ThirdPersonCamera : MonoBehaviour
     private Vector3 scriptedShotPosition;
     private Vector3 scriptedLookAt;
     private Vector3 positionVelocity;
+    private Vector3 previousTargetPosition;
+    private bool hasPreviousTargetPosition;
+    private float lastManualLookTime = -100f;
+    private float lastMovementTime = -100f;
+    private float yawRecenterVelocity;
     private Transform lockOnTarget;
     private float shakeRemaining;
     private float shakeDuration;
@@ -52,6 +64,11 @@ public sealed class ThirdPersonCamera : MonoBehaviour
 
         yaw = initialYaw;
         pitch = initialPitch;
+        if (target != null)
+        {
+            previousTargetPosition = target.position;
+            hasPreviousTargetPosition = true;
+        }
     }
 
     public void BeginCinematicOrbit()
@@ -166,6 +183,24 @@ public sealed class ThirdPersonCamera : MonoBehaviour
                 yaw += Input.GetAxis("Mouse X") * rotationSensitivity;
                 pitch -= Input.GetAxis("Mouse Y") * rotationSensitivity;
                 pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+                lastManualLookTime = Time.unscaledTime;
+            }
+
+            TrackTargetMovement();
+            if (automaticRecenter && !Input.GetMouseButton(1) && lockOnTarget == null &&
+                Time.unscaledTime - lastManualLookTime >= recenterDelayAfterMouse &&
+                Time.unscaledTime - lastMovementTime <= 0.75f)
+            {
+                // Keep the camera behind the character's facing direction, similar to modern action RPG cameras.
+                // Movement is camera-relative, so following the character's facing angle avoids a feedback loop.
+                float desiredYaw = target.eulerAngles.y;
+                yaw = Mathf.SmoothDampAngle(
+                    yaw,
+                    desiredYaw,
+                    ref yawRecenterVelocity,
+                    Mathf.Max(0.05f, recenterSmoothTime),
+                    Mathf.Max(30f, recenterMaxSpeed),
+                    Time.unscaledDeltaTime);
             }
 
             distance = Mathf.Clamp(
@@ -213,6 +248,24 @@ public sealed class ThirdPersonCamera : MonoBehaviour
         {
             transform.rotation = Quaternion.LookRotation(normalizedLookDirection, Vector3.up);
         }
+    }
+
+    private void TrackTargetMovement()
+    {
+        if (target == null) return;
+        Vector3 currentPosition = target.position;
+        if (!hasPreviousTargetPosition)
+        {
+            previousTargetPosition = currentPosition;
+            hasPreviousTargetPosition = true;
+            return;
+        }
+
+        Vector3 planarDelta = Vector3.ProjectOnPlane(currentPosition - previousTargetPosition, Vector3.up);
+        if (planarDelta.sqrMagnitude >= movementDetectionThreshold * movementDetectionThreshold)
+            lastMovementTime = Time.unscaledTime;
+
+        previousTargetPosition = currentPosition;
     }
 
     private static bool TryNormalizeDirection(Vector3 direction, out Vector3 normalizedDirection)
