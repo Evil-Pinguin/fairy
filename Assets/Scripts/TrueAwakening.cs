@@ -84,7 +84,7 @@ public sealed class TrueAwakening : MonoBehaviour
         if (playing) return;
         if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
         {
-            if (player != null && player.IsFairyFormActive &&
+            if (!awakened && player != null && player.IsFairyFormActive &&
                 !player.IsAnnaFormActive && player.VisualRoot != null &&
                 (baseTransformation == null || !baseTransformation.IsPlaying) &&
                 (heroine == null || player.VisualRoot == heroine.VisualRoot))
@@ -320,7 +320,6 @@ public sealed class TrueAwakening : MonoBehaviour
 
         SetVisualIntensity(1f);
         ApplyHybridAppearance();
-        CreateLingeringTrace();
         ShowAwakeningTitle();
         if (cameraRig != null)
         {
@@ -371,6 +370,7 @@ public sealed class TrueAwakening : MonoBehaviour
 
         SetVisualIntensity(0f);
         RestoreHybridAppearance();
+        CreateLingeringTrace();
         if (starParticles != null) starParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         if (player != null)
         {
