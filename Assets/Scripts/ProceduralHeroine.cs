@@ -1046,7 +1046,7 @@ public sealed class ProceduralHeroine : MonoBehaviour
 
         if (wingMaterial != null)
         {
-            wingMaterial.color = new Color(0.30f, 0.68f, 0.94f, 1f);
+            wingMaterial.color = wingTexture != null ? Color.white : new Color(0.30f, 0.68f, 0.94f, 1f);
             wingMaterial.SetColor("_EmissionColor", new Color(0.12f, 0.48f, 1.2f, 1.25f * reveal));
         }
         if (wingFeatherMaterial != null)
