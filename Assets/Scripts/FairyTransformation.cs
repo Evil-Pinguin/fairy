@@ -92,6 +92,7 @@ public sealed class FairyTransformation : MonoBehaviour
             Debug.LogWarning("FairyTransformation could not find the Anna model '" + AnnaSceneObjectName + "' in the loaded scene.", this);
         }
         BuildEffects();
+        if (GetComponent<TrueAwakening>() == null) gameObject.AddComponent<TrueAwakening>();
     }
 
     private void Start()
