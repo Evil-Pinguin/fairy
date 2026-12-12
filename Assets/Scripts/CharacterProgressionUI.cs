@@ -52,7 +52,7 @@ public sealed class CharacterProgressionUI : MonoBehaviour
         buttonGroup = button.gameObject.AddComponent<CanvasGroup>();
 
         BuildMenu(parent);
-        SetMenuOpen(false);
+        menuRoot.SetActive(false);
     }
 
     public void SetHudVisible(bool visible)
