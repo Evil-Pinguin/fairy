@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// FAYA's Star Rift: a short charge followed by a large star-shaped magical impact.
@@ -317,7 +318,131 @@ public sealed class StarRiftAbility : MonoBehaviour
         glow.intensity = 5f;
         glow.range = 8f;
 
-        StartCoroutine(AnimateImpact(effect, star, glow, impactDuration));
+        Material impactSheetMaterial;
+        ParticleSystem impactFrames = CreateImpactFrameAnimation(center, impactDuration,
+            out impactSheetMaterial);
+        StartCoroutine(AnimateImpact(effect, star, glow, impactFrames, impactSheetMaterial,
+            starMaterial, impactDuration));
+    }
+
+    private ParticleSystem CreateImpactFrameAnimation(Vector3 center, float duration,
+        out Material animationMaterial)
+    {
+        animationMaterial = null;
+        Texture2D frameSheet = Resources.Load<Texture2D>("Combat/Star_Rift_Impact_Sheet");
+        if (frameSheet == null)
+        {
+            Debug.LogWarning("[Star Rift] Missing Resources/Combat/Star_Rift_Impact_Sheet.png.", this);
+            return null;
+        }
+
+        Shader shader = Shader.Find("Particles/Standard Unlit");
+        if (shader == null) shader = Shader.Find("Sprites/Default");
+        if (shader == null)
+        {
+            Debug.LogWarning("[Star Rift] No transparent shader is available for the impact animation.", this);
+            return null;
+        }
+
+        animationMaterial = new Material(shader)
+        {
+            name = "FAYA Star Rift - Chromatic Impact Frames",
+            mainTexture = frameSheet,
+            color = Color.white,
+            renderQueue = (int)RenderQueue.Transparent
+        };
+        if (animationMaterial.HasProperty("_MainTex"))
+            animationMaterial.SetTexture("_MainTex", frameSheet);
+        if (animationMaterial.HasProperty("_BaseMap"))
+            animationMaterial.SetTexture("_BaseMap", frameSheet);
+        if (animationMaterial.HasProperty("_Color"))
+            animationMaterial.SetColor("_Color", Color.white);
+        if (animationMaterial.HasProperty("_BaseColor"))
+            animationMaterial.SetColor("_BaseColor", Color.white);
+        if (animationMaterial.HasProperty("_Surface")) animationMaterial.SetFloat("_Surface", 1f);
+        if (animationMaterial.HasProperty("_Blend")) animationMaterial.SetFloat("_Blend", 0f);
+        if (animationMaterial.HasProperty("_Mode")) animationMaterial.SetFloat("_Mode", 2f);
+        if (animationMaterial.HasProperty("_ZWrite")) animationMaterial.SetFloat("_ZWrite", 0f);
+        if (animationMaterial.HasProperty("_Cull")) animationMaterial.SetFloat("_Cull", 0f);
+        if (animationMaterial.HasProperty("_SrcBlend"))
+            animationMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (animationMaterial.HasProperty("_DstBlend"))
+            animationMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        animationMaterial.SetOverrideTag("RenderType", "Transparent");
+        animationMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        animationMaterial.EnableKeyword("_ALPHABLEND_ON");
+
+        GameObject animationObject = new GameObject("FAYA Star Rift - Frame-by-frame Impact");
+        animationObject.transform.position = center;
+        ParticleSystem particles = animationObject.AddComponent<ParticleSystem>();
+        var main = particles.main;
+        main.duration = duration;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.startLifetime = duration;
+        main.startSpeed = 0f;
+        main.startSize = radius * 1.65f;
+        main.useUnscaledTime = true;
+        main.startColor = Color.white;
+        main.maxParticles = 1;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+
+        var emission = particles.emission;
+        emission.enabled = false;
+        var shape = particles.shape;
+        shape.enabled = false;
+
+        // Play the generated 4x4 flipbook over the particle lifetime instead of holding one image frame.
+        var textureAnimation = particles.textureSheetAnimation;
+        textureAnimation.enabled = true;
+        textureAnimation.mode = ParticleSystemAnimationMode.Grid;
+        textureAnimation.numTilesX = 4;
+        textureAnimation.numTilesY = 4;
+        textureAnimation.animation = ParticleSystemAnimationType.WholeSheet;
+        textureAnimation.cycleCount = 1;
+        textureAnimation.frameOverTime = new ParticleSystem.MinMaxCurve(1f,
+            AnimationCurve.Linear(0f, 0f, 1f, 1f));
+
+        var sizeOverLifetime = particles.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.42f), new Keyframe(0.18f, 1.12f),
+            new Keyframe(0.62f, 0.84f), new Keyframe(1f, 0.42f)));
+
+        Gradient fade = new Gradient();
+        fade.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(0.95f, 0.12f),
+                new GradientAlphaKey(0.82f, 0.58f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        var colorOverLifetime = particles.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(fade);
+
+        ParticleSystemRenderer renderer = particles.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = animationMaterial;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        particles.Play(true);
+        ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
+        {
+            position = center,
+            velocity = Vector3.zero,
+            startSize = radius * 1.65f,
+            startLifetime = duration,
+            startColor = Color.white,
+            rotation = UnityEngine.Random.Range(-0.04f, 0.04f)
+        };
+        particles.Emit(emit, 1);
+        return particles;
     }
 
     private void CreateGroundShockwave(Vector3 center, Material material)
@@ -339,7 +464,8 @@ public sealed class StarRiftAbility : MonoBehaviour
         StartCoroutine(AnimateShockwave(ringObject.transform, ring, impactDuration));
     }
 
-    private IEnumerator AnimateImpact(GameObject effect, LineRenderer star, Light glow, float duration)
+    private IEnumerator AnimateImpact(GameObject effect, LineRenderer star, Light glow,
+        ParticleSystem frameAnimation, Material frameMaterial, Material starMaterial, float duration)
     {
         float elapsed = 0f;
         while (elapsed < duration && effect != null)
@@ -358,6 +484,9 @@ public sealed class StarRiftAbility : MonoBehaviour
             yield return null;
         }
         if (effect != null) Destroy(effect);
+        if (frameAnimation != null) Destroy(frameAnimation.gameObject);
+        if (frameMaterial != null) Destroy(frameMaterial);
+        if (starMaterial != null) Destroy(starMaterial);
     }
 
     private IEnumerator AnimateShockwave(Transform ringTransform, LineRenderer ring, float duration)
