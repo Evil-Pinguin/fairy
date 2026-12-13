@@ -11,6 +11,7 @@ public sealed class CombatFeedback : MonoBehaviour
     private const float HitFlashDuration = 0.24f;
     // The shield sheet contains four progressively thinner wear rows; it stays static in time.
     private const int ShieldRingDamageTierCount = 4;
+    private const int ShieldGlassShardAtlasTiles = 4;
     private const float DodgePrismFadeInDuration = 0.14f;
     private const float DodgePrismHoldDuration = 0.18f;
     private const float DodgePrismFadeOutDuration = 0.14f;
@@ -34,6 +35,13 @@ public sealed class CombatFeedback : MonoBehaviour
         new Color(0.80f, 0.24f, 1f, 1f),
         new Color(1f, 0.52f, 0.92f, 1f),
         new Color(0.56f, 0.72f, 1f, 1f)
+    };
+    private static readonly Color[] ShieldGlassShardPalette =
+    {
+        Color.white,
+        new Color(0.82f, 0.94f, 1f, 1f),
+        new Color(1f, 0.88f, 0.97f, 1f),
+        new Color(1f, 0.96f, 0.82f, 1f)
     };
 
     private sealed class RendererTintState
@@ -70,6 +78,9 @@ public sealed class CombatFeedback : MonoBehaviour
     private Vector2[] shieldRingUvs;
     private Material shieldRingMaterial;
     private Texture2D shieldRingAtlas;
+    private GameObject shieldShatterParticleObject;
+    private ParticleSystem shieldShatterParticles;
+    private Material shieldShatterMaterial;
     private Texture2D dodgePrismTexture;
     private int shieldRingCurrentDamageTier = -1;
     private Vector3 shieldVisualCenter;
@@ -99,6 +110,7 @@ public sealed class CombatFeedback : MonoBehaviour
         health = GetComponent<CombatHealth>();
         CacheRenderers();
         CreateParticleEmitter();
+        CreateShieldShatterEmitter();
     }
 
     private void OnEnable()
@@ -533,6 +545,7 @@ public sealed class CombatFeedback : MonoBehaviour
             return;
         }
 
+        bool shieldBroke = remainingIntegrity <= 0.001f;
         shieldVisualIntegrity = remainingIntegrity;
         shieldVisualCapacity = shieldedHealth != null ? shieldedHealth.ShieldCapacity : 0f;
         shieldBreakEndsAt = Time.unscaledTime + 0.72f;
@@ -544,14 +557,21 @@ public sealed class CombatFeedback : MonoBehaviour
         }
         EnsureShieldVisual();
         UpdateShieldCrackLines();
-        EmitImpactBurst(10, false);
+        if (shieldBroke)
+        {
+            EmitShieldGlassShatterBurst();
+        }
+        else
+        {
+            EmitImpactBurst(10, false);
+        }
         if (cameraRig == null)
         {
             cameraRig = FindObjectOfType<ThirdPersonCamera>();
         }
         if (cameraRig != null)
         {
-            cameraRig.AddCameraShake(0.08f, 0.11f);
+            cameraRig.AddCameraShake(shieldBroke ? 0.16f : 0.08f, shieldBroke ? 0.24f : 0.11f);
         }
     }
 
@@ -1166,6 +1186,54 @@ public sealed class CombatFeedback : MonoBehaviour
         impactParticles.Play(false);
     }
 
+    private void EmitShieldGlassShatterBurst()
+    {
+        if (shieldShatterParticles == null)
+        {
+            EmitImpactBurst(28, true, ShieldGlassShardPalette);
+            return;
+        }
+
+        Vector3 center = shieldObject != null
+            ? shieldObject.transform.position
+            : transform.TransformPoint(shieldVisualCenter);
+        const int shardCount = 32;
+        const int glintCount = 14;
+        for (int i = 0; i < shardCount + glintCount; i++)
+        {
+            Vector3 direction = Random.onUnitSphere;
+            Vector3 position = shieldObject != null
+                ? shieldObject.transform.TransformPoint(direction * 0.52f)
+                : center;
+            Vector3 outward = position - center;
+            if (outward.sqrMagnitude < 0.0001f)
+            {
+                outward = direction;
+            }
+            outward.Normalize();
+
+            bool isGlint = i >= shardCount;
+            float speed = Random.Range(isGlint ? 1.2f : 2.2f, isGlint ? 3.2f : 5.1f);
+            ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
+            {
+                position = position,
+                velocity = outward * speed + Vector3.up * Random.Range(0.25f, 1.35f)
+                    + Random.insideUnitSphere * 0.45f,
+                startSize = isGlint
+                    ? Random.Range(0.025f, 0.065f)
+                    : Random.Range(0.075f, 0.18f),
+                startLifetime = isGlint
+                    ? Random.Range(0.35f, 0.85f)
+                    : Random.Range(0.72f, 1.45f),
+                startColor = ShieldGlassShardPalette[Random.Range(0, ShieldGlassShardPalette.Length)],
+                rotation = Random.Range(0f, Mathf.PI * 2f)
+            };
+            shieldShatterParticles.Emit(emit, 1);
+        }
+
+        shieldShatterParticles.Play(false);
+    }
+
     private void EmitDeathBurst()
     {
         if (impactParticles == null)
@@ -1243,6 +1311,135 @@ public sealed class CombatFeedback : MonoBehaviour
         }
 
         return bounds;
+    }
+
+    private void CreateShieldShatterEmitter()
+    {
+        Texture2D atlas = Resources.Load<Texture2D>("Combat/Shield_Glass_Shard_Sheet");
+        if (atlas == null)
+        {
+            Debug.LogWarning("[Combat Feedback] Missing Resources/Combat/Shield_Glass_Shard_Sheet.png; shield breaks will use the fallback burst.", this);
+            return;
+        }
+
+        shieldShatterParticleObject = new GameObject("Shield Glass Shatter Particles");
+        shieldShatterParticleObject.transform.SetParent(transform, false);
+        shieldShatterParticles = shieldShatterParticleObject.AddComponent<ParticleSystem>();
+
+        ParticleSystem.MainModule main = shieldShatterParticles.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+        main.maxParticles = 72;
+        main.startLifetime = 1.1f;
+        main.startSpeed = 0f;
+        main.startSize = 0.14f;
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.gravityModifier = 0.9f;
+        main.startColor = Color.white;
+
+        ParticleSystem.EmissionModule emission = shieldShatterParticles.emission;
+        emission.enabled = false;
+
+        ParticleSystem.ColorOverLifetimeModule colorOverLifetime = shieldShatterParticles.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        Gradient colorGradient = new Gradient();
+        colorGradient.SetKeys(
+            new[]
+            {
+                new GradientColorKey(Color.white, 0f),
+                new GradientColorKey(Color.white, 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(1f, 0f),
+                new GradientAlphaKey(0.92f, 0.16f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(colorGradient);
+
+        ParticleSystem.SizeOverLifetimeModule sizeOverLifetime = shieldShatterParticles.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.58f),
+            new Keyframe(0.14f, 1f),
+            new Keyframe(0.72f, 0.82f),
+            new Keyframe(1f, 0.12f)));
+
+        ParticleSystem.RotationOverLifetimeModule rotationOverLifetime = shieldShatterParticles.rotationOverLifetime;
+        rotationOverLifetime.enabled = true;
+        rotationOverLifetime.z = new ParticleSystem.MinMaxCurve(-8f, 8f);
+
+        // Each atlas cell is one shard variant; keep the random birth frame while the particle tumbles.
+        ParticleSystem.TextureSheetAnimationModule textureSheet = shieldShatterParticles.textureSheetAnimation;
+        textureSheet.enabled = true;
+        textureSheet.mode = ParticleSystemAnimationMode.Grid;
+        textureSheet.numTilesX = ShieldGlassShardAtlasTiles;
+        textureSheet.numTilesY = ShieldGlassShardAtlasTiles;
+        textureSheet.animation = ParticleSystemAnimationType.WholeSheet;
+        textureSheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 0.9375f);
+        textureSheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
+        textureSheet.cycleCount = 1;
+
+        ParticleSystemRenderer particleRenderer = shieldShatterParticleObject.GetComponent<ParticleSystemRenderer>();
+        if (particleRenderer != null)
+        {
+            particleRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+            particleRenderer.alignment = ParticleSystemRenderSpace.View;
+            particleRenderer.sortMode = ParticleSystemSortMode.Distance;
+            particleRenderer.sortingFudge = 0.2f;
+            particleRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            particleRenderer.receiveShadows = false;
+        }
+
+        Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (particleShader == null) particleShader = Shader.Find("Particles/Standard Unlit");
+        if (particleShader == null) particleShader = Shader.Find("Sprites/Default");
+        if (particleShader == null) particleShader = Shader.Find("Unlit/Transparent");
+        if (particleShader == null)
+        {
+            Debug.LogWarning("[Combat Feedback] No transparent shader is available for shield glass shards.", this);
+            Destroy(shieldShatterParticleObject);
+            shieldShatterParticleObject = null;
+            shieldShatterParticles = null;
+            return;
+        }
+
+        shieldShatterMaterial = new Material(particleShader)
+        {
+            name = "Shield Glass Shards - Refractive Atlas",
+            mainTexture = atlas,
+            color = Color.white
+        };
+        if (shieldShatterMaterial.HasProperty("_MainTex"))
+            shieldShatterMaterial.SetTexture("_MainTex", atlas);
+        if (shieldShatterMaterial.HasProperty("_BaseMap"))
+            shieldShatterMaterial.SetTexture("_BaseMap", atlas);
+        if (shieldShatterMaterial.HasProperty("_Color"))
+            shieldShatterMaterial.SetColor("_Color", Color.white);
+        if (shieldShatterMaterial.HasProperty("_BaseColor"))
+            shieldShatterMaterial.SetColor("_BaseColor", Color.white);
+        if (shieldShatterMaterial.HasProperty("_Surface"))
+            shieldShatterMaterial.SetFloat("_Surface", 1f);
+        if (shieldShatterMaterial.HasProperty("_Blend"))
+            shieldShatterMaterial.SetFloat("_Blend", 0f);
+        if (shieldShatterMaterial.HasProperty("_ZWrite"))
+            shieldShatterMaterial.SetFloat("_ZWrite", 0f);
+        if (shieldShatterMaterial.HasProperty("_SrcBlend"))
+            shieldShatterMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (shieldShatterMaterial.HasProperty("_DstBlend"))
+            shieldShatterMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        shieldShatterMaterial.SetOverrideTag("RenderType", "Transparent");
+        shieldShatterMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        shieldShatterMaterial.EnableKeyword("_ALPHABLEND_ON");
+        shieldShatterMaterial.renderQueue = (int)RenderQueue.Transparent;
+        ConfigureTransparentMaterial(shieldShatterMaterial);
+        if (particleRenderer != null)
+        {
+            particleRenderer.sharedMaterial = shieldShatterMaterial;
+        }
     }
 
     private void CreateParticleEmitter()
@@ -1349,6 +1546,10 @@ public sealed class CombatFeedback : MonoBehaviour
     private void OnDisable()
     {
         ClearDodgePrismFlashes();
+        if (shieldShatterParticles != null)
+        {
+            shieldShatterParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
         if (health != null)
         {
             health.Damaged -= HandleDamaged;
@@ -1364,6 +1565,14 @@ public sealed class CombatFeedback : MonoBehaviour
     {
         ClearDodgePrismFlashes();
         RestoreTimeScale();
+        if (shieldShatterParticleObject != null)
+        {
+            Destroy(shieldShatterParticleObject);
+        }
+        if (shieldShatterMaterial != null)
+        {
+            Destroy(shieldShatterMaterial);
+        }
         if (particleObject != null)
         {
             Destroy(particleObject);
