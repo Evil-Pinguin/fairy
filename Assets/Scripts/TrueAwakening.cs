@@ -313,18 +313,25 @@ public sealed class TrueAwakening : MonoBehaviour
         var main = system.main;
         main.loop = true;
         main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.8f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 1.4f);
+        main.startSpeed = 0f;
         main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.2f);
         main.startColor = new ParticleSystem.MinMaxGradient(Ice, new Color(0.72f, 0.55f, 1f, 1f));
         main.maxParticles = 260;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         var emission = system.emission;
         emission.rateOverTime = 0f;
+        // A spherical emitter and signed XYZ drift keep the star field from streaming upward only.
         var shape = system.shape;
-        shape.enabled = false;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.62f;
+        shape.radiusThickness = 0.9f;
         var velocity = system.velocityOverLifetime;
         velocity.enabled = true;
-        velocity.y = new ParticleSystem.MinMaxCurve(0.2f, 0.75f);
+        velocity.space = ParticleSystemSimulationSpace.World;
+        velocity.x = new ParticleSystem.MinMaxCurve(-0.24f, 0.24f);
+        velocity.y = new ParticleSystem.MinMaxCurve(-0.24f, 0.24f);
+        velocity.z = new ParticleSystem.MinMaxCurve(-0.24f, 0.24f);
         Gradient particleFade = new Gradient();
         particleFade.SetKeys(
             new[]

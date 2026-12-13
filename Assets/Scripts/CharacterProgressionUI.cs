@@ -9,14 +9,48 @@ public sealed class CharacterProgressionUI : MonoBehaviour
     private static readonly Color Pale = new Color(0.84f, 0.89f, 1f, 1f);
     private static readonly Color Muted = new Color(0.55f, 0.64f, 0.79f, 1f);
     private static readonly Color Card = new Color(0.055f, 0.085f, 0.15f, 0.96f);
-    private static readonly string[] Tabs = { "ОБЗОР", "АТРИБУТЫ", "НАВЫКИ", "ТАЛАНТЫ" };
+    private const int GachaTabIndex = 4;
+    private const int InitialBetaTokens = 1600;
+    private const int SinglePullCost = 160;
+    private const int TenPullCost = 1600;
+    private const string GachaTokensSaveKey = "FAYA.Gacha.Beta.Tokens.v1";
+    private static readonly string[] Tabs = { "ОБЗОР", "АТРИБУТЫ", "НАВЫКИ", "ТАЛАНТЫ", "ПРИЗЫВ" };
+
+    private sealed class BetaCharacter
+    {
+        public readonly string Id;
+        public readonly string Name;
+        public readonly int Rarity;
+        public readonly Color Accent;
+
+        public BetaCharacter(string id, string name, int rarity, Color accent)
+        {
+            Id = id;
+            Name = name;
+            Rarity = rarity;
+            Accent = accent;
+        }
+    }
+
+    private static readonly BetaCharacter[] BetaRoster =
+    {
+        new BetaCharacter("faya-awakening", "Фая — Истинное воплощение", 5, new Color(1f, 0.78f, 0.42f, 1f)),
+        new BetaCharacter("anna-comet", "Анна — Сердце кометы", 5, new Color(1f, 0.52f, 0.78f, 1f)),
+        new BetaCharacter("dark-faya-eclipse", "Тёмная Фая — Затмение", 4, new Color(0.74f, 0.55f, 1f, 1f)),
+        new BetaCharacter("miss-galaxy-comet", "Мисс Галактика — Комета", 4, new Color(0.47f, 0.82f, 1f, 1f)),
+        new BetaCharacter("star-wisp", "Звёздный дух", 3, new Color(0.66f, 0.82f, 1f, 1f)),
+        new BetaCharacter("moon-moth", "Лунный мотылёк", 3, new Color(0.74f, 0.77f, 0.92f, 1f))
+    };
 
     private Player player;
     private ThirdPersonCamera cameraController;
     private RectTransform hudRoot;
     private CanvasGroup buttonGroup;
+    private CanvasGroup gachaButtonGroup;
     private GameObject menuRoot;
     private RectTransform contentRoot;
+    private Text screenTitle;
+    private string lastGachaResult = "Пробный призыв ждёт тебя. Результат попадёт в бета-коллекцию.";
     private Text[] tabLabels;
     private Image[] tabImages;
     private int activeTab;
@@ -49,17 +83,38 @@ public sealed class CharacterProgressionUI : MonoBehaviour
         buttonOutline.effectDistance = new Vector2(1f, -1f);
         buttonGroup = openButton.gameObject.AddComponent<CanvasGroup>();
 
+        RectTransform gachaButton = MakeButton("Star Gacha HUD Button", hudRoot,
+            new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-238f, -34f), new Vector2(120f, 50f), "✦  ГАЧА", OpenGacha);
+        gachaButton.GetComponent<Image>().color = new Color(0.15f, 0.095f, 0.24f, 0.96f);
+        Text gachaButtonLabel = gachaButton.GetComponentInChildren<Text>();
+        gachaButtonLabel.fontSize = 13;
+        gachaButtonLabel.color = Gold;
+        Outline gachaOutline = gachaButton.gameObject.AddComponent<Outline>();
+        gachaOutline.effectColor = new Color(0.88f, 0.68f, 1f, 0.62f);
+        gachaOutline.effectDistance = new Vector2(1f, -1f);
+        gachaButtonGroup = gachaButton.gameObject.AddComponent<CanvasGroup>();
+
         BuildMenu(parent);
         menuRoot.SetActive(false);
     }
 
     public void SetHudVisible(bool visible)
     {
-        if (buttonGroup == null) return;
+        if (buttonGroup == null && gachaButtonGroup == null) return;
         if (!visible && menuOpen) SetMenuOpen(false);
-        buttonGroup.alpha = visible ? 1f : 0f;
-        buttonGroup.interactable = visible && !menuOpen;
-        buttonGroup.blocksRaycasts = visible && !menuOpen;
+        if (buttonGroup != null)
+        {
+            buttonGroup.alpha = visible ? 1f : 0f;
+            buttonGroup.interactable = visible && !menuOpen;
+            buttonGroup.blocksRaycasts = visible && !menuOpen;
+        }
+        if (gachaButtonGroup != null)
+        {
+            gachaButtonGroup.alpha = visible ? 1f : 0f;
+            gachaButtonGroup.interactable = visible && !menuOpen;
+            gachaButtonGroup.blocksRaycasts = visible && !menuOpen;
+        }
     }
 
     private void BuildMenu(Transform parent)
@@ -83,7 +138,7 @@ public sealed class CharacterProgressionUI : MonoBehaviour
 
         Label("Brand", frame, new Vector2(0.035f, 0.91f), new Vector2(0.7f, 0.97f),
             "F A Y A     /     ПУТЬ ПРОБУЖДЕНИЯ", 11, Gold, TextAnchor.MiddleLeft);
-        Label("Screen Title", frame, new Vector2(0.035f, 0.84f), new Vector2(0.72f, 0.92f),
+        screenTitle = Label("Screen Title", frame, new Vector2(0.035f, 0.84f), new Vector2(0.72f, 0.92f),
             "Развитие персонажа", 30, Pale, TextAnchor.MiddleLeft);
         MakeButton("Close", frame, new Vector2(0.94f, 0.91f), new Vector2(0.94f, 0.91f),
             new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(48f, 44f), "✕", Close);
@@ -119,9 +174,11 @@ public sealed class CharacterProgressionUI : MonoBehaviour
         for (int i = 0; i < Tabs.Length; i++)
         {
             int index = i;
-            float left = i * 0.25f;
+            float tabWidth = 1f / Tabs.Length;
+            float left = i * tabWidth;
+            float rightEdge = (i + 1) * tabWidth;
             RectTransform tab = MakeButton("Tab " + Tabs[i], right,
-                new Vector2(left, 0.91f), new Vector2(left + 0.235f, 1f),
+                new Vector2(left + 0.004f, 0.91f), new Vector2(rightEdge - 0.004f, 1f),
                 new Vector2(0f, 1f), Vector2.zero, Vector2.zero, Tabs[i],
                 delegate { SelectTab(index); });
             tabImages[i] = tab.GetComponent<Image>();
@@ -142,6 +199,10 @@ public sealed class CharacterProgressionUI : MonoBehaviour
     private void SelectTab(int index)
     {
         activeTab = Mathf.Clamp(index, 0, Tabs.Length - 1);
+        if (screenTitle != null)
+        {
+            screenTitle.text = activeTab == GachaTabIndex ? "Звёздный призыв" : "Развитие персонажа";
+        }
         for (int i = 0; i < tabLabels.Length; i++)
         {
             bool selected = i == activeTab;
@@ -160,6 +221,7 @@ public sealed class CharacterProgressionUI : MonoBehaviour
             case 1: DrawAttributes(); break;
             case 2: DrawAbilities(); break;
             case 3: DrawTalents(); break;
+            case GachaTabIndex: DrawGacha(); break;
         }
     }
 
@@ -252,6 +314,178 @@ public sealed class CharacterProgressionUI : MonoBehaviour
         }
     }
 
+    private void DrawGacha()
+    {
+        SectionHeading("Коллекционный призыв", "БЕТА • карточки сохраняются локально; игровой состав пока не меняется.");
+
+        RectTransform banner = Panel("Gacha Banner", contentRoot,
+            new Vector2(0.035f, 0.60f), new Vector2(0.965f, 0.74f),
+            new Color(0.075f, 0.065f, 0.16f, 0.98f));
+        Outline bannerOutline = banner.gameObject.AddComponent<Outline>();
+        bannerOutline.effectColor = new Color(0.69f, 0.49f, 1f, 0.52f);
+        bannerOutline.effectDistance = new Vector2(1f, -1f);
+        Panel("Banner Icon Halo", banner, new Vector2(0.025f, 0.12f), new Vector2(0.16f, 0.88f),
+            new Color(0.26f, 0.18f, 0.39f, 0.94f));
+        Label("Banner Star", banner, new Vector2(0.025f, 0.12f), new Vector2(0.16f, 0.88f),
+            "✦", 42, Gold, TextAnchor.MiddleCenter);
+        Label("Banner Title", banner, new Vector2(0.19f, 0.56f), new Vector2(0.74f, 0.90f),
+            "БАННЕР БЕТЫ  •  ИСТИННОЕ ПРОБУЖДЕНИЕ", 12, Gold, TextAnchor.MiddleLeft);
+        Label("Banner Description", banner, new Vector2(0.19f, 0.12f), new Vector2(0.75f, 0.58f),
+            "Фая, Анна и герои звёздной истории.\n5★ 3%   •   4★ 12%   •   3★ 85%   •   x10 гарантирует 4★+",
+            10, Muted, TextAnchor.MiddleLeft);
+        int tokens = GetBetaTokens();
+        Label("Beta Token Balance", banner, new Vector2(0.77f, 0.48f), new Vector2(0.97f, 0.88f),
+            tokens + "  ✧", 19, Gold, TextAnchor.MiddleRight);
+        Label("Beta Token Caption", banner, new Vector2(0.77f, 0.18f), new Vector2(0.97f, 0.50f),
+            "БЕТА-ЖЕТОНЫ", 9, Muted, TextAnchor.MiddleRight);
+
+        RectTransform singlePull = MakeButton("Gacha Single Pull", contentRoot,
+            new Vector2(0.035f, 0.405f), new Vector2(0.485f, 0.505f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero,
+            "ПРИЗЫВ ×1   •   " + SinglePullCost + " ✧", delegate { PullCharacters(1); });
+        singlePull.GetComponent<Image>().color = new Color(0.19f, 0.15f, 0.25f, 0.98f);
+        singlePull.GetComponentInChildren<Text>().fontSize = 13;
+        singlePull.GetComponentInChildren<Text>().color = Pale;
+
+        RectTransform tenPull = MakeButton("Gacha Ten Pull", contentRoot,
+            new Vector2(0.515f, 0.405f), new Vector2(0.965f, 0.505f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero,
+            "ПРИЗЫВ ×10   •   " + TenPullCost + " ✧", delegate { PullCharacters(10); });
+        tenPull.GetComponent<Image>().color = new Color(0.31f, 0.20f, 0.12f, 0.98f);
+        tenPull.GetComponentInChildren<Text>().fontSize = 13;
+        tenPull.GetComponentInChildren<Text>().color = Gold;
+
+        RectTransform testTokens = MakeButton("Gacha Beta Token Grant", contentRoot,
+            new Vector2(0.33f, 0.335f), new Vector2(0.67f, 0.39f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero,
+            "+1600 ТЕСТОВЫХ ЖЕТОНОВ", GrantBetaTokens);
+        testTokens.GetComponent<Image>().color = new Color(0.055f, 0.12f, 0.16f, 0.92f);
+        testTokens.GetComponentInChildren<Text>().fontSize = 10;
+        testTokens.GetComponentInChildren<Text>().color = new Color(0.62f, 0.91f, 0.90f, 1f);
+
+        RectTransform result = Panel("Gacha Result", contentRoot,
+            new Vector2(0.035f, 0.205f), new Vector2(0.965f, 0.32f), Card);
+        Label("Gacha Result Text", result, new Vector2(0.025f, 0.08f), new Vector2(0.975f, 0.92f),
+            lastGachaResult, 10, Pale, TextAnchor.MiddleLeft);
+
+        int ownedCharacterCount = 0;
+        for (int i = 0; i < BetaRoster.Length; i++)
+        {
+            if (GetOwnedCount(BetaRoster[i]) > 0) ownedCharacterCount++;
+        }
+        Label("Gacha Collection Header", contentRoot, new Vector2(0.035f, 0.158f), new Vector2(0.965f, 0.205f),
+            "БЕТА-КОЛЛЕКЦИЯ   •   " + ownedCharacterCount + "/" + BetaRoster.Length + " ГЕРОЕВ",
+            9, Gold, TextAnchor.MiddleLeft);
+
+        const float gridLeft = 0.035f;
+        const float gridRight = 0.965f;
+        const float gap = 0.014f;
+        float cellWidth = (gridRight - gridLeft - gap * 2f) / 3f;
+        for (int i = 0; i < BetaRoster.Length; i++)
+        {
+            int column = i % 3;
+            int row = i / 3;
+            float x0 = gridLeft + column * (cellWidth + gap);
+            float x1 = x0 + cellWidth;
+            float y0 = row == 0 ? 0.078f : 0.006f;
+            float y1 = row == 0 ? 0.151f : 0.076f;
+            BetaCharacter character = BetaRoster[i];
+            int owned = GetOwnedCount(character);
+            RectTransform card = Panel("Collection " + character.Id, contentRoot,
+                new Vector2(x0, y0), new Vector2(x1, y1),
+                new Color(0.055f, 0.075f, 0.13f, 0.96f));
+            Outline cardOutline = card.gameObject.AddComponent<Outline>();
+            Color rarityColor = character.Accent;
+            cardOutline.effectColor = new Color(rarityColor.r, rarityColor.g, rarityColor.b, owned > 0 ? 0.62f : 0.20f);
+            cardOutline.effectDistance = new Vector2(1f, -1f);
+            Label("Collection Sigil", card, new Vector2(0.02f, 0.06f), new Vector2(0.19f, 0.94f),
+                "✧", 19, rarityColor, TextAnchor.MiddleCenter);
+            Label("Collection Character", card, new Vector2(0.21f, 0.43f), new Vector2(0.97f, 0.92f),
+                character.Name, 9, owned > 0 ? Pale : Muted, TextAnchor.MiddleLeft);
+            Label("Collection Rarity", card, new Vector2(0.21f, 0.04f), new Vector2(0.97f, 0.48f),
+                new string('★', character.Rarity) + (owned > 0 ? "   •   ×" + owned : "   •   НЕ ПОЛУЧЕНА"),
+                8, owned > 0 ? rarityColor : Muted, TextAnchor.MiddleLeft);
+        }
+    }
+
+    private int GetBetaTokens()
+    {
+        if (!PlayerPrefs.HasKey(GachaTokensSaveKey))
+        {
+            PlayerPrefs.SetInt(GachaTokensSaveKey, InitialBetaTokens);
+            PlayerPrefs.Save();
+        }
+        return Mathf.Max(0, PlayerPrefs.GetInt(GachaTokensSaveKey, InitialBetaTokens));
+    }
+
+    private int GetOwnedCount(BetaCharacter character)
+    {
+        return PlayerPrefs.GetInt("FAYA.Gacha.Beta.Owned." + character.Id, 0);
+    }
+
+    private void GrantBetaTokens()
+    {
+        PlayerPrefs.SetInt(GachaTokensSaveKey, GetBetaTokens() + InitialBetaTokens);
+        PlayerPrefs.Save();
+        lastGachaResult = "Добавлено 1600 тестовых жетонов. Это бета-валюта, покупок за реальные деньги нет.";
+        SelectTab(GachaTabIndex);
+    }
+
+    private void PullCharacters(int count)
+    {
+        int cost = count == 10 ? TenPullCost : SinglePullCost;
+        int balance = GetBetaTokens();
+        if (balance < cost)
+        {
+            lastGachaResult = "Не хватает жетонов. Пополни тестовый запас кнопкой ниже — валюта бесплатная.";
+            SelectTab(GachaTabIndex);
+            return;
+        }
+
+        PlayerPrefs.SetInt(GachaTokensSaveKey, balance - cost);
+        string[] resultNames = new string[count];
+        int lastOwnedCount = 0;
+        bool hasFourStarOrHigher = false;
+        for (int i = 0; i < count; i++)
+        {
+            bool guaranteeRare = count == 10 && i == count - 1 && !hasFourStarOrHigher;
+            BetaCharacter character = RollBetaCharacter(guaranteeRare);
+            if (character.Rarity >= 4) hasFourStarOrHigher = true;
+
+            int owned = GetOwnedCount(character);
+            lastOwnedCount = owned + 1;
+            PlayerPrefs.SetInt("FAYA.Gacha.Beta.Owned." + character.Id, lastOwnedCount);
+            resultNames[i] = (owned == 0 ? "НОВОЕ: " : "Дубликат: ") + character.Name +
+                " (" + new string('★', character.Rarity) + ")";
+        }
+        PlayerPrefs.Save();
+
+        lastGachaResult = count == 1
+            ? resultNames[0] + "  •  в коллекции: ×" + lastOwnedCount
+            : "Призыв ×10: " + string.Join("  •  ", resultNames);
+        SelectTab(GachaTabIndex);
+    }
+
+    private static BetaCharacter RollBetaCharacter(bool guaranteeFourStarOrHigher)
+    {
+        float rarityRoll = UnityEngine.Random.value;
+        int rarity = rarityRoll < 0.03f ? 5 : (rarityRoll < 0.15f ? 4 : 3);
+        if (guaranteeFourStarOrHigher && rarity < 4) rarity = 4;
+
+        int eligibleCount = 0;
+        for (int i = 0; i < BetaRoster.Length; i++)
+        {
+            if (BetaRoster[i].Rarity == rarity) eligibleCount++;
+        }
+        int selected = UnityEngine.Random.Range(0, Mathf.Max(1, eligibleCount));
+        for (int i = 0; i < BetaRoster.Length; i++)
+        {
+            if (BetaRoster[i].Rarity != rarity) continue;
+            if (selected-- == 0) return BetaRoster[i];
+        }
+        return BetaRoster[0];
+    }
+
     private void SectionHeading(string title, string subtitle)
     {
         Label("Section Title", contentRoot, new Vector2(0.035f, 0.84f), new Vector2(0.96f, 0.96f),
@@ -317,6 +551,13 @@ public sealed class CharacterProgressionUI : MonoBehaviour
     }
 
     private void Open() { SetMenuOpen(true); }
+
+    private void OpenGacha()
+    {
+        activeTab = GachaTabIndex;
+        SetMenuOpen(true);
+    }
+
     private void Close() { SetMenuOpen(false); }
 
     private void SetMenuOpen(bool open)
@@ -328,6 +569,11 @@ public sealed class CharacterProgressionUI : MonoBehaviour
         {
             buttonGroup.interactable = !open;
             buttonGroup.blocksRaycasts = !open;
+        }
+        if (gachaButtonGroup != null)
+        {
+            gachaButtonGroup.interactable = !open;
+            gachaButtonGroup.blocksRaycasts = !open;
         }
 
         if (open)
