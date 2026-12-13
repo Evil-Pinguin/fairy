@@ -9,10 +9,12 @@ using UnityEngine.Rendering;
 public sealed class CombatFeedback : MonoBehaviour
 {
     private const float HitFlashDuration = 0.24f;
-    // The sheet has 16 rotating frames and four progressively thinner wear rows.
-    private const int ShieldRingFrameCount = 16;
+    // The shield sheet contains four progressively thinner wear rows; it stays static in time.
     private const int ShieldRingDamageTierCount = 4;
-    private const float ShieldRingFramesPerSecond = 16f;
+    private const float DodgePrismFadeInDuration = 0.14f;
+    private const float DodgePrismHoldDuration = 0.18f;
+    private const float DodgePrismFadeOutDuration = 0.14f;
+    private const float DodgePrismPeakAlpha = 0.78f;
     private const float DeathSlowMotionScale = 0.22f;
     private const float DeathSlowMotionDuration = 1.05f;
     private static readonly Color[] ChargeParticlePalette =
@@ -44,7 +46,16 @@ public sealed class CombatFeedback : MonoBehaviour
         public Color[] BaseEmissionColors;
     }
 
+    private sealed class DodgePrismFlash
+    {
+        public GameObject Visual;
+        public Material Material;
+        public Vector3 BaseScale;
+        public float StartedAt;
+    }
+
     private readonly List<RendererTintState> rendererStates = new List<RendererTintState>();
+    private readonly List<DodgePrismFlash> dodgePrismFlashes = new List<DodgePrismFlash>();
     private readonly List<Renderer> bodyRenderers = new List<Renderer>();
     private readonly List<LineRenderer> shieldCrackLines = new List<LineRenderer>();
     private MaterialPropertyBlock propertyBlock;
@@ -59,7 +70,7 @@ public sealed class CombatFeedback : MonoBehaviour
     private Vector2[] shieldRingUvs;
     private Material shieldRingMaterial;
     private Texture2D shieldRingAtlas;
-    private int shieldRingCurrentFrame = -1;
+    private Texture2D dodgePrismTexture;
     private int shieldRingCurrentDamageTier = -1;
     private Vector3 shieldVisualCenter;
     private float shieldVisualRadius;
@@ -129,6 +140,7 @@ public sealed class CombatFeedback : MonoBehaviour
             ApplyTint(warningStrength, warningGlowColor);
         }
 
+        UpdateDodgePrismFlashes();
         UpdateShieldVisual();
     }
 
@@ -167,6 +179,134 @@ public sealed class CombatFeedback : MonoBehaviour
         {
             cameraRig.AddCameraShake(shakeMagnitude, shakeDuration);
         }
+    }
+
+    public void PlayDodgePrism(Vector3 dodgeDirection)
+    {
+        if (!isActiveAndEnabled)
+        {
+            return;
+        }
+
+        if (dodgePrismTexture == null)
+        {
+            dodgePrismTexture = Resources.Load<Texture2D>("Combat/Dodge_Prism_Flash");
+        }
+        if (dodgePrismTexture == null)
+        {
+            Debug.LogWarning("[Combat Feedback] Missing Resources/Combat/Dodge_Prism_Flash.png; skipping the dodge prism effect.", this);
+            return;
+        }
+
+        Shader prismShader = Shader.Find("Sprites/Default");
+        if (prismShader == null)
+        {
+            prismShader = Shader.Find("Particles/Standard Unlit");
+        }
+        if (prismShader == null)
+        {
+            prismShader = Shader.Find("Unlit/Transparent");
+        }
+        if (prismShader == null)
+        {
+            Debug.LogWarning("[Combat Feedback] No transparent shader is available for the dodge prism effect.", this);
+            return;
+        }
+
+        Vector3 direction = Vector3.ProjectOnPlane(dodgeDirection, Vector3.up);
+        if (direction.sqrMagnitude < 0.001f)
+        {
+            direction = transform.forward;
+        }
+        direction.Normalize();
+
+        Bounds bodyBounds = GetBodyBounds();
+        Camera viewCamera = Camera.main;
+        Vector3 effectPosition = bodyBounds.center - direction * 0.42f;
+        Quaternion effectRotation = Quaternion.LookRotation(-transform.forward, Vector3.up);
+        if (viewCamera != null)
+        {
+            Vector3 cameraForward = viewCamera.transform.forward;
+            float depthBehindCharacter = Vector3.Dot(effectPosition - bodyBounds.center, cameraForward);
+            if (depthBehindCharacter < 0.36f)
+            {
+                effectPosition += cameraForward * (0.36f - depthBehindCharacter);
+            }
+            effectRotation = Quaternion.LookRotation(-cameraForward, viewCamera.transform.up);
+        }
+
+        GameObject effectObject = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        effectObject.name = "Q Dodge - Prism Afterimage";
+        effectObject.layer = gameObject.layer;
+        effectObject.transform.position = effectPosition;
+        effectObject.transform.rotation = effectRotation;
+
+        Collider effectCollider = effectObject.GetComponent<Collider>();
+        if (effectCollider != null)
+        {
+            effectCollider.enabled = false;
+        }
+
+        float effectHeight = Mathf.Max(1.8f, bodyBounds.size.y * 1.14f);
+        float aspect = dodgePrismTexture.width / (float)Mathf.Max(1, dodgePrismTexture.height);
+        Vector3 baseScale = new Vector3(effectHeight * aspect, effectHeight, 1f);
+        effectObject.transform.localScale = baseScale * 0.97f;
+
+        MeshRenderer effectRenderer = effectObject.GetComponent<MeshRenderer>();
+        if (effectRenderer == null)
+        {
+            Destroy(effectObject);
+            return;
+        }
+
+        Material effectMaterial = new Material(prismShader)
+        {
+            name = "Q Dodge - Prism Afterimage Material",
+            mainTexture = dodgePrismTexture,
+            color = new Color(1f, 1f, 1f, 0f),
+            renderQueue = (int)RenderQueue.Transparent
+        };
+        if (effectMaterial.HasProperty("_MainTex"))
+        {
+            effectMaterial.SetTexture("_MainTex", dodgePrismTexture);
+        }
+        if (effectMaterial.HasProperty("_BaseMap"))
+        {
+            effectMaterial.SetTexture("_BaseMap", dodgePrismTexture);
+        }
+        if (effectMaterial.HasProperty("_BaseColor"))
+        {
+            effectMaterial.SetColor("_BaseColor", new Color(1f, 1f, 1f, 0f));
+        }
+        if (effectMaterial.HasProperty("_Surface"))
+        {
+            effectMaterial.SetFloat("_Surface", 1f);
+        }
+        if (effectMaterial.HasProperty("_ZWrite"))
+        {
+            effectMaterial.SetFloat("_ZWrite", 0f);
+        }
+        if (effectMaterial.HasProperty("_Cull"))
+        {
+            effectMaterial.SetFloat("_Cull", 0f);
+        }
+        effectMaterial.SetOverrideTag("RenderType", "Transparent");
+        if (effectMaterial.HasProperty("_Mode"))
+        {
+            ConfigureTransparentMaterial(effectMaterial);
+        }
+        effectMaterial.renderQueue = (int)RenderQueue.Transparent;
+        effectRenderer.sharedMaterial = effectMaterial;
+        effectRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        effectRenderer.receiveShadows = false;
+
+        dodgePrismFlashes.Add(new DodgePrismFlash
+        {
+            Visual = effectObject,
+            Material = effectMaterial,
+            BaseScale = baseScale,
+            StartedAt = Time.unscaledTime
+        });
     }
 
     public void PlayChargeStage(int stage)
@@ -633,7 +773,7 @@ public sealed class CombatFeedback : MonoBehaviour
         shieldRingObject.SetActive(false);
     }
 
-    private void UpdateShieldRingFrame(int frame, int damageTier)
+    private void UpdateShieldRingWearTier(int damageTier)
     {
         if (shieldRingMesh == null || shieldRingBaseUvs == null || shieldRingUvs == null
             || shieldRingBaseUvs.Length != shieldRingUvs.Length)
@@ -641,26 +781,23 @@ public sealed class CombatFeedback : MonoBehaviour
             return;
         }
 
-        frame = Mathf.Clamp(frame, 0, ShieldRingFrameCount - 1);
         damageTier = Mathf.Clamp(damageTier, 0, ShieldRingDamageTierCount - 1);
-        if (frame == shieldRingCurrentFrame && damageTier == shieldRingCurrentDamageTier)
+        if (damageTier == shieldRingCurrentDamageTier)
         {
             return;
         }
 
-        float frameWidth = 1f / ShieldRingFrameCount;
         float tierHeight = 1f / ShieldRingDamageTierCount;
         int atlasRowFromBottom = ShieldRingDamageTierCount - 1 - damageTier;
         for (int i = 0; i < shieldRingBaseUvs.Length; i++)
         {
             Vector2 baseUv = shieldRingBaseUvs[i];
             shieldRingUvs[i] = new Vector2(
-                (frame + baseUv.x) * frameWidth,
+                baseUv.x,
                 (atlasRowFromBottom + baseUv.y) * tierHeight);
         }
 
         shieldRingMesh.uv = shieldRingUvs;
-        shieldRingCurrentFrame = frame;
         shieldRingCurrentDamageTier = damageTier;
     }
 
@@ -751,6 +888,85 @@ public sealed class CombatFeedback : MonoBehaviour
         }
     }
 
+    private void UpdateDodgePrismFlashes()
+    {
+        if (dodgePrismFlashes.Count == 0)
+        {
+            return;
+        }
+
+        Camera viewCamera = Camera.main;
+        float duration = DodgePrismFadeInDuration + DodgePrismHoldDuration + DodgePrismFadeOutDuration;
+        for (int i = dodgePrismFlashes.Count - 1; i >= 0; i--)
+        {
+            DodgePrismFlash flash = dodgePrismFlashes[i];
+            if (flash.Visual == null || flash.Material == null)
+            {
+                DestroyDodgePrismFlash(flash);
+                dodgePrismFlashes.RemoveAt(i);
+                continue;
+            }
+
+            float elapsed = Time.unscaledTime - flash.StartedAt;
+            if (elapsed >= duration)
+            {
+                DestroyDodgePrismFlash(flash);
+                dodgePrismFlashes.RemoveAt(i);
+                continue;
+            }
+
+            float fadeInProgress = Mathf.Clamp01(elapsed / DodgePrismFadeInDuration);
+            float fadeIn = Mathf.SmoothStep(0f, 1f, fadeInProgress);
+            float fadeOutProgress = Mathf.Clamp01(
+                (elapsed - DodgePrismFadeInDuration - DodgePrismHoldDuration) / DodgePrismFadeOutDuration);
+            float fadeOut = 1f - Mathf.SmoothStep(0f, 1f, fadeOutProgress);
+            float opacity = Mathf.Min(fadeIn, fadeOut);
+            Color tint = new Color(1f, 1f, 1f, DodgePrismPeakAlpha * opacity);
+            flash.Material.color = tint;
+            if (flash.Material.HasProperty("_Color"))
+            {
+                flash.Material.SetColor("_Color", tint);
+            }
+            if (flash.Material.HasProperty("_BaseColor"))
+            {
+                flash.Material.SetColor("_BaseColor", tint);
+            }
+
+            flash.Visual.transform.localScale = flash.BaseScale * Mathf.Lerp(0.97f, 1f, fadeIn);
+            if (viewCamera != null)
+            {
+                flash.Visual.transform.rotation = Quaternion.LookRotation(
+                    -viewCamera.transform.forward,
+                    viewCamera.transform.up);
+            }
+        }
+    }
+
+    private void DestroyDodgePrismFlash(DodgePrismFlash flash)
+    {
+        if (flash == null)
+        {
+            return;
+        }
+        if (flash.Visual != null)
+        {
+            Destroy(flash.Visual);
+        }
+        if (flash.Material != null)
+        {
+            Destroy(flash.Material);
+        }
+    }
+
+    private void ClearDodgePrismFlashes()
+    {
+        for (int i = dodgePrismFlashes.Count - 1; i >= 0; i--)
+        {
+            DestroyDodgePrismFlash(dodgePrismFlashes[i]);
+        }
+        dodgePrismFlashes.Clear();
+    }
+
     private void UpdateShieldVisual()
     {
         bool stillBreaking = shieldVisualIntegrity <= 0f && shieldBreakEndsAt > Time.unscaledTime;
@@ -804,12 +1020,11 @@ public sealed class CombatFeedback : MonoBehaviour
 
         if (shieldRingMaterial != null)
         {
-            int frame = Mathf.FloorToInt(Time.unscaledTime * ShieldRingFramesPerSecond) % ShieldRingFrameCount;
             int damageTier = Mathf.Clamp(
                 Mathf.RoundToInt((1f - integrityRatio) * (ShieldRingDamageTierCount - 1)),
                 0,
                 ShieldRingDamageTierCount - 1);
-            UpdateShieldRingFrame(frame, damageTier);
+            UpdateShieldRingWearTier(damageTier);
 
             float ringAlpha = stillBreaking ? 0.95f * breakFade : Mathf.Lerp(0.62f, 0.95f, integrityRatio);
             shieldRingMaterial.color = new Color(1f, 1f, 1f, ringAlpha);
@@ -1133,6 +1348,7 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private void OnDisable()
     {
+        ClearDodgePrismFlashes();
         if (health != null)
         {
             health.Damaged -= HandleDamaged;
@@ -1146,6 +1362,7 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private void OnDestroy()
     {
+        ClearDodgePrismFlashes();
         RestoreTimeScale();
         if (particleObject != null)
         {

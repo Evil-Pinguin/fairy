@@ -106,8 +106,6 @@ public sealed class Player : MonoBehaviour
     private DialogueManager dialogueManager;
     private BattleDirector battleDirector;
     private DarkFayaEncounter darkFayaEncounter;
-    private TrailRenderer dodgeTrail;
-    private Material dodgeTrailMaterial;
     private ProceduralHeroine heroine;
     private Material runtimeMaterial;
     private Animation walkAnimation;
@@ -158,9 +156,7 @@ public sealed class Player : MonoBehaviour
     private float perfectDodgeWindowEndsAt;
     private float perfectDodgeCounterExpiresAt;
     private float perfectDodgeFeedbackStartedAt = -1f;
-    private float perfectDodgeTrailEmissionEndsAt;
     private bool perfectDodgeTriggeredThisDodge;
-    private bool perfectDodgeTrailActive;
     private CombatTimeEffects.Handle perfectDodgeTimeHandle;
     private float parryWindowEndsAt;
     private float nextParryTime;
@@ -330,11 +326,6 @@ public sealed class Player : MonoBehaviour
         isFairyFormActive = active;
         if (!isFairyFormActive)
         {
-            if (dodgeTrail != null)
-            {
-                dodgeTrail.emitting = false;
-                dodgeTrail.Clear();
-            }
             if (isFlying)
             {
                 isFlying = false;
@@ -429,7 +420,6 @@ public sealed class Player : MonoBehaviour
             isAerialDashing = false;
             isDiveStriking = false;
             parryWindowEndsAt = 0f;
-            UpdatePerfectDodgeTrail();
             return;
         }
 
@@ -455,7 +445,6 @@ public sealed class Player : MonoBehaviour
                 climbingSystem.Tick(input);
             UpdateLocomotionAnimation();
             AnimateVisual();
-            UpdatePerfectDodgeTrail();
             return;
         }
         if (climbingSystem != null && !startedClimbing)
@@ -514,7 +503,6 @@ public sealed class Player : MonoBehaviour
 
         UpdateLocomotionAnimation();
         AnimateVisual();
-        UpdatePerfectDodgeTrail();
         if (controller != null && controller.isGrounded)
         {
             aerialActionUsedSinceGrounded = false;
@@ -718,29 +706,13 @@ public sealed class Player : MonoBehaviour
         }
 
         transform.rotation = Quaternion.LookRotation(dodgeDirection, Vector3.up);
-        if (fairyDodge)
+        if (combatFeedback == null)
         {
-            CreateDodgeTrail();
-            SetDodgeTrailAppearance(false);
-            if (dodgeTrail != null)
-            {
-                dodgeTrail.Clear();
-                dodgeTrail.emitting = true;
-            }
-
-            if (combatFeedback == null)
-            {
-                combatFeedback = GetComponent<CombatFeedback>();
-            }
-            if (combatFeedback != null)
-            {
-                combatFeedback.PlayMagicBurst(14, true);
-            }
+            combatFeedback = GetComponent<CombatFeedback>();
         }
-        else if (dodgeTrail != null)
+        if (combatFeedback != null)
         {
-            dodgeTrail.emitting = false;
-            dodgeTrail.Clear();
+            combatFeedback.PlayDodgePrism(dodgeDirection);
         }
     }
 
@@ -778,10 +750,6 @@ public sealed class Player : MonoBehaviour
     private void EndDodge()
     {
         isDodging = false;
-        if (dodgeTrail != null && !perfectDodgeTrailActive)
-        {
-            dodgeTrail.emitting = false;
-        }
     }
 
     private void HandleDamageAvoided(CombatHealth source, float amount)
@@ -820,57 +788,6 @@ public sealed class Player : MonoBehaviour
         if (fairyMagic != null)
         {
             fairyMagic.PlayPerfectDodgeCue();
-        }
-
-        TriggerPerfectDodgeTrail();
-    }
-
-    private void TriggerPerfectDodgeTrail()
-    {
-        CreateDodgeTrail();
-        if (dodgeTrail == null)
-        {
-            return;
-        }
-
-        SetDodgeTrailAppearance(true);
-        dodgeTrail.Clear();
-        dodgeTrail.emitting = true;
-        perfectDodgeTrailActive = true;
-        perfectDodgeTrailEmissionEndsAt = Time.unscaledTime + 0.24f;
-    }
-
-    private void SetDodgeTrailAppearance(bool perfectDodge)
-    {
-        if (dodgeTrail == null)
-        {
-            return;
-        }
-
-        dodgeTrail.startWidth = perfectDodge ? 0.62f : 0.54f;
-        dodgeTrail.startColor = perfectDodge
-            ? new Color(0.78f, 0.50f, 1f, 0.98f)
-            : new Color(0.24f, 1f, 0.92f, 0.98f);
-        dodgeTrail.endColor = perfectDodge
-            ? new Color(0.46f, 0.16f, 0.92f, 0f)
-            : new Color(0.54f, 0.42f, 1f, 0f);
-        if (dodgeTrailMaterial != null)
-        {
-            dodgeTrailMaterial.color = perfectDodge
-                ? new Color(0.70f, 0.28f, 1f, 0.92f)
-                : new Color(0.32f, 0.92f, 1f, 0.86f);
-        }
-    }
-
-    private void UpdatePerfectDodgeTrail()
-    {
-        if (perfectDodgeTrailActive && Time.unscaledTime >= perfectDodgeTrailEmissionEndsAt)
-        {
-            perfectDodgeTrailActive = false;
-            if (dodgeTrail != null)
-            {
-                dodgeTrail.emitting = false;
-            }
         }
     }
 
@@ -1442,46 +1359,6 @@ public sealed class Player : MonoBehaviour
         return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
     }
 
-    private void CreateDodgeTrail()
-    {
-        if (dodgeTrail != null)
-        {
-            return;
-        }
-
-        GameObject trailObject = new GameObject("Fairy Dodge Magic Trail");
-        trailObject.transform.SetParent(transform, false);
-        trailObject.transform.localPosition = new Vector3(0f, 0.95f, 0f);
-
-        dodgeTrail = trailObject.AddComponent<TrailRenderer>();
-        dodgeTrail.time = 0.44f;
-        dodgeTrail.minVertexDistance = 0.045f;
-        dodgeTrail.startWidth = 0.54f;
-        dodgeTrail.endWidth = 0.015f;
-        dodgeTrail.startColor = new Color(0.24f, 1f, 0.92f, 0.98f);
-        dodgeTrail.endColor = new Color(0.54f, 0.42f, 1f, 0f);
-        dodgeTrail.alignment = LineAlignment.View;
-        dodgeTrail.textureMode = LineTextureMode.Stretch;
-        dodgeTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        dodgeTrail.receiveShadows = false;
-        dodgeTrail.emitting = false;
-
-        Shader trailShader = Shader.Find("Sprites/Default");
-        if (trailShader == null)
-        {
-            trailShader = Shader.Find("Legacy Shaders/Particles/Alpha Blended Premultiply");
-        }
-        if (trailShader != null)
-        {
-            dodgeTrailMaterial = new Material(trailShader)
-            {
-                name = "Fairy Dodge Trail Material",
-                color = new Color(0.32f, 0.92f, 1f, 0.86f)
-            };
-            dodgeTrail.sharedMaterial = dodgeTrailMaterial;
-        }
-    }
-
     private void ApplyFairyMaterial()
     {
         if (visualRoot == null || visualRoot.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
@@ -1524,13 +1401,7 @@ public sealed class Player : MonoBehaviour
         perfectDodgeCounterExpiresAt = 0f;
         perfectDodgeWindowEndsAt = 0f;
         perfectDodgeFeedbackStartedAt = -1f;
-        perfectDodgeTrailActive = false;
         EndDodge();
-        if (dodgeTrail != null)
-        {
-            dodgeTrail.emitting = false;
-            dodgeTrail.Clear();
-        }
         if (walkAnimation != null)
         {
             walkAnimation.Stop();
@@ -1549,10 +1420,6 @@ public sealed class Player : MonoBehaviour
         if (runtimeMaterial != null)
         {
             Destroy(runtimeMaterial);
-        }
-        if (dodgeTrailMaterial != null)
-        {
-            Destroy(dodgeTrailMaterial);
         }
     }
 }
