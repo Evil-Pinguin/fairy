@@ -141,8 +141,10 @@ public sealed class FairyMagic : MonoBehaviour
     private Mesh prismLanceMesh;
     private Material projectileMaterial;
     private Material projectileTrailMaterial;
+    private Material attackSlashMaterial;
     private MaterialPropertyBlock projectilePropertyBlock;
     private ParticleSystem projectileParticles;
+    private ParticleSystem attackSlashParticles;
     private ComboAttackGroup pendingTwinCometGroup;
     private float pendingTwinCometAt;
     private int comboGeneration;
@@ -251,8 +253,10 @@ public sealed class FairyMagic : MonoBehaviour
         prismLanceMesh = CreatePrismLanceMesh();
         projectileMaterial = CreateArcaneProjectileMaterial();
         projectileTrailMaterial = CreateProjectileTrailMaterial();
+        attackSlashMaterial = CreateAttackSlashMaterial();
         projectilePropertyBlock = new MaterialPropertyBlock();
         projectileParticles = CreateProjectileParticleSystem();
+        attackSlashParticles = CreateAttackSlashParticleSystem();
 
         GameObject anchorObject = new GameObject("Fairy Magic Hand Anchor");
         fallbackHandAnchor = anchorObject.transform;
@@ -1322,6 +1326,7 @@ public sealed class FairyMagic : MonoBehaviour
         };
         UpdateProjectileAppearance(effect);
         impulseEffects.Add(effect);
+        EmitAttackSlash(startPosition, direction, Mathf.Lerp(0.72f, 1.28f, Mathf.Clamp01(charge)));
         EmitArcaneSparks(startPosition, projectileColor,
             style == ProjectileStyle.PrismLance ? 14 : (style == ProjectileStyle.AstralNova ? 8 : 4), direction);
     }
@@ -1780,6 +1785,8 @@ public sealed class FairyMagic : MonoBehaviour
         effect.Visual.Trail.emitting = false;
         if (impact)
         {
+            EmitAttackSlash(position, effect.Direction,
+                Mathf.Lerp(0.78f, 1.38f, Mathf.Clamp01(effect.Charge)));
             bool novaImpact = effect.Style == ProjectileStyle.AstralNova || effect.IsHeart;
             int sparkCount = novaImpact ? 30 : (effect.Style == ProjectileStyle.TwinComet ? 10 : 6);
             EmitArcaneSparks(position, GetProjectileColor(effect.Style, effect.IsHeart, effect.ShotIndex),
@@ -2069,6 +2076,134 @@ public sealed class FairyMagic : MonoBehaviour
         return material;
     }
 
+    private Material CreateAttackSlashMaterial()
+    {
+        Texture2D slashTexture = Resources.Load<Texture2D>("Combat/Fairy_Attack_Slash");
+        if (slashTexture == null)
+        {
+            Debug.LogWarning("[Fairy Magic] Missing Resources/Combat/Fairy_Attack_Slash.png.", this);
+            return null;
+        }
+
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+        if (shader == null) shader = Shader.Find("Unlit/Transparent");
+        if (shader == null)
+        {
+            Debug.LogWarning("[Fairy Magic] No transparent shader is available for the strike sprite.", this);
+            return null;
+        }
+
+        Material material = new Material(shader)
+        {
+            name = "FAYA - Generated Fairy Strike Sprite",
+            mainTexture = slashTexture,
+            color = Color.white,
+            renderQueue = (int)RenderQueue.Transparent
+        };
+        if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", slashTexture);
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", slashTexture);
+        if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+        if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
+        if (material.HasProperty("_Mode")) material.SetFloat("_Mode", 2f);
+        if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+        if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (material.HasProperty("_DstBlend"))
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        ownedMaterials.Add(material);
+        return material;
+    }
+
+    private ParticleSystem CreateAttackSlashParticleSystem()
+    {
+        GameObject particleObject = new GameObject("FAYA Generated Strike Slash");
+        particleObject.transform.SetParent(transform, false);
+        ParticleSystem particles = particleObject.AddComponent<ParticleSystem>();
+        var main = particles.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.duration = 0.38f;
+        main.startLifetime = 0.3f;
+        main.startSpeed = 0f;
+        main.startSize = 1f;
+        main.startColor = Color.white;
+        main.maxParticles = 12;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+        var emission = particles.emission;
+        emission.enabled = false;
+        var shape = particles.shape;
+        shape.enabled = false;
+
+        Gradient fade = new Gradient();
+        fade.SetKeys(
+            new[]
+            {
+                new GradientColorKey(Color.white, 0f),
+                new GradientColorKey(Color.white, 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0.92f, 0f),
+                new GradientAlphaKey(0.88f, 0.16f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        var colorOverLifetime = particles.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(fade);
+        var sizeOverLifetime = particles.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.74f), new Keyframe(0.14f, 1f),
+            new Keyframe(0.68f, 0.76f), new Keyframe(1f, 0f)));
+
+        var renderer = particles.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = attackSlashMaterial;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        return particles;
+    }
+
+    private void EmitAttackSlash(Vector3 position, Vector3 direction, float size)
+    {
+        if (attackSlashParticles == null || attackSlashMaterial == null)
+            return;
+
+        if (!attackSlashParticles.isPlaying)
+            attackSlashParticles.Play(false);
+
+        if (mainCamera == null)
+            mainCamera = Camera.main;
+        float rotation = UnityEngine.Random.Range(-Mathf.PI, Mathf.PI);
+        if (mainCamera != null && IsUsableDirection(direction))
+        {
+            Vector3 normalized = direction.normalized;
+            float screenX = Vector3.Dot(normalized, mainCamera.transform.right);
+            float screenY = Vector3.Dot(normalized, mainCamera.transform.up);
+            if (screenX * screenX + screenY * screenY > 0.001f)
+                rotation = Mathf.Atan2(screenY, screenX) - Mathf.PI * 0.25f;
+        }
+
+        ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
+        {
+            position = position,
+            velocity = Vector3.zero,
+            startSize = Mathf.Clamp(size, 0.65f, 1.45f),
+            startLifetime = 0.31f,
+            startColor = Color.white,
+            rotation = rotation
+        };
+        attackSlashParticles.Emit(emit, 1);
+    }
+
     private ParticleSystem CreateProjectileParticleSystem()
     {
         GameObject particleObject = new GameObject("FAYA Projectile Sparks");
@@ -2246,6 +2381,8 @@ public sealed class FairyMagic : MonoBehaviour
         {
             projectileParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
+        if (attackSlashParticles != null)
+            attackSlashParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         if (abilityAudioSource != null)
         {
             abilityAudioSource.Stop();
@@ -2268,6 +2405,8 @@ public sealed class FairyMagic : MonoBehaviour
         {
             Destroy(projectileParticles.gameObject);
         }
+        if (attackSlashParticles != null)
+            Destroy(attackSlashParticles.gameObject);
 
         for (int i = 0; i < ownedMaterials.Count; i++)
         {

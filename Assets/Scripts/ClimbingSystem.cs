@@ -64,7 +64,11 @@ public sealed class ClimbingSystem : MonoBehaviour
         if (!IsAllowedSurface(hit.collider, hit.normal))
             return false;
 
-        wallNormal = hit.normal.normalized;
+        // Keep wall attachment horizontal; the slope component must not lift the player during snap.
+        wallNormal = GetPlanarWallNormal(hit.normal);
+        if (wallNormal.sqrMagnitude < 0.001f)
+            return false;
+
         isClimbing = true;
         isMantling = false;
         stamina = Mathf.Clamp(stamina, 0f, maxStamina);
@@ -139,8 +143,18 @@ public sealed class ClimbingSystem : MonoBehaviour
         if (Physics.Raycast(origin, -wallNormal, out hit, detectionDistance, surfaceMask, QueryTriggerInteraction.Ignore))
         {
             if (IsAllowedSurface(hit.collider, hit.normal))
-                wallNormal = hit.normal.normalized;
+            {
+                Vector3 planarNormal = GetPlanarWallNormal(hit.normal);
+                if (planarNormal.sqrMagnitude > 0.001f)
+                    wallNormal = planarNormal;
+            }
         }
+    }
+
+    private static Vector3 GetPlanarWallNormal(Vector3 normal)
+    {
+        Vector3 planarNormal = Vector3.ProjectOnPlane(normal, Vector3.up);
+        return planarNormal.sqrMagnitude > 0.001f ? planarNormal.normalized : Vector3.zero;
     }
 
     private bool IsAllowedSurface(Collider candidate, Vector3 normal)
