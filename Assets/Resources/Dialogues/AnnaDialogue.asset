@@ -15,6 +15,15 @@ MonoBehaviour:
   npcId: anna
   defaultEntryNodeId: intro
   entryPoints:
+  - nodeId: anna_topics
+    condition:
+      type: 4
+      npcFlag: chicken_thanks_seen
+      requiredFlagValue: 1
+      questId: anna_live_chicken
+      requiredQuestStatus: 3
+      objectiveId:
+      requiredObjectiveCompleted: 1
   - nodeId: completed
     condition:
       type: 2
@@ -33,6 +42,15 @@ MonoBehaviour:
       requiredQuestStatus: 2
       objectiveId:
       requiredObjectiveCompleted: 1
+  - nodeId: intro
+    condition:
+      type: 4
+      npcFlag: met
+      requiredFlagValue: 0
+      questId: anna_live_chicken
+      requiredQuestStatus: 1
+      objectiveId:
+      requiredObjectiveCompleted: 1
   - nodeId: offer
     condition:
       type: 2
@@ -45,7 +63,7 @@ MonoBehaviour:
   nodes:
   - nodeId: intro
     speakerName: АННА
-    text: О, Фая! Ты как раз вовремя. У меня к тебе дело государственной важности. Ну... почти. Мне нужна курица.
+    text: О, Фая! Я сегодня на чилл-режиме — чай, книжка и никаких драм. Ну, почти никаких — если рядом курица, я сразу оживляюсь. Обожаю их.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -65,7 +83,7 @@ MonoBehaviour:
     choices: []
   - nodeId: intro_more
     speakerName: АННА
-    text: Живая, если можно. Я, конечно, не привередничаю, но мёртвая курица в моём эксперименте будет вести себя подозрительно пассивно.
+    text: И да, я стала магом. Никакого древнего пророчества — просто однажды попробовала заклинание из любопытства, и оно сработало. Теперь учусь понемногу и стараюсь не поджигать чайник.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -85,7 +103,7 @@ MonoBehaviour:
     choices: []
   - nodeId: intro_question
     speakerName: АННА
-    text: Не смотри так. Это совершенно нормальная просьба. Ну, по моим меркам.
+    text: А дома меня ждёт Мила — мой кот и главный инспектор гримуаров. Если он уснул на книге, значит, мне пора сделать перерыв. В общем, не суетимся.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -105,7 +123,7 @@ MonoBehaviour:
     choices: []
   - nodeId: offer
     speakerName: АННА
-    text: Короче! Найди мне одну живую курицу и приведи её сюда. Не надо её жарить, готовить, превращать в суп или приносить в виде загадочной субстанции. Просто курицу.
+    text: К слову о моих любимых птицах — найдёшь для меня одну живую курицу? Я хочу спокойно понаблюдать за ней и познакомить с мягким свечением заклинания. Никаких опасных опытов — обещаю.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -131,8 +149,16 @@ MonoBehaviour:
         objectiveId:
         npcFlag:
         flagValue: 1
-    - text: А зачем она тебе?
+    - text: Почему именно курица?
       nextNodeId: why
+      action:
+        type: 0
+        questId:
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Расскажи о себе и Миле.
+      nextNodeId: anna_topics
       action:
         type: 0
         questId:
@@ -149,7 +175,7 @@ MonoBehaviour:
         flagValue: 1
   - nodeId: why
     speakerName: АННА
-    text: Для науки. Какой именно? Вот когда будет курица, тогда и узнаем. Я люблю, когда эксперимент развивается естественно.
+    text: Я люблю куриц — они серьёзные, смешные и совсем не впечатляются магическим позёрством. Хочу спокойно посмотреть, как одна отреагирует на мягкое свечение. Всё безопасно, обещаю.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -169,7 +195,7 @@ MonoBehaviour:
     choices: []
   - nodeId: declined
     speakerName: АННА
-    text: Конечно, подумай. Я никуда не ухожу. И курица, надеюсь, тоже.
+    text: Конечно, подумай. Никакой спешки — я вообще не фанат суеты. Если передумаешь, я буду здесь. Скорее всего, с чаем.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -189,7 +215,7 @@ MonoBehaviour:
     choices: []
   - nodeId: accepted
     speakerName: АННА
-    text: Отлично! Я знала, что могу на тебя положиться. Курица где-то неподалёку. Если услышишь кудахтанье, не паникуй. Это не босс.
+    text: Отличный план! Курица гуляет неподалёку. Не гонись за ней как за боссом — просто подойди и нажми E, чтобы подобрать. Принесёшь её, и мы спокойно посмотрим на её реакцию.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -209,7 +235,7 @@ MonoBehaviour:
     choices: []
   - nodeId: quest_active
     speakerName: АННА
-    text: Ну что, курица уже с тобой? Только, пожалуйста, не говори, что вы теперь лучшие подруги и ты решила оставить её себе.
+    text: Ну что, курица уже с тобой? Только не говори, что вы теперь лучшие подруги и ты решила оставить её себе — хотя я пойму. Не спеши, я на чилл-режиме и никуда не убегаю.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -226,10 +252,46 @@ MonoBehaviour:
       npcFlag:
       flagValue: 1
     nextNodeId:
-    choices: []
+    choices:
+    - text: Есть минутка? Расскажи о магии и Миле.
+      nextNodeId: anna_topics
+      action:
+        type: 0
+        questId:
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Пойду искать курицу.
+      nextNodeId:
+      action:
+        type: 0
+        questId:
+        objectiveId:
+        npcFlag:
+        flagValue: 1
   - nodeId: completed
     speakerName: АННА
-    text: ТЫ ЕЁ ПРИВЕЛА! И ОНА ЖИВАЯ! Фая, я никогда в тебе не сомневалась. Ну... почти никогда. Так, теперь самое интересное. Спасибо! Я тебе кое-что расскажу, но сначала дай мне осмотреть нашу пернатую коллегу.
+    text: Ты вернулась! И курочка в порядке — спасибо, Фая. Я спокойно посмотрела, как она отреагировала на мягкий свет; никаких опасных чар. Я же обещала беречь своих пернатых подруг. А теперь можно просто поболтать.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 4
+      questId:
+      objectiveId:
+      npcFlag: chicken_thanks_seen
+      flagValue: 1
+    nextNodeId: anna_topics
+    choices: []
+  - nodeId: anna_topics
+    speakerName: АННА
+    text: Ну что, поболтаем? Необязательно о заданиях — сегодня я никуда не тороплюсь.
     portrait: {fileID: 0}
     condition:
       type: 0
@@ -246,4 +308,96 @@ MonoBehaviour:
       npcFlag:
       flagValue: 1
     nextNodeId:
+    choices:
+    - text: Как ты стала магом?
+      nextNodeId: mage_story
+      action:
+        type: 0
+        questId:
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Расскажи о Миле.
+      nextNodeId: cat_story
+      action:
+        type: 0
+        questId:
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: Почему ты так любишь куриц?
+      nextNodeId: chicken_story
+      action:
+        type: 0
+        questId:
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+    - text: На этом пока всё. До встречи.
+      nextNodeId:
+      action:
+        type: 0
+        questId:
+        objectiveId:
+        npcFlag:
+        flagValue: 1
+  - nodeId: mage_story
+    speakerName: АННА
+    text: Я стала магом скорее из любопытства, чем по великому предназначению. Тренировала простое заклинание света, оно вспыхнуло — я выдохнула и успела подумать «О, сработало». С тех пор учусь спокойно, шаг за шагом.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: anna_topics
+    choices: []
+  - nodeId: cat_story
+    speakerName: АННА
+    text: Мила — мой кот и главный инспектор гримуаров. Он садится именно на ту страницу, которая мне нужна, а потом мурлычет так, будто это был важный магический совет. Я не спорю — у него очень убедительная подача.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: anna_topics
+    choices: []
+  - nodeId: chicken_story
+    speakerName: АННА
+    text: Я правда люблю куриц. Они такие серьёзные, когда кудахчут, будто обсуждают важные дела, — рядом с ними легко выдохнуть. Для меня они друзья, а не ингредиенты — никаких опасных опытов, только спокойное наблюдение и уважение к пернатым.
+    portrait: {fileID: 0}
+    condition:
+      type: 0
+      npcFlag:
+      requiredFlagValue: 1
+      questId:
+      requiredQuestStatus: 0
+      objectiveId:
+      requiredObjectiveCompleted: 1
+    actionOnEnter:
+      type: 0
+      questId:
+      objectiveId:
+      npcFlag:
+      flagValue: 1
+    nextNodeId: anna_topics
     choices: []
