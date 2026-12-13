@@ -119,6 +119,7 @@ public sealed class FairyMagic : MonoBehaviour
         public float DissipateDuration;
         public bool ComboFinisher;
         public bool IsHeart;
+        public bool UsesComboBeam;
         public bool IsDissipating;
         public bool HitSurface;
     }
@@ -142,9 +143,12 @@ public sealed class FairyMagic : MonoBehaviour
     private Material projectileMaterial;
     private Material projectileTrailMaterial;
     private Material attackSlashMaterial;
+    private Material comboBeamMaterial;
+    private Material comboMuzzleMaterial;
     private MaterialPropertyBlock projectilePropertyBlock;
     private ParticleSystem projectileParticles;
     private ParticleSystem attackSlashParticles;
+    private ParticleSystem comboMuzzleParticles;
     private ComboAttackGroup pendingTwinCometGroup;
     private float pendingTwinCometAt;
     private int comboGeneration;
@@ -253,10 +257,15 @@ public sealed class FairyMagic : MonoBehaviour
         prismLanceMesh = CreatePrismLanceMesh();
         projectileMaterial = CreateArcaneProjectileMaterial();
         projectileTrailMaterial = CreateProjectileTrailMaterial();
+        comboBeamMaterial = CreateCombatFxTextureMaterial(
+            "FAYA Prismatic Combo Beam Material", "Combat/Prism_Lance_Beam");
+        comboMuzzleMaterial = CreateCombatFxTextureMaterial(
+            "FAYA Prismatic Combo Muzzle Material", "Combat/Prism_Lance_Muzzle");
         attackSlashMaterial = CreateAttackSlashMaterial();
         projectilePropertyBlock = new MaterialPropertyBlock();
         projectileParticles = CreateProjectileParticleSystem();
         attackSlashParticles = CreateAttackSlashParticleSystem();
+        comboMuzzleParticles = CreateComboMuzzleParticleSystem();
 
         GameObject anchorObject = new GameObject("Fairy Magic Hand Anchor");
         fallbackHandAnchor = anchorObject.transform;
@@ -1235,6 +1244,8 @@ public sealed class FairyMagic : MonoBehaviour
             hitRadius *= 1.12f;
         }
 
+        bool hasComboBeam = comboGroup != null && comboBeamMaterial != null;
+        int comboStage = comboGroup != null ? Mathf.Clamp(comboGroup.Stage, 1, 5) : 0;
         ProjectileVisual visual = AcquireProjectileVisual();
         Vector3 startPosition = launchOrigin + direction * startForwardOffset;
         visual.Root.name = GetProjectileName(style, isHeart, comboFinisher);
@@ -1255,16 +1266,33 @@ public sealed class FairyMagic : MonoBehaviour
         visual.Renderer.sharedMaterial = projectileMaterial;
         visual.Renderer.enabled = true;
         visual.Trail.Clear();
-        visual.Trail.time = ProjectileTrailDuration;
+        visual.Trail.sharedMaterial = hasComboBeam ? comboBeamMaterial : projectileTrailMaterial;
+        visual.Trail.time = hasComboBeam
+            ? Mathf.Clamp(maxDistance / Mathf.Max(0.1f, speed) + 0.42f, 0.52f, 1.65f)
+            : ProjectileTrailDuration;
         visual.Trail.minVertexDistance = 0.035f;
-        visual.Trail.startWidth = style == ProjectileStyle.PrismLance ? 0.24f :
+        float comboBeamWidth = hasComboBeam
+            ? Mathf.Lerp(0.88f, 2.35f, Mathf.InverseLerp(1f, 5f, comboStage))
+            : 0f;
+        if (hasComboBeam && comboStage == 2)
+        {
+            comboBeamWidth *= 0.76f;
+        }
+        visual.Trail.startWidth = hasComboBeam ? comboBeamWidth :
+            (style == ProjectileStyle.PrismLance ? 0.24f :
             (style == ProjectileStyle.AstralNova ? 0.20f :
             (style == ProjectileStyle.CrescentArc ? 0.16f :
-            (style == ProjectileStyle.TwinComet ? 0.095f : 0.13f)));
-        visual.Trail.endWidth = 0.006f;
+            (style == ProjectileStyle.TwinComet ? 0.095f : 0.13f))));
+        visual.Trail.endWidth = hasComboBeam
+            ? comboBeamWidth * Mathf.Lerp(0.50f, 0.66f, Mathf.InverseLerp(1f, 5f, comboStage))
+            : 0.006f;
         Color trailColor = GetProjectileColor(style, isHeart, shotIndex);
-        visual.Trail.startColor = new Color(trailColor.r, trailColor.g, trailColor.b, 0.88f);
-        visual.Trail.endColor = new Color(trailColor.r, trailColor.g, trailColor.b, 0f);
+        visual.Trail.startColor = hasComboBeam
+            ? new Color(1f, 1f, 1f, 0.96f)
+            : new Color(trailColor.r, trailColor.g, trailColor.b, 0.88f);
+        visual.Trail.endColor = hasComboBeam
+            ? Color.white
+            : new Color(trailColor.r, trailColor.g, trailColor.b, 0f);
         visual.Trail.emitting = true;
         visual.Trail.enabled = true;
 
@@ -1322,13 +1350,23 @@ public sealed class FairyMagic : MonoBehaviour
             Style = style,
             ComboGroup = comboGroup,
             ComboFinisher = comboFinisher,
-            IsHeart = isHeart
+            IsHeart = isHeart,
+            UsesComboBeam = hasComboBeam
         };
         UpdateProjectileAppearance(effect);
         impulseEffects.Add(effect);
+        if (hasComboBeam)
+        {
+            EmitComboMuzzle(startPosition, comboStage);
+        }
         EmitAttackSlash(startPosition, direction, Mathf.Lerp(0.72f, 1.28f, Mathf.Clamp01(charge)));
-        EmitArcaneSparks(startPosition, projectileColor,
-            style == ProjectileStyle.PrismLance ? 14 : (style == ProjectileStyle.AstralNova ? 8 : 4), direction);
+        Color launchSparkColor = hasComboBeam
+            ? new Color(0.70f, 0.88f, 1f, 1f)
+            : projectileColor;
+        int launchSparkCount = hasComboBeam
+            ? 4 + comboStage * 4
+            : (style == ProjectileStyle.PrismLance ? 14 : (style == ProjectileStyle.AstralNova ? 8 : 4));
+        EmitArcaneSparks(startPosition, launchSparkColor, launchSparkCount, direction);
     }
 
     private ProjectileVisual AcquireProjectileVisual()
@@ -1468,6 +1506,10 @@ public sealed class FairyMagic : MonoBehaviour
 
     private Color GetProjectileColor(ProjectileStyle style, bool isHeart, int shotIndex)
     {
+        if (style == ProjectileStyle.PrismLance)
+        {
+            return new Color(0.62f, 0.88f, 1f, 1f);
+        }
         if (trueAwakening != null && trueAwakening.IsAwakened)
             return shotIndex == 0 ? new Color(0.72f, 0.38f, 1f, 1f) : new Color(1f, 0.78f, 0.48f, 1f);
         if (style == ProjectileStyle.PerfectCounter)
@@ -1481,10 +1523,6 @@ public sealed class FairyMagic : MonoBehaviour
         if (style == ProjectileStyle.CrescentArc)
         {
             return new Color(0.42f, 0.88f, 1f, 1f);
-        }
-        if (style == ProjectileStyle.PrismLance)
-        {
-            return new Color(1f, 0.82f, 0.48f, 1f);
         }
         if (style == ProjectileStyle.TwinComet)
         {
@@ -1541,6 +1579,11 @@ public sealed class FairyMagic : MonoBehaviour
         float fade = effect.IsDissipating
             ? 1f - Mathf.Clamp01(effect.DissipateAge / Mathf.Max(0.01f, effect.DissipateDuration))
             : 1f - travelProgress * 0.16f;
+        if (effect.UsesComboBeam && effect.Visual.Trail != null)
+        {
+            effect.Visual.Trail.startColor = new Color(1f, 1f, 1f, fade * 0.96f);
+            effect.Visual.Trail.endColor = new Color(1f, 1f, 1f, fade);
+        }
         float width = Mathf.Lerp(effect.InitialWidth, effect.MaxWidth, travelProgress);
         effect.Visual.Core.localScale = GetProjectileScale(width, 0.16f + effect.Charge * 0.06f, effect.IsHeart);
 
@@ -1780,17 +1823,27 @@ public sealed class FairyMagic : MonoBehaviour
         effect.IsDissipating = true;
         effect.HitSurface = impact;
         effect.DissipateAge = 0f;
-        effect.DissipateDuration = ProjectileTrailDuration + 0.025f;
+        float remainingTrailTime = effect.Visual.Trail != null
+            ? Mathf.Max(0.01f, effect.Visual.Trail.time - effect.Age)
+            : ProjectileTrailDuration + 0.025f;
+        effect.DissipateDuration = effect.UsesComboBeam
+            ? Mathf.Clamp(remainingTrailTime, 0.28f, 0.55f)
+            : ProjectileTrailDuration + 0.025f;
         effect.Visual.Root.transform.position = position;
         effect.Visual.Trail.emitting = false;
         if (impact)
         {
             EmitAttackSlash(position, effect.Direction,
                 Mathf.Lerp(0.78f, 1.38f, Mathf.Clamp01(effect.Charge)));
+            bool comboBeam = effect.ComboGroup != null;
             bool novaImpact = effect.Style == ProjectileStyle.AstralNova || effect.IsHeart;
-            int sparkCount = novaImpact ? 30 : (effect.Style == ProjectileStyle.TwinComet ? 10 : 6);
-            EmitArcaneSparks(position, GetProjectileColor(effect.Style, effect.IsHeart, effect.ShotIndex),
-                sparkCount, effect.Direction, novaImpact);
+            int sparkCount = comboBeam
+                ? 12 + effect.ComboGroup.Stage * 5
+                : (novaImpact ? 30 : (effect.Style == ProjectileStyle.TwinComet ? 10 : 6));
+            Color impactColor = comboBeam
+                ? new Color(0.70f, 0.88f, 1f, 1f)
+                : GetProjectileColor(effect.Style, effect.IsHeart, effect.ShotIndex);
+            EmitArcaneSparks(position, impactColor, sparkCount, effect.Direction, novaImpact || comboBeam);
         }
     }
 
@@ -2076,6 +2129,48 @@ public sealed class FairyMagic : MonoBehaviour
         return material;
     }
 
+    private Material CreateCombatFxTextureMaterial(string materialName, string resourcePath)
+    {
+        Texture2D texture = Resources.Load<Texture2D>(resourcePath);
+        if (texture == null)
+        {
+            Debug.LogWarning("[Fairy Magic] Missing Resources/" + resourcePath + ".png.", this);
+            return null;
+        }
+
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+        if (shader == null) shader = Shader.Find("Unlit/Transparent");
+        if (shader == null)
+        {
+            Debug.LogWarning("[Fairy Magic] No transparent shader is available for " + materialName + ".", this);
+            return null;
+        }
+
+        Material material = new Material(shader)
+        {
+            name = materialName,
+            mainTexture = texture,
+            color = Color.white,
+            renderQueue = (int)RenderQueue.Transparent
+        };
+        if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+        if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+        if (material.HasProperty("_Mode")) material.SetFloat("_Mode", 2f);
+        if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+        if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        ownedMaterials.Add(material);
+        return material;
+    }
+
     private Material CreateAttackSlashMaterial()
     {
         Texture2D slashTexture = Resources.Load<Texture2D>("Combat/Fairy_Attack_Slash");
@@ -2202,6 +2297,103 @@ public sealed class FairyMagic : MonoBehaviour
             rotation = rotation
         };
         attackSlashParticles.Emit(emit, 1);
+    }
+
+    private ParticleSystem CreateComboMuzzleParticleSystem()
+    {
+        if (comboMuzzleMaterial == null)
+        {
+            return null;
+        }
+
+        GameObject particleObject = new GameObject("FAYA Prismatic Combo Muzzle");
+        particleObject.transform.SetParent(transform, false);
+        ParticleSystem particles = particleObject.AddComponent<ParticleSystem>();
+        ParticleSystem.MainModule main = particles.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.duration = 0.48f;
+        main.startLifetime = 0.38f;
+        main.startSpeed = 0f;
+        main.startSize = 1f;
+        main.startColor = Color.white;
+        main.maxParticles = 32;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        ParticleSystem.EmissionModule emission = particles.emission;
+        emission.enabled = false;
+        ParticleSystem.ShapeModule shape = particles.shape;
+        shape.enabled = false;
+
+        Gradient fade = new Gradient();
+        fade.SetKeys(
+            new[]
+            {
+                new GradientColorKey(Color.white, 0f),
+                new GradientColorKey(Color.white, 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0.92f, 0f),
+                new GradientAlphaKey(0.82f, 0.18f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        ParticleSystem.ColorOverLifetimeModule colorOverLifetime = particles.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(fade);
+
+        ParticleSystem.SizeOverLifetimeModule sizeOverLifetime = particles.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.72f), new Keyframe(0.24f, 1.10f),
+            new Keyframe(0.68f, 1.02f), new Keyframe(1f, 0f)));
+
+        ParticleSystemRenderer renderer = particles.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = comboMuzzleMaterial;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        return particles;
+    }
+
+    private void EmitComboMuzzle(Vector3 position, int stage)
+    {
+        if (comboMuzzleParticles == null || comboMuzzleMaterial == null)
+        {
+            return;
+        }
+        if (!comboMuzzleParticles.isPlaying)
+        {
+            comboMuzzleParticles.Play(false);
+        }
+
+        float strength = Mathf.InverseLerp(1f, 5f, Mathf.Clamp(stage, 1, 5));
+        float size = Mathf.Lerp(0.92f, 1.72f, strength);
+        float lifetime = Mathf.Lerp(0.28f, 0.42f, strength);
+        ParticleSystem.EmitParams mainRing = new ParticleSystem.EmitParams
+        {
+            position = position,
+            velocity = Vector3.zero,
+            startSize = size,
+            startLifetime = lifetime,
+            startColor = Color.white,
+            rotation = UnityEngine.Random.Range(-Mathf.PI, Mathf.PI)
+        };
+        comboMuzzleParticles.Emit(mainRing, 1);
+
+        ParticleSystem.EmitParams echoRing = new ParticleSystem.EmitParams
+        {
+            position = position,
+            velocity = Vector3.zero,
+            startSize = size * 0.58f,
+            startLifetime = lifetime * 0.74f,
+            startColor = new Color(0.76f, 0.92f, 1f, 0.72f),
+            rotation = UnityEngine.Random.Range(-Mathf.PI, Mathf.PI)
+        };
+        comboMuzzleParticles.Emit(echoRing, 1);
     }
 
     private ParticleSystem CreateProjectileParticleSystem()
@@ -2383,6 +2575,8 @@ public sealed class FairyMagic : MonoBehaviour
         }
         if (attackSlashParticles != null)
             attackSlashParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        if (comboMuzzleParticles != null)
+            comboMuzzleParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         if (abilityAudioSource != null)
         {
             abilityAudioSource.Stop();
@@ -2407,6 +2601,8 @@ public sealed class FairyMagic : MonoBehaviour
         }
         if (attackSlashParticles != null)
             Destroy(attackSlashParticles.gameObject);
+        if (comboMuzzleParticles != null)
+            Destroy(comboMuzzleParticles.gameObject);
 
         for (int i = 0; i < ownedMaterials.Count; i++)
         {
