@@ -9,6 +9,10 @@ using UnityEngine.Rendering;
 public sealed class CombatFeedback : MonoBehaviour
 {
     private const float HitFlashDuration = 0.24f;
+    // The sheet has 16 rotating frames and four progressively thinner wear rows.
+    private const int ShieldRingFrameCount = 16;
+    private const int ShieldRingDamageTierCount = 4;
+    private const float ShieldRingFramesPerSecond = 16f;
     private const float DeathSlowMotionScale = 0.22f;
     private const float DeathSlowMotionDuration = 1.05f;
     private static readonly Color[] ChargeParticlePalette =
@@ -49,6 +53,16 @@ public sealed class CombatFeedback : MonoBehaviour
     private GameObject shieldObject;
     private Renderer shieldRenderer;
     private Material shieldMaterial;
+    private GameObject shieldRingObject;
+    private Mesh shieldRingMesh;
+    private Vector2[] shieldRingBaseUvs;
+    private Vector2[] shieldRingUvs;
+    private Material shieldRingMaterial;
+    private Texture2D shieldRingAtlas;
+    private int shieldRingCurrentFrame = -1;
+    private int shieldRingCurrentDamageTier = -1;
+    private Vector3 shieldVisualCenter;
+    private float shieldVisualRadius;
     private Material shieldCrackMaterial;
     private float shieldVisualIntegrity;
     private float shieldVisualCapacity;
@@ -439,6 +453,8 @@ public sealed class CombatFeedback : MonoBehaviour
         Vector3 center = characterController != null
             ? characterController.center
             : (capsule != null ? capsule.center : Vector3.up * height * 0.5f);
+        shieldVisualCenter = center;
+        shieldVisualRadius = radius;
 
         shieldObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         shieldObject.name = "Arcane Shield Barrier";
@@ -479,6 +495,8 @@ public sealed class CombatFeedback : MonoBehaviour
             shieldRenderer.enabled = false;
         }
 
+        CreateShieldRingVisual(center, diameter, height);
+
         Shader crackShader = Shader.Find("Sprites/Default");
         if (crackShader != null)
         {
@@ -514,6 +532,163 @@ public sealed class CombatFeedback : MonoBehaviour
 
         BuildShieldCrackPatterns();
         shieldObject.SetActive(false);
+    }
+
+    private void CreateShieldRingVisual(Vector3 center, float diameter, float height)
+    {
+        shieldRingAtlas = Resources.Load<Texture2D>("Combat/Shield_Light_Ring_Sheet");
+        if (shieldRingAtlas == null)
+        {
+            Debug.LogWarning("[Combat Feedback] Missing Resources/Combat/Shield_Light_Ring_Sheet.png; using the fallback shield bubble.", this);
+            return;
+        }
+
+        Shader ringShader = Shader.Find("Sprites/Default");
+        if (ringShader == null)
+        {
+            ringShader = Shader.Find("Particles/Standard Unlit");
+        }
+        if (ringShader == null)
+        {
+            ringShader = Shader.Find("Unlit/Transparent");
+        }
+        if (ringShader == null)
+        {
+            Debug.LogWarning("[Combat Feedback] No transparent shader is available for the shield ring; using the fallback shield bubble.", this);
+            return;
+        }
+
+        shieldRingObject = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        shieldRingObject.name = "Arcane Shield - Animated Light Ring";
+        shieldRingObject.transform.SetParent(transform, false);
+        shieldRingObject.transform.localPosition = center;
+        float ringDiameter = Mathf.Max(diameter * 1.12f, height * 1.16f);
+        shieldRingObject.transform.localScale = new Vector3(ringDiameter, ringDiameter, 1f);
+
+        Collider ringCollider = shieldRingObject.GetComponent<Collider>();
+        if (ringCollider != null)
+        {
+            ringCollider.enabled = false;
+        }
+
+        MeshFilter ringMeshFilter = shieldRingObject.GetComponent<MeshFilter>();
+        if (ringMeshFilter != null)
+        {
+            shieldRingMesh = ringMeshFilter.mesh;
+            shieldRingBaseUvs = shieldRingMesh.uv;
+            shieldRingUvs = new Vector2[shieldRingBaseUvs.Length];
+        }
+
+        MeshRenderer ringRenderer = shieldRingObject.GetComponent<MeshRenderer>();
+        if (ringRenderer != null)
+        {
+            ringRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            ringRenderer.receiveShadows = false;
+            ringRenderer.sortingOrder = 1;
+
+            shieldRingMaterial = new Material(ringShader)
+            {
+                name = "Arcane Shield - Animated Light Ring Material",
+                mainTexture = shieldRingAtlas,
+                color = Color.white,
+                renderQueue = (int)RenderQueue.Transparent
+            };
+            if (shieldRingMaterial.HasProperty("_MainTex"))
+            {
+                shieldRingMaterial.SetTexture("_MainTex", shieldRingAtlas);
+            }
+            if (shieldRingMaterial.HasProperty("_BaseMap"))
+            {
+                shieldRingMaterial.SetTexture("_BaseMap", shieldRingAtlas);
+            }
+            if (shieldRingMaterial.HasProperty("_BaseColor"))
+            {
+                shieldRingMaterial.SetColor("_BaseColor", Color.white);
+            }
+            if (shieldRingMaterial.HasProperty("_Surface"))
+            {
+                shieldRingMaterial.SetFloat("_Surface", 1f);
+            }
+            if (shieldRingMaterial.HasProperty("_ZWrite"))
+            {
+                shieldRingMaterial.SetFloat("_ZWrite", 0f);
+            }
+            if (shieldRingMaterial.HasProperty("_Cull"))
+            {
+                shieldRingMaterial.SetFloat("_Cull", 0f);
+            }
+            shieldRingMaterial.SetOverrideTag("RenderType", "Transparent");
+            if (shieldRingMaterial.HasProperty("_Mode"))
+            {
+                ConfigureTransparentMaterial(shieldRingMaterial);
+            }
+            shieldRingMaterial.renderQueue = (int)RenderQueue.Transparent;
+            ringRenderer.sharedMaterial = shieldRingMaterial;
+        }
+        else
+        {
+            shieldRingObject.SetActive(false);
+        }
+
+        shieldRingObject.SetActive(false);
+    }
+
+    private void UpdateShieldRingFrame(int frame, int damageTier)
+    {
+        if (shieldRingMesh == null || shieldRingBaseUvs == null || shieldRingUvs == null
+            || shieldRingBaseUvs.Length != shieldRingUvs.Length)
+        {
+            return;
+        }
+
+        frame = Mathf.Clamp(frame, 0, ShieldRingFrameCount - 1);
+        damageTier = Mathf.Clamp(damageTier, 0, ShieldRingDamageTierCount - 1);
+        if (frame == shieldRingCurrentFrame && damageTier == shieldRingCurrentDamageTier)
+        {
+            return;
+        }
+
+        float frameWidth = 1f / ShieldRingFrameCount;
+        float tierHeight = 1f / ShieldRingDamageTierCount;
+        int atlasRowFromBottom = ShieldRingDamageTierCount - 1 - damageTier;
+        for (int i = 0; i < shieldRingBaseUvs.Length; i++)
+        {
+            Vector2 baseUv = shieldRingBaseUvs[i];
+            shieldRingUvs[i] = new Vector2(
+                (frame + baseUv.x) * frameWidth,
+                (atlasRowFromBottom + baseUv.y) * tierHeight);
+        }
+
+        shieldRingMesh.uv = shieldRingUvs;
+        shieldRingCurrentFrame = frame;
+        shieldRingCurrentDamageTier = damageTier;
+    }
+
+    private void PositionShieldRing(Vector3 localCenter, float radius)
+    {
+        if (shieldRingObject == null)
+        {
+            return;
+        }
+
+        Vector3 centerWorld = transform.TransformPoint(localCenter);
+        Camera viewCamera = Camera.main;
+        Vector3 towardCamera = viewCamera != null
+            ? viewCamera.transform.position - centerWorld
+            : transform.forward;
+        if (towardCamera.sqrMagnitude < 0.001f)
+        {
+            towardCamera = transform.forward;
+        }
+        towardCamera.Normalize();
+
+        Vector3 up = viewCamera != null ? viewCamera.transform.up : Vector3.up;
+        if (Vector3.Cross(towardCamera, up).sqrMagnitude < 0.001f)
+        {
+            up = Vector3.right;
+        }
+        shieldRingObject.transform.position = centerWorld + towardCamera * Mathf.Clamp(radius * 0.62f, 0.08f, 0.34f);
+        shieldRingObject.transform.rotation = Quaternion.LookRotation(towardCamera, up);
     }
 
     private void BuildShieldCrackPatterns()
@@ -560,11 +735,18 @@ public sealed class CombatFeedback : MonoBehaviour
 
     private void UpdateShieldCrackLines()
     {
+        float integrityRatio = shieldVisualCapacity > 0f
+            ? Mathf.Clamp01(shieldVisualIntegrity / shieldVisualCapacity)
+            : 0f;
+        float widthScale = Mathf.Lerp(0.45f, 1f, integrityRatio);
         for (int i = 0; i < shieldCrackLines.Count; i++)
         {
-            if (shieldCrackLines[i] != null)
+            LineRenderer crack = shieldCrackLines[i];
+            if (crack != null)
             {
-                shieldCrackLines[i].enabled = shieldObject != null && shieldObject.activeSelf && i < shieldCrackCount;
+                crack.startWidth = 0.018f * widthScale;
+                crack.endWidth = 0.008f * widthScale;
+                crack.enabled = shieldObject != null && shieldObject.activeSelf && i < shieldCrackCount;
             }
         }
     }
@@ -588,6 +770,10 @@ public sealed class CombatFeedback : MonoBehaviour
         }
 
         shieldObject.SetActive(shouldShow);
+        if (shieldRingObject != null)
+        {
+            shieldRingObject.SetActive(shouldShow);
+        }
         if (!shouldShow)
         {
             shieldCrackCount = 0;
@@ -595,25 +781,45 @@ public sealed class CombatFeedback : MonoBehaviour
             return;
         }
 
+        float integrityRatio = shieldVisualCapacity > 0f
+            ? Mathf.Clamp01(shieldVisualIntegrity / shieldVisualCapacity)
+            : 0f;
+        float breakFade = Mathf.Clamp01((shieldBreakEndsAt - Time.unscaledTime) / 0.72f);
+        Color shieldColor = Color.Lerp(
+            new Color(1f, 0.38f, 0.58f, 1f),
+            new Color(0.24f, 0.90f, 1f, 1f),
+            integrityRatio);
+
         if (shieldMaterial != null)
         {
-            float integrityRatio = shieldVisualCapacity > 0f
-                ? Mathf.Clamp01(shieldVisualIntegrity / shieldVisualCapacity)
-                : 0f;
-            Color shieldColor = Color.Lerp(
-                new Color(1f, 0.38f, 0.58f, 1f),
-                new Color(0.24f, 0.90f, 1f, 1f),
-                integrityRatio);
-            float alpha = stillBreaking
-                ? 0.20f * Mathf.Clamp01((shieldBreakEndsAt - Time.unscaledTime) / 0.72f)
-                : Mathf.Lerp(0.085f, 0.17f, integrityRatio);
-            shieldMaterial.color = new Color(shieldColor.r, shieldColor.g, shieldColor.b, alpha);
+            float shellAlpha = stillBreaking
+                ? 0.12f * breakFade
+                : Mathf.Lerp(0.025f, 0.075f, integrityRatio);
+            shieldMaterial.color = new Color(shieldColor.r, shieldColor.g, shieldColor.b, shellAlpha);
             if (shieldMaterial.HasProperty("_EmissionColor"))
             {
-                shieldMaterial.SetColor("_EmissionColor", shieldColor * (0.42f + integrityRatio * 0.85f));
+                shieldMaterial.SetColor("_EmissionColor", shieldColor * Mathf.Lerp(0.18f, 0.44f, integrityRatio));
             }
         }
 
+        if (shieldRingMaterial != null)
+        {
+            int frame = Mathf.FloorToInt(Time.unscaledTime * ShieldRingFramesPerSecond) % ShieldRingFrameCount;
+            int damageTier = Mathf.Clamp(
+                Mathf.RoundToInt((1f - integrityRatio) * (ShieldRingDamageTierCount - 1)),
+                0,
+                ShieldRingDamageTierCount - 1);
+            UpdateShieldRingFrame(frame, damageTier);
+
+            float ringAlpha = stillBreaking ? 0.95f * breakFade : Mathf.Lerp(0.62f, 0.95f, integrityRatio);
+            shieldRingMaterial.color = new Color(1f, 1f, 1f, ringAlpha);
+            if (shieldRingMaterial.HasProperty("_EmissionColor"))
+            {
+                shieldRingMaterial.SetColor("_EmissionColor", Color.white * ringAlpha);
+            }
+        }
+
+        PositionShieldRing(shieldVisualCenter, shieldVisualRadius);
         UpdateShieldCrackLines();
     }
 
@@ -953,9 +1159,21 @@ public sealed class CombatFeedback : MonoBehaviour
         {
             Destroy(shieldObject);
         }
+        if (shieldRingObject != null)
+        {
+            Destroy(shieldRingObject);
+        }
+        if (shieldRingMesh != null)
+        {
+            Destroy(shieldRingMesh);
+        }
         if (shieldMaterial != null)
         {
             Destroy(shieldMaterial);
+        }
+        if (shieldRingMaterial != null)
+        {
+            Destroy(shieldRingMaterial);
         }
         if (shieldCrackMaterial != null)
         {
