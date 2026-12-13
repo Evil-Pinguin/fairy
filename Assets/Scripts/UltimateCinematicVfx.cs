@@ -16,6 +16,9 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
     private ParticleSystem fallingComets;
     private Transform groundRingRoot;
     private LineRenderer groundRing;
+    private Transform groundArtwork;
+    private Mesh groundArtworkMesh;
+    private Material groundArtworkMaterial;
     private readonly Transform[] orbitRings = new Transform[3];
     private readonly LineRenderer[] orbitLines = new LineRenderer[3];
     private Light starLight;
@@ -39,6 +42,7 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
 
         CreateMaterials();
         CreateRings();
+        CreateGroundArtwork();
         CreateChargeParticles();
         CreateReleaseParticles();
         CreateStarLight();
@@ -65,7 +69,24 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
         if (releaseBurst != null)
         {
             releaseBurst.Play(true);
-            releaseBurst.Emit(160);
+            const int particleCount = 160;
+            Vector3 burstCenter = transform.position + Vector3.up * 1.35f;
+            for (int i = 0; i < particleCount; i++)
+            {
+                Vector3 direction = UnityEngine.Random.onUnitSphere;
+                ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
+                {
+                    position = burstCenter + UnityEngine.Random.insideUnitSphere * 0.16f,
+                    velocity = direction * UnityEngine.Random.Range(4f, 7.2f),
+                    startSize = UnityEngine.Random.Range(0.075f, 0.24f),
+                    startLifetime = UnityEngine.Random.Range(0.9f, 1.55f),
+                    startColor = Color.Lerp(
+                        new Color(0.72f, 0.91f, 1f, 1f),
+                        new Color(1f, 0.78f, 0.42f, 1f), UnityEngine.Random.value),
+                    rotation = UnityEngine.Random.Range(-Mathf.PI, Mathf.PI)
+                };
+                releaseBurst.Emit(emit, 1);
+            }
         }
 
         if (fallingComets != null)
@@ -151,6 +172,83 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
         lineMaterial.SetOverrideTag("RenderType", "Transparent");
     }
 
+    private void CreateGroundArtwork()
+    {
+        Texture2D texture = Resources.Load<Texture2D>("Ultimate/Ultimate_Ground_Ring");
+        if (texture == null)
+        {
+            Debug.LogWarning("[FAYA Ultimate] Missing Resources/Ultimate/Ultimate_Ground_Ring.png.", this);
+            return;
+        }
+
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null && particleMaterial != null) shader = particleMaterial.shader;
+        if (shader == null)
+        {
+            Debug.LogWarning("[FAYA Ultimate] No transparent shader is available for the ground artwork.", this);
+            return;
+        }
+
+        groundArtworkMaterial = new Material(shader)
+        {
+            name = "FAYA Ultimate - Ground Aurora Artwork",
+            mainTexture = texture,
+            color = new Color(1f, 1f, 1f, 0f),
+            renderQueue = (int)RenderQueue.Transparent
+        };
+        if (groundArtworkMaterial.HasProperty("_MainTex"))
+            groundArtworkMaterial.SetTexture("_MainTex", texture);
+        if (groundArtworkMaterial.HasProperty("_BaseMap"))
+            groundArtworkMaterial.SetTexture("_BaseMap", texture);
+        if (groundArtworkMaterial.HasProperty("_Color"))
+            groundArtworkMaterial.SetColor("_Color", new Color(1f, 1f, 1f, 0f));
+        if (groundArtworkMaterial.HasProperty("_BaseColor"))
+            groundArtworkMaterial.SetColor("_BaseColor", new Color(1f, 1f, 1f, 0f));
+        if (groundArtworkMaterial.HasProperty("_Surface")) groundArtworkMaterial.SetFloat("_Surface", 1f);
+        if (groundArtworkMaterial.HasProperty("_Blend")) groundArtworkMaterial.SetFloat("_Blend", 0f);
+        if (groundArtworkMaterial.HasProperty("_Mode")) groundArtworkMaterial.SetFloat("_Mode", 2f);
+        if (groundArtworkMaterial.HasProperty("_ZWrite")) groundArtworkMaterial.SetFloat("_ZWrite", 0f);
+        if (groundArtworkMaterial.HasProperty("_Cull")) groundArtworkMaterial.SetFloat("_Cull", 0f);
+        if (groundArtworkMaterial.HasProperty("_SrcBlend"))
+            groundArtworkMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (groundArtworkMaterial.HasProperty("_DstBlend"))
+            groundArtworkMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        groundArtworkMaterial.SetOverrideTag("RenderType", "Transparent");
+        groundArtworkMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        groundArtworkMaterial.EnableKeyword("_ALPHABLEND_ON");
+
+        GameObject artworkObject = new GameObject("Eden Ground Aurora Artwork");
+        groundArtwork = artworkObject.transform;
+        groundArtwork.SetParent(transform, false);
+        groundArtwork.localPosition = Vector3.up * 0.08f;
+        groundArtwork.localScale = new Vector3(0.01f, 1f, 0.01f);
+
+        groundArtworkMesh = new Mesh { name = "FAYA Ultimate - Ground Aurora Quad" };
+        groundArtworkMesh.vertices = new[]
+        {
+            new Vector3(-0.5f, 0f, -0.5f),
+            new Vector3(0.5f, 0f, -0.5f),
+            new Vector3(-0.5f, 0f, 0.5f),
+            new Vector3(0.5f, 0f, 0.5f)
+        };
+        groundArtworkMesh.uv = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(1f, 0f),
+            new Vector2(0f, 1f), new Vector2(1f, 1f)
+        };
+        groundArtworkMesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+        groundArtworkMesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+        groundArtworkMesh.RecalculateBounds();
+
+        MeshFilter meshFilter = artworkObject.AddComponent<MeshFilter>();
+        meshFilter.sharedMesh = groundArtworkMesh;
+        MeshRenderer renderer = artworkObject.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = groundArtworkMaterial;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.sortingOrder = 1;
+    }
+
     private void CreateChargeParticles()
     {
         chargeStars = CreateParticleSystem(
@@ -184,6 +282,8 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
         {
             var emission = releaseBurst.emission;
             emission.rateOverTime = 0f;
+            var shape = releaseBurst.shape;
+            shape.enabled = false;
         }
 
         fallingComets = CreateParticleSystem(
@@ -364,6 +464,28 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
 
     private void UpdateRings(float deltaTime, float releaseAge, float releaseFade, float pulse)
     {
+        if (groundArtwork != null && groundArtworkMaterial != null)
+        {
+            float diameter;
+            float alpha;
+            if (!isReleased)
+            {
+                float charge = Mathf.SmoothStep(0f, 1f, currentCharge);
+                diameter = Mathf.Lerp(1.5f, domainRadius * 2f, charge);
+                alpha = 0.035f + currentCharge * (0.28f + pulse * 0.07f);
+            }
+            else
+            {
+                float t = Mathf.Clamp01(releaseAge / 1.25f);
+                float eased = 1f - Mathf.Pow(1f - t, 2f);
+                diameter = Mathf.Lerp(domainRadius * 2f, domainRadius * 2.35f, eased);
+                alpha = releaseFade;
+            }
+
+            groundArtwork.localScale = new Vector3(diameter, 1f, diameter);
+            SetGroundArtworkOpacity(alpha);
+        }
+
         if (groundRingRoot != null)
         {
             if (!isReleased)
@@ -401,6 +523,17 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
             float alpha = isReleased ? 0.72f * releaseFade : 0.12f + currentCharge * 0.62f;
             SetLineColor(line, color, alpha);
         }
+    }
+
+    private void SetGroundArtworkOpacity(float opacity)
+    {
+        if (groundArtworkMaterial == null) return;
+
+        Color tint = new Color(1f, 1f, 1f, Mathf.Clamp01(opacity));
+        if (groundArtworkMaterial.HasProperty("_Color"))
+            groundArtworkMaterial.SetColor("_Color", tint);
+        if (groundArtworkMaterial.HasProperty("_BaseColor"))
+            groundArtworkMaterial.SetColor("_BaseColor", tint);
     }
 
     private void UpdateLight(float releaseAge, float releaseFade, float pulse)
@@ -514,6 +647,8 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
     {
         if (particleMaterial != null) Destroy(particleMaterial);
         if (lineMaterial != null) Destroy(lineMaterial);
+        if (groundArtworkMaterial != null) Destroy(groundArtworkMaterial);
+        if (groundArtworkMesh != null) Destroy(groundArtworkMesh);
         if (ownsStarTexture && starTexture != null) Destroy(starTexture);
     }
 }

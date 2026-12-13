@@ -122,7 +122,8 @@ public sealed class TrueAwakening : MonoBehaviour
         effectRoot.SetParent(transform, false);
         effectRoot.localPosition = Vector3.zero;
 
-        glowMaterial = CreateParticleMaterial("True Awakening - Glacial Sparkles", Color.white);
+        glowMaterial = CreateParticleMaterial("True Awakening - Star Sparkles", Color.white,
+            "TrueAwakening/Star_Spark_Particle");
         awakeningBurstMaterial = CreateParticleMaterial("True Awakening - Generated Awakening Burst",
             Color.white, "TrueAwakening/Awakening_Burst_Particle");
 
@@ -355,7 +356,7 @@ public sealed class TrueAwakening : MonoBehaviour
         main.startSpeed = 0f;
         main.startSize = 0.18f;
         main.startColor = Color.white;
-        main.maxParticles = 40;
+        main.maxParticles = 64;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
 
@@ -416,20 +417,17 @@ public sealed class TrueAwakening : MonoBehaviour
         };
         awakeningBurstParticles.Emit(centerFlash, 1);
 
-        const int particleCount = 18;
+        const int particleCount = 36;
         for (int i = 0; i < particleCount; i++)
         {
-            float angle = i * Mathf.PI * 2f / particleCount + UnityEngine.Random.Range(-0.1f, 0.1f);
-            float vertical = UnityEngine.Random.Range(-0.42f, 0.72f);
-            float horizontal = Mathf.Sqrt(Mathf.Max(0f, 1f - vertical * vertical));
-            Vector3 direction = new Vector3(Mathf.Cos(angle) * horizontal, vertical,
-                Mathf.Sin(angle) * horizontal).normalized;
+            // Uniform 3D directions avoid a camera-facing line and make the burst scatter around FAYA.
+            Vector3 direction = UnityEngine.Random.onUnitSphere;
             ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams
             {
-                position = center + UnityEngine.Random.insideUnitSphere * 0.08f,
-                velocity = direction * UnityEngine.Random.Range(0.7f, 1.8f),
-                startSize = UnityEngine.Random.Range(0.10f, 0.20f),
-                startLifetime = UnityEngine.Random.Range(0.65f, 1.15f),
+                position = center + UnityEngine.Random.insideUnitSphere * 0.12f,
+                velocity = direction * UnityEngine.Random.Range(0.9f, 2.3f),
+                startSize = UnityEngine.Random.Range(0.12f, 0.24f),
+                startLifetime = UnityEngine.Random.Range(0.72f, 1.25f),
                 startColor = Color.white,
                 rotation = UnityEngine.Random.Range(-Mathf.PI, Mathf.PI)
             };
