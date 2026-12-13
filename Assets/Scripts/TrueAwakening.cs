@@ -134,9 +134,10 @@ public sealed class TrueAwakening : MonoBehaviour
         crownRoot = crownRenderer != null ? crownRenderer.transform : null;
 
         wingsBasePosition = new Vector3(0f, 1.48f, -0.22f);
+        // The replacement has fewer source pixels; keep the awakening wings near their prior world height.
         wingsRenderer = CreateTexturedArtwork("Pearl Wings - True Awakening",
             "TrueAwakening/Wings", new Vector2(0.5f, 0.5f), wingsBasePosition,
-            new Vector2(1.28f, 1.2f), out wingsMesh, out wingsMaterial, out wingsBaseScale);
+            new Vector2(2f, 1.75f), out wingsMesh, out wingsMaterial, out wingsBaseScale);
         wingsRoot = wingsRenderer != null ? wingsRenderer.transform : null;
 
         GameObject lightObject = new GameObject("True Awakening Radiance");
