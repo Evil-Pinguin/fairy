@@ -22,6 +22,7 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
     private Material particleMaterial;
     private Material lineMaterial;
     private Texture2D starTexture;
+    private bool ownsStarTexture;
     private float domainRadius;
     private float targetCharge;
     private float currentCharge;
@@ -100,7 +101,14 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
 
     private void CreateMaterials()
     {
-        starTexture = CreateStarTexture();
+        starTexture = Resources.Load<Texture2D>("Ultimate/Star_Particle");
+        if (starTexture == null)
+        {
+            starTexture = CreateStarTexture();
+            ownsStarTexture = true;
+            Debug.LogWarning("[FAYA Ultimate] Missing generated particle artwork; using the procedural fallback.", this);
+        }
+
         Shader shader = Shader.Find("Sprites/Default");
         if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
         if (shader == null) shader = Shader.Find("Unlit/Transparent");
@@ -113,11 +121,25 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
 
         particleMaterial = new Material(shader)
         {
-            name = "FAYA Ultimate - Procedural Star Particles",
+            name = "FAYA Ultimate - Generated Star Particles",
             mainTexture = starTexture,
             color = Color.white,
             renderQueue = (int)RenderQueue.Transparent
         };
+        if (particleMaterial.HasProperty("_MainTex"))
+            particleMaterial.SetTexture("_MainTex", starTexture);
+        if (particleMaterial.HasProperty("_BaseMap"))
+            particleMaterial.SetTexture("_BaseMap", starTexture);
+        if (particleMaterial.HasProperty("_Surface")) particleMaterial.SetFloat("_Surface", 1f);
+        if (particleMaterial.HasProperty("_Blend")) particleMaterial.SetFloat("_Blend", 0f);
+        if (particleMaterial.HasProperty("_Mode")) particleMaterial.SetFloat("_Mode", 2f);
+        if (particleMaterial.HasProperty("_ZWrite")) particleMaterial.SetFloat("_ZWrite", 0f);
+        if (particleMaterial.HasProperty("_SrcBlend"))
+            particleMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (particleMaterial.HasProperty("_DstBlend"))
+            particleMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        particleMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        particleMaterial.EnableKeyword("_ALPHABLEND_ON");
         particleMaterial.SetOverrideTag("RenderType", "Transparent");
         lineMaterial = new Material(shader)
         {
@@ -492,6 +514,6 @@ public sealed class UltimateCinematicVfx : MonoBehaviour
     {
         if (particleMaterial != null) Destroy(particleMaterial);
         if (lineMaterial != null) Destroy(lineMaterial);
-        if (starTexture != null) Destroy(starTexture);
+        if (ownsStarTexture && starTexture != null) Destroy(starTexture);
     }
 }

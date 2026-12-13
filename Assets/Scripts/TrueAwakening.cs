@@ -120,15 +120,15 @@ public sealed class TrueAwakening : MonoBehaviour
         effectRoot.SetParent(transform, false);
         effectRoot.localPosition = Vector3.zero;
 
-        glowMaterial = CreateParticleMaterial("True Awakening - Glacial Sparkles", Ice);
+        glowMaterial = CreateParticleMaterial("True Awakening - Glacial Sparkles", Color.white);
 
-        crownBasePosition = new Vector3(0f, 2.02f, -0.25f);
+        crownBasePosition = new Vector3(0f, 1.95f, 0f);
         crownRenderer = CreateTexturedArtwork("Crown of the First Star",
             "TrueAwakening/Crown", new Vector2(0.5f, 0.06f), crownBasePosition,
-            new Vector2(0.9f, 0.9f), out crownMesh, out crownMaterial, out crownBaseScale);
+            new Vector2(0.55f, 0.55f), out crownMesh, out crownMaterial, out crownBaseScale);
         crownRoot = crownRenderer != null ? crownRenderer.transform : null;
 
-        wingsBasePosition = new Vector3(0f, 1.48f, -0.22f);
+        wingsBasePosition = new Vector3(0f, 1.48f, 0f);
         wingsRenderer = CreateTexturedArtwork("Pearl Wings - True Awakening",
             "TrueAwakening/Wings", new Vector2(0.5f, 0.5f), wingsBasePosition,
             new Vector2(1.28f, 1.2f), out wingsMesh, out wingsMaterial, out wingsBaseScale);
@@ -208,8 +208,8 @@ public sealed class TrueAwakening : MonoBehaviour
             new Vector2(0f, 1f),
             new Vector2(1f, 1f)
         };
-        mesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
-        mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+        mesh.triangles = new[] { 0, 1, 2, 2, 1, 3 };
+        mesh.normals = new[] { Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward };
         mesh.RecalculateBounds();
         return mesh;
     }
@@ -250,15 +250,50 @@ public sealed class TrueAwakening : MonoBehaviour
 
     private Material CreateParticleMaterial(string name, Color color)
     {
-        Shader shader = Shader.Find("Particles/Standard Unlit");
+        bool usesScriptableRenderPipeline =
+            UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;
+        Shader shader = usesScriptableRenderPipeline
+            ? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+            : Shader.Find("Particles/Standard Unlit");
+        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
         if (shader == null) shader = Shader.Find("Sprites/Default");
-        if (shader == null) shader = Shader.Find("Unlit/Color");
         if (shader == null)
         {
             Debug.LogWarning("[True Awakening] No unlit sparkle shader is available.", this);
             return null;
         }
-        return new Material(shader) { name = name, color = color };
+
+        Texture2D particleTexture = Resources.Load<Texture2D>("Ultimate/Star_Particle");
+        if (particleTexture == null)
+            Debug.LogWarning("[True Awakening] Missing Resources/Ultimate/Star_Particle.png.", this);
+
+        Material material = new Material(shader)
+        {
+            name = name,
+            color = color,
+            mainTexture = particleTexture
+        };
+        if (particleTexture != null)
+        {
+            if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", particleTexture);
+            if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", particleTexture);
+        }
+        if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+        if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
+        if (material.HasProperty("_Mode")) material.SetFloat("_Mode", 2f);
+        if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+        if (material.HasProperty("_SrcBlend"))
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (material.HasProperty("_DstBlend"))
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        return material;
     }
 
     private void ConfigureParticles(ParticleSystem system)
@@ -267,7 +302,7 @@ public sealed class TrueAwakening : MonoBehaviour
         main.loop = true;
         main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.8f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 1.4f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.09f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.2f);
         main.startColor = new ParticleSystem.MinMaxGradient(Ice, new Color(0.72f, 0.55f, 1f, 1f));
         main.maxParticles = 260;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -278,6 +313,23 @@ public sealed class TrueAwakening : MonoBehaviour
         var velocity = system.velocityOverLifetime;
         velocity.enabled = true;
         velocity.y = new ParticleSystem.MinMaxCurve(0.2f, 0.75f);
+        Gradient particleFade = new Gradient();
+        particleFade.SetKeys(
+            new[]
+            {
+                new GradientColorKey(Color.white, 0f),
+                new GradientColorKey(Color.white, 1f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(0.9f, 0.12f),
+                new GradientAlphaKey(0.72f, 0.72f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        var colorOverLifetime = system.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(particleFade);
         var renderer = system.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
         renderer.sharedMaterial = glowMaterial;
@@ -400,26 +452,20 @@ public sealed class TrueAwakening : MonoBehaviour
     private void UpdateLivingEffects(float time, float pulse)
     {
         float pulseValue = Mathf.Clamp01(pulse);
-        if (crownRoot != null)
-        {
-            crownRoot.localPosition = crownBasePosition +
-                Vector3.up * (0.025f * Mathf.Sin(time * 1.7f));
-            crownRoot.localRotation = Quaternion.Euler(0f, 0f,
-                Mathf.Sin(time * 1.15f) * 1.2f);
-            crownRoot.localScale = crownBaseScale * (0.985f + 0.025f * pulseValue);
-        }
-        if (wingsRoot != null)
-        {
-            wingsRoot.localPosition = wingsBasePosition +
-                Vector3.up * (0.035f * Mathf.Sin(time * 1.9f + 0.3f));
-            wingsRoot.localRotation = Quaternion.Euler(0f, 0f,
-                Mathf.Sin(time * 1.35f + 0.6f) * 1.1f);
-            float wingPulse = 1f + 0.025f * Mathf.Sin(time * 2.1f);
-            wingsRoot.localScale = new Vector3(
-                wingsBaseScale.x * wingPulse,
-                wingsBaseScale.y * (0.985f + 0.015f * pulseValue),
-                wingsBaseScale.z);
-        }
+        if (viewCamera == null) viewCamera = Camera.main;
+
+        ApplyArtworkPose(crownRoot,
+            crownBasePosition + Vector3.up * (0.025f * Mathf.Sin(time * 1.7f)),
+            crownBaseScale * (0.985f + 0.025f * pulseValue),
+            Mathf.Sin(time * 1.15f) * 1.2f);
+
+        float wingPulse = 1f + 0.025f * Mathf.Sin(time * 2.1f);
+        ApplyArtworkPose(wingsRoot,
+            wingsBasePosition + Vector3.up * (0.035f * Mathf.Sin(time * 1.9f + 0.3f)),
+            new Vector3(wingsBaseScale.x * wingPulse,
+                wingsBaseScale.y * (0.985f + 0.015f * pulseValue), wingsBaseScale.z),
+            Mathf.Sin(time * 1.35f + 0.6f) * 1.1f);
+
         if (awakeningLight != null)
         {
             awakeningLight.color = Color.Lerp(Violet, StarGold, 0.22f + 0.18f * Mathf.Sin(time * 1.7f));
@@ -431,6 +477,27 @@ public sealed class TrueAwakening : MonoBehaviour
             var emission = starParticles.emission;
             emission.rateOverTime = visualIntensity * (18f + pulseValue * 54f);
             starParticles.transform.position = transform.position + Vector3.up * 1.1f;
+        }
+    }
+
+    private void ApplyArtworkPose(Transform artwork, Vector3 localPosition,
+        Vector3 localScale, float rollDegrees)
+    {
+        if (artwork == null) return;
+
+        artwork.position = transform.TransformPoint(localPosition);
+        artwork.localScale = localScale;
+        // Keep the transparent artwork facing the view as the camera orbits the character.
+        if (viewCamera != null)
+        {
+            artwork.position -= viewCamera.transform.forward * 0.35f;
+            Quaternion cameraFacing = Quaternion.LookRotation(
+                -viewCamera.transform.forward, viewCamera.transform.up);
+            artwork.rotation = cameraFacing * Quaternion.Euler(0f, 0f, rollDegrees);
+        }
+        else
+        {
+            artwork.rotation = transform.rotation * Quaternion.Euler(0f, 0f, rollDegrees);
         }
     }
 
