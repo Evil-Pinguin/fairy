@@ -16,6 +16,12 @@ public sealed class FairyMagic : MonoBehaviour
     private const float ShieldCapacity = 40f;
     private const float ShieldDuration = 8.5f;
     private const float ShieldCooldown = 10f;
+    private const float PearlSlashCooldown = 0.40f;
+    private const float PearlSlashLifetime = 0.65f;
+    private const float PearlSlashImpactTime = 0.23f;
+    private const float PearlSlashDamage = 22f;
+    private const float PearlSlashReach = 3.55f;
+    private const float PearlSlashHitRadius = 0.98f;
 
     [Header("Charged attack stages")]
     [SerializeField, Min(0.05f)] private float chargedAttackStartThreshold = 0.30f;
@@ -95,6 +101,24 @@ public sealed class FairyMagic : MonoBehaviour
         public LineRenderer[] OrbitRings;
     }
 
+    private sealed class PearlSlashVisual
+    {
+        public GameObject Root;
+        public SpriteRenderer MainArc;
+        public SpriteRenderer SecondaryArc;
+        public SpriteRenderer EnergyTrail;
+        public SpriteRenderer ImpactFlash;
+        public SpriteRenderer Sparks;
+        public SpriteRenderer Shockwave;
+        public SpriteRenderer Glyphs;
+        public Light ImpactLight;
+        public Vector3 LocalDirection;
+        public float Age;
+        public float SwingSign;
+        public bool DamageResolved;
+        public readonly HashSet<CombatHealth> HitTargets = new HashSet<CombatHealth>();
+    }
+
     private sealed class ImpulseEffect
     {
         public ProjectileVisual Visual;
@@ -133,6 +157,16 @@ public sealed class FairyMagic : MonoBehaviour
     private readonly List<GameObject> projectileVisualObjects = new List<GameObject>();
     private readonly List<Material> ownedMaterials = new List<Material>();
     private readonly List<AudioClip> ownedAudioClips = new List<AudioClip>();
+
+    private Sprite pearlSlashMainSprite;
+    private Sprite pearlSlashSecondarySprite;
+    private Sprite pearlEnergyTrailSprite;
+    private Sprite pearlImpactFlashSprite;
+    private Sprite pearlSparksSprite;
+    private Sprite pearlShockwaveSprite;
+    private Sprite pearlMagicGlyphsSprite;
+    private PearlSlashVisual activePearlSlash;
+    private float nextPearlSlashTime;
 
     private Mesh heartMesh;
     private Mesh projectileMesh;
@@ -248,6 +282,7 @@ public sealed class FairyMagic : MonoBehaviour
         battleDirector = FindObjectOfType<BattleDirector>();
         darkFayaEncounter = FindObjectOfType<DarkFayaEncounter>();
         EnsureAbilityAudio();
+        LoadPearlSlashSprites();
 
         heartMesh = CreateHeartMesh();
         projectileMesh = CreateArcaneProjectileMesh();
@@ -292,6 +327,7 @@ public sealed class FairyMagic : MonoBehaviour
     private void Update()
     {
         if (trueAwakening == null) trueAwakening = GetComponent<TrueAwakening>();
+        UpdatePearlSlashEffect(Time.unscaledDeltaTime);
         if (IsGameplayInputBlocked())
         {
             if (!gameplayInputWasBlocked)
@@ -359,6 +395,15 @@ public sealed class FairyMagic : MonoBehaviour
     private bool IsGameplayInputBlocked()
     {
         if (Time.timeScale <= 0.001f)
+        {
+            return true;
+        }
+        if (player != null && (!player.isActiveAndEnabled || player.IsClimbing ||
+            player.IsAerialDashing || player.IsDiveStriking || player.IsUltimateCinematicLocked))
+        {
+            return true;
+        }
+        if (combatHealth != null && !combatHealth.IsAlive)
         {
             return true;
         }
@@ -453,9 +498,11 @@ public sealed class FairyMagic : MonoBehaviour
         }
 
         // Faya and Anna both cast magic, but only Faya's fairy form unlocks flight.
-        bool canCharge = player != null &&
+        bool canCharge = player != null && player.isActiveAndEnabled &&
             (player.IsFairyFormActive || player.IsAnnaFormActive) &&
-            !player.IsDodging;
+            !player.IsDodging && !player.IsClimbing && !player.IsAerialDashing &&
+            !player.IsDiveStriking && !player.IsUltimateCinematicLocked &&
+            (combatHealth == null || combatHealth.IsAlive);
         if (!canCharge && (isChargingAttack || chargeVisualAmount > 0f || attackReleasedAt >= 0f))
         {
             if (isChargingAttack)
@@ -546,7 +593,7 @@ public sealed class FairyMagic : MonoBehaviour
             }
             else if (!mouseAttackChargeCancelled)
             {
-                CastComboAttack();
+                CastPearlMagicSlash();
             }
 
             isMouseAttackHeld = false;
@@ -593,6 +640,387 @@ public sealed class FairyMagic : MonoBehaviour
                     player.SetMagicCastPose(0f, 0f);
                 }
             }
+        }
+    }
+
+    private void LoadPearlSlashSprites()
+    {
+        pearlSlashMainSprite = Resources.Load<Sprite>("Combat/Pearl_Slash_Main");
+        pearlSlashSecondarySprite = Resources.Load<Sprite>("Combat/Pearl_Slash_Secondary");
+        pearlEnergyTrailSprite = Resources.Load<Sprite>("Combat/Pearl_Energy_Trail");
+        pearlImpactFlashSprite = Resources.Load<Sprite>("Combat/Pearl_Impact_Flash");
+        pearlSparksSprite = Resources.Load<Sprite>("Combat/Pearl_Sparks");
+        pearlShockwaveSprite = Resources.Load<Sprite>("Combat/Pearl_Shockwave");
+        pearlMagicGlyphsSprite = Resources.Load<Sprite>("Combat/Pearl_Magic_Glyphs");
+
+        if (pearlSlashMainSprite == null || pearlSlashSecondarySprite == null ||
+            pearlEnergyTrailSprite == null || pearlImpactFlashSprite == null ||
+            pearlSparksSprite == null || pearlShockwaveSprite == null || pearlMagicGlyphsSprite == null)
+        {
+            Debug.LogWarning("[Pearl Slash] One or more transparent sprites are missing under Resources/Combat; the remaining layers will still play.", this);
+        }
+    }
+
+    private bool CanCastPearlMagicSlash()
+    {
+        if (IsGameplayInputBlocked() || player == null || !player.isActiveAndEnabled || !gameObject.activeInHierarchy ||
+            (!player.IsFairyFormActive && !player.IsAnnaFormActive) || player.IsDodging ||
+            player.IsClimbing || player.IsAerialDashing || player.IsDiveStriking ||
+            player.IsUltimateCinematicLocked)
+        {
+            return false;
+        }
+
+        if (combatHealth == null)
+        {
+            combatHealth = GetComponent<CombatHealth>();
+        }
+        return combatHealth == null || combatHealth.IsAlive;
+    }
+
+    private void CastPearlMagicSlash()
+    {
+        if (!CanCastPearlMagicSlash() || Time.time < nextPearlSlashTime)
+        {
+            return;
+        }
+
+        Vector3 direction = GetAimDirection();
+        if (!IsUsableDirection(direction))
+        {
+            direction = transform.forward;
+        }
+
+        Vector3 launchOrigin = handAnchor != null
+            ? handAnchor.position
+            : transform.position + Vector3.up * 1.0f;
+        Transform aimTarget;
+        Vector3 aimPoint;
+        ResolveMagicAim(launchOrigin, PearlSlashReach + 0.9f, ref direction, out aimTarget, out aimPoint);
+        direction = Vector3.ProjectOnPlane(direction, Vector3.up);
+        if (!IsUsableDirection(direction))
+        {
+            Player.MotionSnapshot motion = player.CaptureMotionSnapshot();
+            direction = Vector3.ProjectOnPlane(motion.Velocity, Vector3.up);
+        }
+        if (!IsUsableDirection(direction))
+        {
+            direction = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        }
+        if (!IsUsableDirection(direction))
+        {
+            direction = Vector3.forward;
+        }
+        direction.Normalize();
+
+        Vector3 localDirection = transform.InverseTransformDirection(direction);
+        localDirection.y = 0f;
+        if (!IsUsableDirection(localDirection))
+        {
+            localDirection = Vector3.forward;
+        }
+        localDirection.Normalize();
+
+        ClearPearlSlashEffect();
+        activePearlSlash = CreatePearlSlashVisual(localDirection);
+        float cooldownMultiplier = FairyDomain.GetAttackCooldownMultiplier(transform.position);
+        nextPearlSlashTime = Time.time + Mathf.Clamp(PearlSlashCooldown * cooldownMultiplier, 0.35f, 0.45f);
+
+        attackPoseCharge = 0.16f;
+        attackReleasedAt = Time.time;
+        if (heroine != null)
+        {
+            heroine.SetAttackPose(0.16f, 1f, 1);
+        }
+        player.SetMagicCastPose(0.16f, 1f);
+        FairyDomain.TriggerAttackPulse(transform.position, 1);
+        NotifyAbilityUsed("PEARL MAGIC SLASH");
+    }
+
+    private PearlSlashVisual CreatePearlSlashVisual(Vector3 localDirection)
+    {
+        GameObject root = new GameObject("FAYA Pearl Magic Slash");
+        root.transform.SetParent(transform, false);
+        root.transform.localScale = Vector3.one;
+
+        Vector3 positionDirection = localDirection;
+        positionDirection.y = 0f;
+        if (!IsUsableDirection(positionDirection)) positionDirection = Vector3.forward;
+        positionDirection.Normalize();
+        root.transform.localPosition = positionDirection * 0.82f + Vector3.up * (player != null && player.IsFlying ? 1.08f : 0.98f);
+
+        PearlSlashVisual effect = new PearlSlashVisual
+        {
+            Root = root,
+            LocalDirection = positionDirection,
+            SwingSign = Mathf.Abs(positionDirection.x) > 0.2f
+                ? Mathf.Sign(positionDirection.x)
+                : (positionDirection.z >= 0f ? 1f : -1f)
+        };
+        effect.MainArc = CreatePearlSlashLayer(root.transform, "Pearl slash - main arc",
+            pearlSlashMainSprite, 32, 4.55f, 4.55f, 0.00f);
+        effect.SecondaryArc = CreatePearlSlashLayer(root.transform, "Pearl slash - secondary arc",
+            pearlSlashSecondarySprite, 33, 3.55f, 3.55f, 0.025f);
+        effect.EnergyTrail = CreatePearlSlashLayer(root.transform, "Pearl slash - energy trail",
+            pearlEnergyTrailSprite, 31, 4.60f, 1.65f, 0.04f);
+        effect.Shockwave = CreatePearlSlashLayer(root.transform, "Pearl slash - shockwave",
+            pearlShockwaveSprite, 30, 4.20f, 4.20f, 0.015f);
+        effect.Glyphs = CreatePearlSlashLayer(root.transform, "Pearl slash - glyphs",
+            pearlMagicGlyphsSprite, 34, 4.45f, 3.90f, 0.05f);
+        effect.Sparks = CreatePearlSlashLayer(root.transform, "Pearl slash - sparks",
+            pearlSparksSprite, 35, 3.65f, 3.20f, 0.065f);
+        effect.ImpactFlash = CreatePearlSlashLayer(root.transform, "Pearl slash - impact flash",
+            pearlImpactFlashSprite, 36, 1.95f, 1.95f, 0.08f);
+
+        Light impactLight = root.AddComponent<Light>();
+        impactLight.type = LightType.Point;
+        impactLight.color = new Color(0.66f, 0.88f, 1f, 1f);
+        impactLight.range = 3.8f;
+        impactLight.intensity = 0f;
+        impactLight.shadows = LightShadows.None;
+        effect.ImpactLight = impactLight;
+        return effect;
+    }
+
+    private SpriteRenderer CreatePearlSlashLayer(Transform parent, string layerName, Sprite sprite,
+        int sortingOrder, float width, float height, float depth)
+    {
+        if (sprite == null)
+        {
+            return null;
+        }
+
+        GameObject layer = new GameObject(layerName);
+        layer.transform.SetParent(parent, false);
+        layer.transform.localPosition = new Vector3(0f, 0f, depth);
+        SpriteRenderer renderer = layer.AddComponent<SpriteRenderer>();
+        renderer.sprite = sprite;
+        renderer.color = new Color(1f, 1f, 1f, 0f);
+        renderer.sortingOrder = sortingOrder;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        SetPearlSlashSpriteSize(renderer, width, height);
+        return renderer;
+    }
+
+    private void UpdatePearlSlashEffect(float deltaTime)
+    {
+        PearlSlashVisual effect = activePearlSlash;
+        if (effect == null)
+        {
+            return;
+        }
+        if (effect.Root == null)
+        {
+            activePearlSlash = null;
+            return;
+        }
+
+        effect.Age += Mathf.Max(0f, deltaTime);
+        float age = effect.Age;
+        Vector3 direction = transform.TransformDirection(effect.LocalDirection);
+        direction = Vector3.ProjectOnPlane(direction, Vector3.up);
+        if (!IsUsableDirection(direction)) direction = transform.forward;
+        direction.Normalize();
+
+        float height = player != null && player.IsFlying ? 1.08f : 0.98f;
+        effect.Root.transform.localPosition = effect.LocalDirection * 0.82f + Vector3.up * height;
+        if (mainCamera == null) mainCamera = Camera.main;
+        if (mainCamera != null && IsUsableDirection(mainCamera.transform.forward))
+        {
+            Vector3 facing = -mainCamera.transform.forward;
+            Vector3 up = mainCamera.transform.up;
+            if (Mathf.Abs(Vector3.Dot(facing.normalized, up.normalized)) > 0.985f) up = Vector3.up;
+            effect.Root.transform.rotation = Quaternion.LookRotation(facing, up);
+        }
+        else
+        {
+            effect.Root.transform.rotation = Quaternion.LookRotation(-direction, Vector3.up);
+        }
+
+        float mainIn = PearlSlashEase(age / 0.085f);
+        float mainOut = 1f - PearlSlashEase((age - 0.385f) / 0.265f);
+        float mainScale = Mathf.Lerp(0.52f, 1.02f, PearlSlashEase(age / 0.24f));
+        SetPearlSlashAlpha(effect.MainArc, mainIn * mainOut * 0.96f);
+        SetPearlSlashSpriteSize(effect.MainArc, 4.55f * mainScale, 4.55f * mainScale);
+        SetPearlSlashRotation(effect.MainArc, effect.SwingSign * Mathf.Lerp(-38f, 25f, PearlSlashEase(age / 0.29f)));
+
+        float secondaryIn = PearlSlashEase((age - 0.045f) / 0.13f);
+        float secondaryOut = 1f - PearlSlashEase((age - 0.345f) / 0.29f);
+        float secondaryScale = Mathf.Lerp(0.58f, 1.04f, PearlSlashEase((age - 0.035f) / 0.24f));
+        SetPearlSlashAlpha(effect.SecondaryArc, secondaryIn * secondaryOut * 0.78f);
+        SetPearlSlashSpriteSize(effect.SecondaryArc, 3.55f * secondaryScale, 3.55f * secondaryScale);
+        SetPearlSlashRotation(effect.SecondaryArc,
+            effect.SwingSign * (Mathf.Lerp(24f, -20f, PearlSlashEase(age / 0.31f))));
+
+        float trailIn = PearlSlashEase(age / 0.055f);
+        float trailOut = 1f - PearlSlashEase((age - 0.17f) / 0.22f);
+        float trailScale = Mathf.Lerp(0.52f, 1.08f, PearlSlashEase(age / 0.20f));
+        SetPearlSlashAlpha(effect.EnergyTrail, trailIn * trailOut * 0.82f);
+        SetPearlSlashSpriteSize(effect.EnergyTrail, 4.60f * trailScale, 1.65f * trailScale);
+        SetPearlSlashRotation(effect.EnergyTrail, effect.SwingSign * Mathf.Lerp(-18f, 14f, PearlSlashEase(age / 0.22f)));
+
+        float flashIn = PearlSlashEase((age - 0.155f) / 0.075f);
+        float flashOut = 1f - PearlSlashEase((age - 0.315f) / 0.22f);
+        float flashScale = Mathf.Lerp(0.32f, 1.08f, PearlSlashEase((age - 0.14f) / 0.13f));
+        SetPearlSlashAlpha(effect.ImpactFlash, flashIn * flashOut * 0.96f);
+        SetPearlSlashSpriteSize(effect.ImpactFlash, 1.95f * flashScale, 1.95f * flashScale);
+
+        float sparksIn = PearlSlashEase((age - 0.18f) / 0.085f);
+        float sparksOut = 1f - PearlSlashEase((age - 0.355f) / 0.285f);
+        float sparksScale = Mathf.Lerp(0.62f, 1.12f, PearlSlashEase((age - 0.15f) / 0.17f));
+        SetPearlSlashAlpha(effect.Sparks, sparksIn * sparksOut * 0.96f);
+        SetPearlSlashSpriteSize(effect.Sparks, 3.65f * sparksScale, 3.20f * sparksScale);
+
+        float shockwaveIn = PearlSlashEase((age - 0.20f) / 0.12f);
+        float shockwaveOut = 1f - PearlSlashEase((age - 0.485f) / 0.165f);
+        float shockwaveScale = Mathf.Lerp(0.42f, 1.25f, PearlSlashEase((age - 0.20f) / 0.42f));
+        SetPearlSlashAlpha(effect.Shockwave, shockwaveIn * shockwaveOut * 0.72f);
+        SetPearlSlashSpriteSize(effect.Shockwave, 4.20f * shockwaveScale, 4.20f * shockwaveScale);
+        SetPearlSlashRotation(effect.Shockwave, effect.SwingSign * age * 72f);
+
+        float glyphIn = PearlSlashEase(age / 0.075f);
+        float glyphOut = 1f - PearlSlashEase((age - 0.205f) / 0.22f);
+        float glyphScale = Mathf.Lerp(0.76f, 1.06f, PearlSlashEase(age / 0.22f));
+        SetPearlSlashAlpha(effect.Glyphs, glyphIn * glyphOut * 0.62f);
+        SetPearlSlashSpriteSize(effect.Glyphs, 4.45f * glyphScale, 3.90f * glyphScale);
+        SetPearlSlashRotation(effect.Glyphs, -effect.SwingSign * age * 44f);
+
+        if (effect.ImpactLight != null)
+        {
+            effect.ImpactLight.intensity = 2.1f * PearlSlashEase((age - 0.16f) / 0.075f) *
+                (1f - PearlSlashEase((age - 0.32f) / 0.27f));
+        }
+
+        if (!effect.DamageResolved && age >= PearlSlashImpactTime)
+        {
+            effect.DamageResolved = true;
+            ResolvePearlSlashDamage(effect, direction);
+        }
+
+        if (age >= PearlSlashLifetime)
+        {
+            ClearPearlSlashEffect();
+        }
+    }
+
+    private void ResolvePearlSlashDamage(PearlSlashVisual effect, Vector3 direction)
+    {
+        if (effect == null || !CanCastPearlMagicSlash())
+        {
+            return;
+        }
+
+        Vector3 attackOrigin = transform.position + Vector3.up * (player != null && player.IsFlying ? 1.12f : 0.98f);
+        Vector3 capsuleStart = attackOrigin + direction * 0.48f;
+        Vector3 capsuleEnd = attackOrigin + direction * PearlSlashReach;
+        Collider[] overlaps = Physics.OverlapCapsule(
+            capsuleStart,
+            capsuleEnd,
+            PearlSlashHitRadius,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+        CombatHealth ownerHealth = combatHealth != null ? combatHealth : GetComponent<CombatHealth>();
+        int hitCount = 0;
+
+        for (int i = 0; i < overlaps.Length; i++)
+        {
+            Collider hitCollider = overlaps[i];
+            if (hitCollider == null)
+            {
+                continue;
+            }
+
+            CombatHealth targetHealth = hitCollider.GetComponentInParent<CombatHealth>();
+            if (targetHealth == null || targetHealth == ownerHealth || !targetHealth.IsAlive ||
+                effect.HitTargets.Contains(targetHealth))
+            {
+                continue;
+            }
+
+            Vector3 hitPoint = hitCollider.bounds.center;
+            float verticalReach = player != null && player.IsFlying ? 1.8f : 1.55f;
+            if (Mathf.Abs(hitPoint.y - attackOrigin.y) > verticalReach)
+            {
+                continue;
+            }
+
+            Vector3 toTarget = hitPoint - attackOrigin;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude > 0.001f && Vector3.Dot(direction, toTarget.normalized) < 0.10f)
+            {
+                continue;
+            }
+
+            effect.HitTargets.Add(targetHealth);
+            float damage = PearlSlashDamage;
+            if (trueAwakening != null && trueAwakening.IsAwakened)
+            {
+                damage *= 1.38f;
+            }
+            if (!ApplyDamage(hitCollider, damage, ownerHealth, AttackType.Impulse,
+                1, false, null, ProjectileStyle.CrescentArc))
+            {
+                continue;
+            }
+
+            CombatFeedback targetFeedback = targetHealth.GetComponent<CombatFeedback>();
+            if (targetFeedback != null)
+            {
+                targetFeedback.PlayMagicBurst(10, true);
+            }
+            hitCount++;
+        }
+
+        if (hitCount > 0)
+        {
+            if (combatFeedback == null) combatFeedback = GetComponent<CombatFeedback>();
+            if (combatFeedback != null)
+            {
+                combatFeedback.PlayMagicBurst(8, true, 0.055f, 0.12f);
+            }
+            CombatTimeEffects.RequestHitStop(this, 0.032f, hitStopTimeScale, hitStopFadeOutDuration);
+        }
+    }
+
+    private void ClearPearlSlashEffect()
+    {
+        if (activePearlSlash != null && activePearlSlash.Root != null)
+        {
+            Destroy(activePearlSlash.Root);
+        }
+        activePearlSlash = null;
+    }
+
+    private static float PearlSlashEase(float value)
+    {
+        float t = Mathf.Clamp01(value);
+        return t * t * (3f - 2f * t);
+    }
+
+    private static void SetPearlSlashAlpha(SpriteRenderer renderer, float alpha)
+    {
+        if (renderer == null) return;
+        Color tint = renderer.color;
+        tint.a = Mathf.Clamp01(alpha);
+        renderer.color = tint;
+    }
+
+    private static void SetPearlSlashSpriteSize(SpriteRenderer renderer, float width, float height)
+    {
+        if (renderer == null || renderer.sprite == null) return;
+        Vector2 baseSize = renderer.sprite.bounds.size;
+        renderer.transform.localScale = new Vector3(
+            width / Mathf.Max(0.001f, baseSize.x),
+            height / Mathf.Max(0.001f, baseSize.y),
+            1f);
+    }
+
+    private static void SetPearlSlashRotation(SpriteRenderer renderer, float angle)
+    {
+        if (renderer != null)
+        {
+            renderer.transform.localRotation = Quaternion.Euler(0f, 0f, angle);
         }
     }
 
@@ -927,6 +1355,7 @@ public sealed class FairyMagic : MonoBehaviour
         {
             return;
         }
+        ClearPearlSlashEffect();
 
         charge = Mathf.Clamp01(charge);
         nextImpulseTime = Time.time + ImpulseCooldown * FairyDomain.GetAttackCooldownMultiplier(transform.position);
@@ -1006,6 +1435,7 @@ public sealed class FairyMagic : MonoBehaviour
         {
             return;
         }
+        ClearPearlSlashEffect();
 
         if (comboStep > 0 && Time.time - comboLastHitAt >= ComboWindowSeconds)
         {
@@ -2568,6 +2998,7 @@ public sealed class FairyMagic : MonoBehaviour
         CancelChargedAttack();
         CancelPendingTwinComet();
         ResetComboState();
+        ClearPearlSlashEffect();
         ClearImpulseEffects();
         if (projectileParticles != null)
         {
@@ -2585,6 +3016,7 @@ public sealed class FairyMagic : MonoBehaviour
 
     private void OnDestroy()
     {
+        ClearPearlSlashEffect();
         ClearImpulseEffects();
         for (int i = 0; i < projectileVisualObjects.Count; i++)
         {

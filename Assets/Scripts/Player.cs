@@ -176,6 +176,7 @@ public sealed class Player : MonoBehaviour
     public bool IsParrying => parryWindowEndsAt > 0f && Time.time <= parryWindowEndsAt && !parryTriggered;
     public bool IsAerialDashing => isAerialDashing;
     public bool IsDiveStriking => isDiveStriking;
+    public bool IsUltimateCinematicLocked => ultimateCinematicLock;
     public bool IsDodging => isDodging;
     public bool IsDodgeReady => Time.time >= nextDodgeTime;
     public float DodgeCooldownRemaining => Mathf.Max(0f, nextDodgeTime - Time.time);
